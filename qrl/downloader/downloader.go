@@ -454,8 +454,8 @@ func (d *Downloader) syncToHead(beaconPing chan struct{}) (err error) {
 			if pivotNumber <= origin {
 				origin = pivotNumber - 1
 			}
-			// Write out the pivot into the database so a rollback beyond it will
-			// reenable snap sync
+			// Write out the pivot into the database so a rollback beyond it
+			// can be detected
 			rawdb.WriteLastPivotNumber(d.stateDB, pivotNumber)
 		}
 	}
@@ -886,8 +886,8 @@ func (d *Downloader) processSnapSyncContent() error {
 				d.pivotHeader = pivot
 				d.pivotLock.Unlock()
 
-				// Write out the pivot into the database so a rollback beyond it will
-				// reenable snap sync
+				// Write out the pivot into the database so a rollback beyond it
+				// can be detected
 				rawdb.WriteLastPivotNumber(d.stateDB, pivot.Number.Uint64())
 			}
 		}
