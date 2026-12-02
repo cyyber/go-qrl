@@ -231,6 +231,12 @@ func (t *txWithKey) UnmarshalJSON(input []byte) error {
 	return nil
 }
 
+// SignTx signs the input transactions that come with a `seed`. It is a variable
+// only so that the tests of cmd/qrvm can swap in deterministic signing, which
+// makes the hashes of those transactions reproducible. The tool itself never
+// reassigns it.
+var SignTx = types.SignTx
+
 // signUnsignedTransactions converts the input txs to canonical transactions.
 //
 // The transactions can have two forms, either
@@ -257,7 +263,7 @@ func signUnsignedTransactions(txs []*txWithKey, signer types.Signer) (types.Tran
 			signedTxs = append(signedTxs, tx.tx)
 			continue
 		}
-		signed, err = types.SignTx(tx.tx, signer, tx.key)
+		signed, err = SignTx(tx.tx, signer, tx.key)
 		if err != nil {
 			return nil, NewError(ErrorJson, fmt.Errorf("tx %d: failed to sign tx: %v", i, err))
 		}
@@ -314,6 +320,11 @@ func applyBaseFeeChecks(env *stEnv, chainConfig *params.ChainConfig) error {
 	}
 	if env.ParentBaseFee == nil || env.Number == 0 {
 		return NewError(ErrorConfig, errors.New("missing 'parentBaseFee' in env section"))
+	}
+	// Sanity check, to not `panic` in CalcBaseFee: it divides by the parent gas
+	// target, unless the parent used exactly that much gas.
+	if elasticity := chainConfig.ElasticityMultiplier(); env.ParentGasUsed != 0 && env.ParentGasLimit < elasticity {
+		return NewError(ErrorConfig, fmt.Errorf("'parentGasUsed' needs a 'parentGasLimit' of at least %d in env section", elasticity))
 	}
 	env.BaseFee = eip1559.CalcBaseFee(chainConfig, &types.Header{
 		Number:   new(big.Int).SetUint64(env.Number - 1),
