@@ -373,8 +373,8 @@ func (s *QRL) SyncMode() downloader.SyncMode {
 	if s.handler.snapSync.Load() {
 		return downloader.SnapSync
 	}
-	// We are probably in full sync, but we might have rewound to before the
-	// snap sync pivot, check if we should re-enable snap sync.
+	// We are probably in full sync, but an internal reset may have rewound the
+	// chain below the snap sync pivot, check if we should re-enable snap sync.
 	head := s.blockchain.CurrentBlock()
 	if pivot := rawdb.ReadLastPivotNumber(s.chainDb); pivot != nil {
 		if head.Number.Uint64() < *pivot {
