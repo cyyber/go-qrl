@@ -241,39 +241,20 @@ func opCLZ(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byt
 	return nil, nil
 }
 
-func opKeccak256(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	offset, size := scope.Stack.pop(), scope.Stack.peek()
-	data := scope.Memory.GetPtr(int64(offset.Uint64()), int64(size.Uint64()))
-
-	if interpreter.hasher == nil {
-		interpreter.hasher = crypto.NewKeccakState()
-	} else {
-		interpreter.hasher.Reset()
-	}
-	interpreter.hasher.Write(data)
-	interpreter.hasher.Read(interpreter.hasherBuf[:])
-
-	qrvm := interpreter.qrvm
-	if qrvm.Config.EnablePreimageRecording {
-		qrvm.StateDB.AddPreimage(common.BytesToHash512(interpreter.hasherBuf[:]), data)
-	}
-
-	size.SetBytes(interpreter.hasherBuf[:])
-	return nil, nil
-}
-
-// opKeccak512 derives full-width hashes for mapping slots and other VM data.
+// opKeccak512 pushes the Keccak-512 hash of a memory range, which fills the
+// word. It is the only hash instruction: the hash of mapping slots, of
+// selectors and topics, and of whatever a contract hashes itself.
 func opKeccak512(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
 	offset, size := scope.Stack.pop(), scope.Stack.peek()
 	data := scope.Memory.GetPtr(int64(offset.Uint64()), int64(size.Uint64()))
-	if interpreter.hasher512 == nil {
-		interpreter.hasher512 = crypto.NewKeccak512State()
+	if interpreter.hasher == nil {
+		interpreter.hasher = crypto.NewKeccak512State()
 	}
-	interpreter.hasherBuf512 = crypto.HashData512(interpreter.hasher512, data)
+	interpreter.hasherBuf = crypto.HashData512(interpreter.hasher, data)
 	if interpreter.qrvm.Config.EnablePreimageRecording {
-		interpreter.qrvm.StateDB.AddPreimage(interpreter.hasherBuf512, data)
+		interpreter.qrvm.StateDB.AddPreimage(interpreter.hasherBuf, data)
 	}
-	size.SetBytes(interpreter.hasherBuf512[:])
+	size.SetBytes(interpreter.hasherBuf[:])
 	return nil, nil
 }
 

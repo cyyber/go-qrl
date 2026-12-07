@@ -127,15 +127,7 @@ func makeGasLog(n uint64) gasFunc {
 	}
 }
 
-func gasKeccak256(qrvm *QRVM, contract *Contract, stack *Stack, mem *Memory, memorySize uint64) (uint64, error) {
-	return gasKeccak(stack, mem, memorySize, params.Keccak256WordGas)
-}
-
 func gasKeccak512(qrvm *QRVM, contract *Contract, stack *Stack, mem *Memory, memorySize uint64) (uint64, error) {
-	return gasKeccak(stack, mem, memorySize, params.Keccak512WordGas)
-}
-
-func gasKeccak(stack *Stack, mem *Memory, memorySize, perWord uint64) (uint64, error) {
 	gas, err := memoryGasCost(mem, memorySize)
 	if err != nil {
 		return 0, err
@@ -144,7 +136,7 @@ func gasKeccak(stack *Stack, mem *Memory, memorySize, perWord uint64) (uint64, e
 	if overflow {
 		return 0, ErrGasUintOverflow
 	}
-	if wordGas, overflow = math.SafeMul(toWordSize(wordGas), perWord); overflow {
+	if wordGas, overflow = math.SafeMul(toWordSize(wordGas), params.Keccak512WordGas); overflow {
 		return 0, ErrGasUintOverflow
 	}
 	if gas, overflow = math.SafeAdd(gas, wordGas); overflow {

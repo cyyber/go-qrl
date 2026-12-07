@@ -65,8 +65,7 @@ const (
 
 // 0x20 range - crypto.
 const (
-	KECCAK256 OpCode = 0x20
-	KECCAK512 OpCode = 0x21
+	KECCAK512 OpCode = 0x20
 )
 
 // 0x30 range - closure state.
@@ -291,7 +290,6 @@ var opCodeToString = map[OpCode]string{
 	MULMOD: "MULMOD",
 
 	// 0x20 range - crypto.
-	KECCAK256: "KECCAK256",
 	KECCAK512: "KECCAK512",
 
 	// 0x30 range - closure state.
@@ -500,7 +498,6 @@ var stringToOp = map[string]OpCode{
 	"CLZ":            CLZ,
 	"ADDMOD":         ADDMOD,
 	"MULMOD":         MULMOD,
-	"KECCAK256":      KECCAK256,
 	"KECCAK512":      KECCAK512,
 	"ADDRESS":        ADDRESS,
 	"BALANCE":        BALANCE,

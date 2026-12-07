@@ -241,11 +241,12 @@ header fields also consume memory.
 The genesis builder uses the verified full-word storage layout. Mapping locations
 use Keccak-512 over two **64-byte** words and retain the full **64-byte** digest.
 The compiler emits these hashes itself: Hyperion derives mapping and
-dynamic-array slots with `KECCAK512` (`0x21`) and retains all 512 bits of every
-intermediate slot. The artifact builder no longer patches the runtime. It
-refuses a runtime that contains a `KECCAK256` instruction, which is how an
-earlier compiler derived slots; this contract uses SHA-256 for its explicit hash
-operations, so it has no other use for one.
+dynamic-array slots with `KECCAK512` (`0x20`), the VM's only hash instruction,
+and retains all 512 bits of every intermediate slot. The artifact builder no
+longer patches the runtime. It refuses a runtime that contains `0x21`, where
+`KECCAK512` was while the VM also had `KECCAK256`: that opcode is undefined now.
+This contract uses SHA-256 for its explicit hash operations, so it has no other
+use for a Keccak instruction.
 The same compiler derives function selectors and the `Redeemed` event topic with
 Keccak-512, as `accounts/abi` does. An artifact from a compiler that used
 Keccak-256 for them reverts on every call made through this package.

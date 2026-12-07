@@ -8,14 +8,16 @@ import subprocess
 
 
 def check_storage_hashes(runtime):
-    """Refuse a runtime that derives a storage slot with KECCAK256.
+    """Refuse a runtime compiled for the VM that had two hash instructions.
 
     The source hashes with SHA-256 explicitly, so every Keccak instruction the
-    compiler emits is the slot of a mapping value. A Hyperion that follows the
-    512-bit state format emits KECCAK512 (0x21) there and keeps all 64 bytes of
-    the digest. An earlier one emits KECCAK256 (0x20) and masks the slot to 256
-    bits, which this chain cannot use. PUSH data and the compiler's trailing
-    CBOR metadata are skipped.
+    compiler emits is the slot of a mapping value. The VM has one, KECCAK512
+    (0x20), and a Hyperion that targets it keeps all 64 bytes of the digest.
+    An earlier one emits KECCAK512 as 0x21, which is undefined now. One older
+    still emits KECCAK256 as 0x20 and masks the slot to 256 bits: the opcode
+    does not tell it apart, the storage layout check and the tests that load
+    the artifact do. PUSH data and the compiler's trailing CBOR metadata are
+    skipped.
     """
     code = bytes.fromhex(runtime)
     metadata_size = int.from_bytes(code[-2:], "big")
@@ -26,9 +28,9 @@ def check_storage_hashes(runtime):
     keccak512 = 0
     while pc < end:
         opcode = code[pc]
-        if opcode == 0x20:
-            raise SystemExit("the compiler derives storage slots with KECCAK256; use a Hyperion that emits KECCAK512")
-        keccak512 += opcode == 0x21
+        if opcode == 0x21:
+            raise SystemExit("the compiler emits KECCAK512 as 0x21, which is undefined; use a Hyperion that emits it as 0x20")
+        keccak512 += opcode == 0x20
         pc += 1 + (opcode - 0x5F if 0x60 <= opcode <= 0x9F else 0)
     if pc != end:
         raise ValueError("truncated PUSH in contract runtime")

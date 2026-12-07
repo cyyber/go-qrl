@@ -209,21 +209,13 @@ func newZondInstructionSet() JumpTable {
 			minStack:    minStack(2, 1),
 			maxStack:    maxStack(2, 1),
 		},
-		KECCAK256: {
-			execute:     opKeccak256,
-			constantGas: params.Keccak256Gas,
-			dynamicGas:  gasKeccak256,
-			minStack:    minStack(2, 1),
-			maxStack:    maxStack(2, 1),
-			memorySize:  memoryKeccak256,
-		},
 		KECCAK512: {
 			execute:     opKeccak512,
 			constantGas: params.Keccak512Gas,
 			dynamicGas:  gasKeccak512,
 			minStack:    minStack(2, 1),
 			maxStack:    maxStack(2, 1),
-			memorySize:  memoryKeccak256,
+			memorySize:  memoryKeccak512,
 		},
 		ADDRESS: {
 			execute:     opAddress,

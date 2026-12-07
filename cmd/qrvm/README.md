@@ -487,14 +487,16 @@ Keys differing above bit 255 address distinct slots and have independent access
 list warmth. Access-list keys are encoded as exactly 64 bytes. Storage RPC
 queries accept quantities up to 512 bits; fixed-width proof keys use 64 bytes.
 
-`KECCAK512` (`0x21`) takes the same offset and length operands as `KECCAK256`,
-and returns the full legacy Keccak-512 digest. It costs 60 gas plus 12 gas per
-64-byte input word, plus normal memory expansion. `KECCAK256` remains `0x20`.
+`KECCAK512` (`0x20`) is the only hash instruction. It takes an offset and a
+length and returns the full legacy Keccak-512 digest. It costs 60 gas plus 12
+gas per 64-byte input word, plus normal memory expansion. There is no
+`KECCAK256`: `0x20` was its opcode, and `0x21`, where `KECCAK512` was while the
+VM had both, is undefined.
 Compilers targeting this format must derive mapping slots with
 `Keccak512(encode64(key) || encode64(slot))`, recursively retaining 64 bytes for
 nested mappings. Dynamic-array bases must likewise use Keccak-512, with slot
-arithmetic modulo 2^512. Updating the VM alone does not change old bytecode's
-explicit `KECCAK256` operations.
+arithmetic modulo 2^512. Bytecode compiled for a VM with both instructions has
+to be recompiled: its `0x20` returns another hash now, and its `0x21` halts.
 
 Account trie paths hash the complete 64-byte address with Keccak-512. Storage
 trie paths hash the complete 64-byte slot identifier with Keccak-512. Trie node

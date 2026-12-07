@@ -31,8 +31,6 @@ const (
 	LogDataGas            uint64 = 8     // Per byte in a LOG* operation's data.
 	CallStipend           uint64 = 2300  // Free gas given at beginning of call.
 
-	Keccak256Gas     uint64 = 30 // Once per KECCAK256 operation.
-	Keccak256WordGas uint64 = 6  // Once per word of the KECCAK256 operation's data.
 	Keccak512Gas     uint64 = 60 // Once per KECCAK512 operation.
 	Keccak512WordGas uint64 = 12 // Per 64-byte VM word; accounts for Keccak-512's smaller sponge rate.
 	InitCodeWordGas  uint64 = 2  // Once per word of the init code when creating a contract.

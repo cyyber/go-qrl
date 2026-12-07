@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -840,7 +841,7 @@ func BenchmarkOpMstore(bench *testing.B) {
 	}
 }
 
-func BenchmarkOpKeccak256(bench *testing.B) {
+func BenchmarkOpKeccak512(bench *testing.B) {
 	var (
 		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
 		stack           = newstack()
@@ -848,18 +849,18 @@ func BenchmarkOpKeccak256(bench *testing.B) {
 		qrvmInterpreter = NewQRVMInterpreter(env)
 	)
 	env.interpreter = qrvmInterpreter
-	mem.Resize(32)
+	mem.Resize(64)
 	pc := uint64(0)
 	start := new(uint512.Int)
 
 	for bench.Loop() {
-		stack.push(uint512.NewInt(32))
+		stack.push(uint512.NewInt(64))
 		stack.push(start)
-		opKeccak256(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+		opKeccak512(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
 	}
 }
 
-func TestOpKeccak256Bytes32ResultIsRightAligned(t *testing.T) {
+func TestOpKeccak512ResultFillsTheWord(t *testing.T) {
 	var (
 		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
 		stack           = newstack()
@@ -867,7 +868,7 @@ func TestOpKeccak256Bytes32ResultIsRightAligned(t *testing.T) {
 		qrvmInterpreter = NewQRVMInterpreter(env)
 	)
 	env.interpreter = qrvmInterpreter
-	mem.Resize(32)
+	mem.Resize(64)
 	pc := uint64(0)
 
 	input := common.Hex2Bytes("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
@@ -875,15 +876,33 @@ func TestOpKeccak256Bytes32ResultIsRightAligned(t *testing.T) {
 	stack.push(uint512.NewInt(32))
 	stack.push(new(uint512.Int))
 
-	opKeccak256(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+	opKeccak512(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
 
 	got := stack.peek().Bytes64()
-	want := crypto.Keccak256(input)
-	if !bytes.Equal(got[:32], make([]byte, 32)) {
-		t.Fatalf("expected keccak256 high half to be zero, got %x", got[:32])
+	if want := crypto.Keccak512(input); !bytes.Equal(got[:], want) {
+		t.Fatalf("expected keccak512 %x, got %x", want, got)
 	}
-	if !bytes.Equal(got[32:], want) {
-		t.Fatalf("expected keccak256 low half %x, got %x", want, got[32:])
+}
+
+// KECCAK512 has the opcode KECCAK256 had, and there is no second hash
+// instruction after it.
+func TestKeccak512IsTheOnlyHashInstruction(t *testing.T) {
+	if KECCAK512 != 0x20 {
+		t.Fatalf("KECCAK512 is %#x, want 0x20", byte(KECCAK512))
+	}
+	table := newZondInstructionSet()
+	undefined := reflect.ValueOf(opUndefined).Pointer()
+	if op := table[KECCAK512]; reflect.ValueOf(op.execute).Pointer() != reflect.ValueOf(opKeccak512).Pointer() {
+		t.Fatal("0x20 does not execute opKeccak512")
+	}
+	if reflect.ValueOf(table[0x21].execute).Pointer() != undefined {
+		t.Fatal("0x21 is defined")
+	}
+	if name := OpCode(0x21).String(); !strings.Contains(name, "not defined") {
+		t.Fatalf("0x21 is named %s", name)
+	}
+	if op := StringToOp("KECCAK256"); op != 0 {
+		t.Fatalf("KECCAK256 names the opcode %#x", byte(op))
 	}
 }
 
