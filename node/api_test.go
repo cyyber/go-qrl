@@ -26,8 +26,36 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/theQRL/go-qrl/common/hexutil"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/rpc"
 )
+
+// web3_sha3 returns the Keccak-512 hash of its input, all 64 bytes of it.
+func TestWeb3Sha3IsKeccak512(t *testing.T) {
+	t.Parallel()
+
+	stack, err := New(testNodeConfig())
+	if err != nil {
+		t.Fatalf("failed to create protocol stack: %v", err)
+	}
+	defer stack.Close()
+	if err := stack.Start(); err != nil {
+		t.Fatalf("failed to start protocol stack: %v", err)
+	}
+	client := stack.Attach()
+	defer client.Close()
+
+	for _, input := range [][]byte{{}, []byte("hello"), {0xab, 0xcd}} {
+		var hash hexutil.Bytes
+		if err := client.Call(&hash, "web3_sha3", hexutil.Bytes(input)); err != nil {
+			t.Fatalf("web3_sha3(%x): %v", input, err)
+		}
+		if want := crypto.Keccak512(input); !bytes.Equal(hash, want) {
+			t.Errorf("web3_sha3(%x) = %x, want %x", input, []byte(hash), want)
+		}
+	}
+}
 
 // This test uses the admin_startRPC and admin_startWS APIs,
 // checking whether the HTTP server is started correctly.

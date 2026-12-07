@@ -109,3 +109,39 @@ func abiWordHex(value uint64) string {
 func methodSelector(signature string) string {
 	return common.Bytes2Hex(crypto.Keccak512([]byte(signature))[:4])
 }
+
+// web3.sha3 is Keccak-512: of a string as it is, and of the bytes a hex string
+// stands for when the encoding is hex.
+func TestEmbeddedWeb3Sha3IsKeccak512(t *testing.T) {
+	t.Parallel()
+
+	re := newEmbeddedWeb3(t)
+	var hashes struct {
+		Text  string `json:"text"`
+		Hex   string `json:"hex"`
+		Bare  string `json:"bare"`
+		Empty string `json:"empty"`
+	}
+	runWeb3JSON(t, re, web3CallProvider, `
+JSON.stringify({
+  text: web3.sha3("Transfer(address,uint512)"),
+  hex: web3.sha3("0xabcd", {encoding: "hex"}),
+  bare: web3.sha3("abcd", {encoding: "hex"}),
+  empty: web3.sha3("")
+});
+`, &hashes)
+
+	for name, check := range map[string]struct {
+		have string
+		want []byte
+	}{
+		"text":           {hashes.Text, crypto.Keccak512([]byte("Transfer(address,uint512)"))},
+		"hex":            {hashes.Hex, crypto.Keccak512([]byte{0xab, 0xcd})},
+		"hex without 0x": {hashes.Bare, crypto.Keccak512([]byte{0xab, 0xcd})},
+		"empty":          {hashes.Empty, crypto.Keccak512(nil)},
+	} {
+		if want := "0x" + common.Bytes2Hex(check.want); check.have != want {
+			t.Errorf("web3.sha3 of %s input = %s, want %s", name, check.have, want)
+		}
+	}
+}
