@@ -1463,19 +1463,7 @@ module.exports = {
 var CryptoJS = require('crypto-js');
 var sha3 = require('crypto-js/sha3');
 
-/**
- * Keccak-512 of the value, as 128 hex characters.
- *
- * It is the hash of the chain: of transactions, blocks and the state, and of
- * the ABI, where a function selector is the first 4 bytes of the hash of the
- * function signature and an event topic is the whole hash.
- *
- * @method sha3
- * @param {String} value
- * @param {Object} options, {encoding: 'hex'} if the value is a hex string
- * @return {String} the hash, without 0x
- */
-module.exports = function (value, options) {
+var keccak = function (value, options, outputLength) {
     if (options && options.encoding === 'hex') {
         if (value.length > 2 && value.substr(0, 2) === '0x') {
             value = value.substr(2);
@@ -1484,8 +1472,28 @@ module.exports = function (value, options) {
     }
 
     return sha3(value, {
-        outputLength: 512
+        outputLength: outputLength
     }).toString();
+};
+
+module.exports = function (value, options) {
+    return keccak(value, options, 256);
+};
+
+/**
+ * Keccak-512 of the value, as 128 hex characters.
+ *
+ * The ABI hashes signatures and indexed dynamic values with it: a function
+ * selector is the first 4 bytes of the hash of the function signature, and an
+ * event topic is the whole hash.
+ *
+ * @method keccak512
+ * @param {String} value
+ * @param {Object} options, {encoding: 'hex'} if the value is a hex string
+ * @return {String} the hash, without 0x
+ */
+module.exports.keccak512 = function (value, options) {
+    return keccak(value, options, 512);
 };
 
 
@@ -2202,6 +2210,21 @@ Web3.prototype.sha3 = function(string, options) {
     return '0x' + sha3(string, options);
 };
 
+/**
+ * Keccak-512 of the value, with 0x: the hash of transactions, blocks and the
+ * state, and of the ABI. A function selector is its first 4 bytes for the
+ * function signature, an event topic all 64 bytes for the event signature.
+ * web3.sha3 stays Keccak-256, the hash of keccak256(...) in a contract.
+ *
+ * @method keccak512
+ * @param {String} string
+ * @param {Object} options, {encoding: 'hex'} if the value is a hex string
+ * @return {String} the hash
+ */
+Web3.prototype.keccak512 = function(string, options) {
+    return '0x' + sha3.keccak512(string, options);
+};
+
 var properties = function () {
     return [
         new Property({
@@ -2284,7 +2307,7 @@ AllHyperionEvents.prototype.decode = function (data) {
 
     var eventTopic = data.topics[0].slice(2);
     var match = this._json.filter(function (j) {
-        return eventTopic === sha3(utils.transformToFullName(j));
+        return eventTopic === sha3.keccak512(utils.transformToFullName(j));
     })[0];
 
     if (!match) { // cannot find matching event?
@@ -2825,7 +2848,7 @@ HyperionEvent.prototype.typeName = function () {
  * @return {String} event signature
  */
 HyperionEvent.prototype.signature = function () {
-    return sha3(this._name);
+    return sha3.keccak512(this._name);
 };
 
 /**
@@ -2864,10 +2887,10 @@ HyperionEvent.prototype.encode = function (indexed, options) {
 
         var encodeTopic = function (v) {
             if (i.type === 'string') {
-                return '0x' + sha3(v);
+                return '0x' + sha3.keccak512(v);
             }
             if (i.type === 'bytes') {
-                return '0x' + sha3(v === '0x' ? '' : v, {encoding: 'hex'});
+                return '0x' + sha3.keccak512(v === '0x' ? '' : v, {encoding: 'hex'});
             }
             return '0x' + coder.encodeParam(i.type, v);
         };
@@ -3684,7 +3707,7 @@ HyperionFunction.prototype.toPayload = function (args) {
  * @return {String} function signature
  */
 HyperionFunction.prototype.signature = function () {
-    return sha3(this._name).slice(0, 8);
+    return sha3.keccak512(this._name).slice(0, 8);
 };
 
 

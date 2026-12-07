@@ -110,38 +110,56 @@ func methodSelector(signature string) string {
 	return common.Bytes2Hex(crypto.Keccak512([]byte(signature))[:4])
 }
 
-// web3.sha3 is Keccak-512: of a string as it is, and of the bytes a hex string
-// stands for when the encoding is hex.
-func TestEmbeddedWeb3Sha3IsKeccak512(t *testing.T) {
+// web3.keccak512 is Keccak-512 and web3.sha3 stays Keccak-256: of a string as
+// it is, and of the bytes a hex string stands for when the encoding is hex.
+func TestEmbeddedWeb3Hashes(t *testing.T) {
 	t.Parallel()
 
 	re := newEmbeddedWeb3(t)
-	var hashes struct {
+	type hashes struct {
 		Text  string `json:"text"`
 		Hex   string `json:"hex"`
 		Bare  string `json:"bare"`
 		Empty string `json:"empty"`
 	}
+	var have struct {
+		Keccak512 hashes `json:"keccak512"`
+		Sha3      hashes `json:"sha3"`
+	}
 	runWeb3JSON(t, re, web3CallProvider, `
+function hashes(hash) {
+  return {
+    text: hash("Transfer(address,uint512)"),
+    hex: hash("0xabcd", {encoding: "hex"}),
+    bare: hash("abcd", {encoding: "hex"}),
+    empty: hash("")
+  };
+}
 JSON.stringify({
-  text: web3.sha3("Transfer(address,uint512)"),
-  hex: web3.sha3("0xabcd", {encoding: "hex"}),
-  bare: web3.sha3("abcd", {encoding: "hex"}),
-  empty: web3.sha3("")
+  keccak512: hashes(function (value, options) { return web3.keccak512(value, options); }),
+  sha3: hashes(function (value, options) { return web3.sha3(value, options); })
 });
-`, &hashes)
+`, &have)
 
 	for name, check := range map[string]struct {
-		have string
-		want []byte
+		have hashes
+		hash func(...[]byte) []byte
 	}{
-		"text":           {hashes.Text, crypto.Keccak512([]byte("Transfer(address,uint512)"))},
-		"hex":            {hashes.Hex, crypto.Keccak512([]byte{0xab, 0xcd})},
-		"hex without 0x": {hashes.Bare, crypto.Keccak512([]byte{0xab, 0xcd})},
-		"empty":          {hashes.Empty, crypto.Keccak512(nil)},
+		"web3.keccak512": {have.Keccak512, crypto.Keccak512},
+		"web3.sha3":      {have.Sha3, crypto.Keccak256},
 	} {
-		if want := "0x" + common.Bytes2Hex(check.want); check.have != want {
-			t.Errorf("web3.sha3 of %s input = %s, want %s", name, check.have, want)
+		for input, pair := range map[string]struct {
+			have string
+			want []byte
+		}{
+			"text":           {check.have.Text, check.hash([]byte("Transfer(address,uint512)"))},
+			"hex":            {check.have.Hex, check.hash([]byte{0xab, 0xcd})},
+			"hex without 0x": {check.have.Bare, check.hash([]byte{0xab, 0xcd})},
+			"empty":          {check.have.Empty, check.hash(nil)},
+		} {
+			if want := "0x" + common.Bytes2Hex(pair.want); pair.have != want {
+				t.Errorf("%s of %s input = %s, want %s", name, input, pair.have, want)
+			}
 		}
 	}
 }

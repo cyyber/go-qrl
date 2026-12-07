@@ -31,8 +31,9 @@ import (
 	"github.com/theQRL/go-qrl/rpc"
 )
 
-// web3_sha3 returns the Keccak-512 hash of its input, all 64 bytes of it.
-func TestWeb3Sha3IsKeccak512(t *testing.T) {
+// web3_sha3 stays Keccak-256, and web3_keccak512 returns the 64-byte hash of
+// the chain and of the ABI.
+func TestWeb3Hashes(t *testing.T) {
 	t.Parallel()
 
 	stack, err := New(testNodeConfig())
@@ -46,13 +47,18 @@ func TestWeb3Sha3IsKeccak512(t *testing.T) {
 	client := stack.Attach()
 	defer client.Close()
 
-	for _, input := range [][]byte{{}, []byte("hello"), {0xab, 0xcd}} {
-		var hash hexutil.Bytes
-		if err := client.Call(&hash, "web3_sha3", hexutil.Bytes(input)); err != nil {
-			t.Fatalf("web3_sha3(%x): %v", input, err)
-		}
-		if want := crypto.Keccak512(input); !bytes.Equal(hash, want) {
-			t.Errorf("web3_sha3(%x) = %x, want %x", input, []byte(hash), want)
+	for method, hash := range map[string]func(...[]byte) []byte{
+		"web3_sha3":      crypto.Keccak256,
+		"web3_keccak512": crypto.Keccak512,
+	} {
+		for _, input := range [][]byte{{}, []byte("hello"), {0xab, 0xcd}} {
+			var have hexutil.Bytes
+			if err := client.Call(&have, method, hexutil.Bytes(input)); err != nil {
+				t.Fatalf("%s(%x): %v", method, input, err)
+			}
+			if want := hash(input); !bytes.Equal(have, want) {
+				t.Errorf("%s(%x) = %x, want %x", method, input, []byte(have), want)
+			}
 		}
 	}
 }
