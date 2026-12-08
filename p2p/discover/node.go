@@ -17,7 +17,8 @@
 package discover
 
 import (
-	"net"
+	"slices"
+	"sort"
 	"time"
 
 	"github.com/theQRL/go-qrl/p2p/qnode"
@@ -31,9 +32,8 @@ type BucketNode struct {
 	Live          bool        `json:"live"`
 }
 
-// node represents a host on the network.
-// The fields of Node may not be modified.
-type node struct {
+// tableNode is an entry in Table.
+type tableNode struct {
 	*qnode.Node
 	revalList       *revalidationList
 	addedToTable    time.Time // first time node was added to bucket or replacement list
@@ -42,34 +42,59 @@ type node struct {
 	isValidatedLive bool      // true if existence of node is considered validated right now
 }
 
-func wrapNode(n *qnode.Node) *node {
-	return &node{Node: n}
-}
-
-func wrapNodes(ns []*qnode.Node) []*node {
-	result := make([]*node, len(ns))
-	for i, n := range ns {
-		result[i] = wrapNode(n)
-	}
-	return result
-}
-
-func unwrapNode(n *node) *qnode.Node {
-	return n.Node
-}
-
-func unwrapNodes(ns []*node) []*qnode.Node {
+func unwrapNodes(ns []*tableNode) []*qnode.Node {
 	result := make([]*qnode.Node, len(ns))
 	for i, n := range ns {
-		result[i] = unwrapNode(n)
+		result[i] = n.Node
 	}
 	return result
 }
 
-func (n *node) addr() *net.UDPAddr {
-	return &net.UDPAddr{IP: n.IP(), Port: n.UDP()}
+func (n *tableNode) String() string {
+	return n.Node.String()
 }
 
-func (n *node) String() string {
-	return n.Node.String()
+// nodesByDistance is a list of nodes, ordered by distance to target.
+type nodesByDistance struct {
+	entries []*qnode.Node
+	target  qnode.ID
+}
+
+// push adds the given node to the list, keeping the total size below maxElems.
+func (h *nodesByDistance) push(n *qnode.Node, maxElems int) {
+	ix := sort.Search(len(h.entries), func(i int) bool {
+		return qnode.DistCmp(h.target, h.entries[i].ID(), n.ID()) > 0
+	})
+
+	end := len(h.entries)
+	if len(h.entries) < maxElems {
+		h.entries = append(h.entries, n)
+	}
+	if ix < end {
+		// Slide existing entries down to make room.
+		// This will overwrite the entry we just appended.
+		copy(h.entries[ix+1:], h.entries[ix:])
+		h.entries[ix] = n
+	}
+}
+
+type nodeType interface {
+	ID() qnode.ID
+}
+
+// containsID reports whether ns contains a node with the given ID.
+func containsID[N nodeType](ns []N, id qnode.ID) bool {
+	for _, n := range ns {
+		if n.ID() == id {
+			return true
+		}
+	}
+	return false
+}
+
+// deleteNode removes a node from the list.
+func deleteNode[N nodeType](list []N, id qnode.ID) []N {
+	return slices.DeleteFunc(list, func(n N) bool {
+		return n.ID() == id
+	})
 }
