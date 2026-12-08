@@ -333,7 +333,7 @@ func (db *Database) Enable(root common.Hash512) error {
 // Recover rollbacks the database to a specified historical point.
 // The state is supported as the rollback destination only if it's
 // canonical state and the corresponding trie histories are existent.
-func (db *Database) Recover(root common.Hash512, loader triestate.TrieLoader) error {
+func (db *Database) Recover(root common.Hash512) error {
 	db.lock.Lock()
 	defer db.lock.Unlock()
 
@@ -359,7 +359,7 @@ func (db *Database) Recover(root common.Hash512, loader triestate.TrieLoader) er
 		if err != nil {
 			return err
 		}
-		dl, err = dl.revert(h, loader)
+		dl, err = dl.revert(h)
 		if err != nil {
 			return err
 		}
