@@ -18,7 +18,7 @@ package discover
 
 import (
 	"fmt"
-	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"testing"
@@ -36,10 +36,10 @@ func checkLookupResults(t *testing.T, tn *preminedTestnet, results []*qnode.Node
 	for _, e := range results {
 		t.Logf("  ld=%d, %x", qnode.LogDist(tn.target, e.ID()), e.ID().Bytes())
 	}
-	if hasDuplicates(wrapNodes(results)) {
+	if hasDuplicates(results) {
 		t.Errorf("result set contains duplicate entries")
 	}
-	if !sortedByDistanceTo(tn.target, wrapNodes(results)) {
+	if !sortedByDistanceTo(tn.target, results) {
 		t.Errorf("result set not sorted by distance to target")
 	}
 	wantNodes := tn.closest(len(results))
@@ -157,9 +157,10 @@ func (tn *preminedTestnet) node(dist, index int) *qnode.Node {
 	return n
 }
 
-func (tn *preminedTestnet) nodeByAddr(addr *net.UDPAddr) (*qnode.Node, *nodekey.PrivateKey) {
-	dist := int(addr.IP[1])<<8 + int(addr.IP[2])
-	index := int(addr.IP[3])
+func (tn *preminedTestnet) nodeByAddr(addr netip.AddrPort) (*qnode.Node, *nodekey.PrivateKey) {
+	ip := addr.Addr().As4()
+	dist := int(ip[1])<<8 + int(ip[2])
+	index := int(ip[3])
 	key := tn.dists[dist][index]
 	return tn.node(dist, index), key
 }
