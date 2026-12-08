@@ -1798,7 +1798,7 @@ func (b *nilHeaderBackend) GetTransaction(context.Context, common.Hash512) (bool
 }
 
 func TestStateOverrideConflictingStorage(t *testing.T) {
-	statedb, err := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
 	if err != nil {
 		t.Fatal(err)
 	}
