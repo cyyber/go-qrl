@@ -264,7 +264,7 @@ func TestUDPv4_findnode(t *testing.T) {
 		n := wrapNode(qnode.NewV4(&key.PublicKey, ip, 0, 2000))
 		// Ensure half of table content isn't verified live yet.
 		if i > numCandidates/2 {
-			n.livenessChecks = 1
+			n.isValidatedLive = true
 			live[n.ID()] = true
 		}
 		nodes.push(n, numCandidates)
@@ -320,7 +320,7 @@ func TestUDPv4_findnodeLivenessCheck(t *testing.T) {
 		key := newkey()
 		n := wrapNode(qnode.NewV4(&key.PublicKey, net.IP{10, 13, 0, byte(i)}, 0, 2000))
 		if i%2 == 0 {
-			n.livenessChecks = 1
+			n.isValidatedLive = true
 			live[n.ID()] = true
 		}
 		nodes = append(nodes, n)
