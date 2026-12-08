@@ -56,18 +56,18 @@ func newInactiveTestTable(t transport, cfg Config) (*Table, *qnode.DB) {
 }
 
 // nodeAtDistance creates a node for which qnode.LogDist(base, n.id) == ld.
-func nodeAtDistance(base qnode.ID, ld int, ip net.IP) *node {
+func nodeAtDistance(base qnode.ID, ld int, ip net.IP) *qnode.Node {
 	var r qnr.Record
 	r.Set(qnr.IP(ip))
 	r.Set(qnr.UDP(30303))
-	return wrapNode(qnode.SignNull(&r, idAtDistance(base, ld)))
+	return qnode.SignNull(&r, idAtDistance(base, ld))
 }
 
 // nodesAtDistance creates n nodes for which qnode.LogDist(base, node.ID()) == ld.
 func nodesAtDistance(base qnode.ID, ld int, n int) []*qnode.Node {
 	results := make([]*qnode.Node, n)
 	for i := range results {
-		results[i] = unwrapNode(nodeAtDistance(base, ld, intIP(i)))
+		results[i] = nodeAtDistance(base, ld, intIP(i))
 	}
 	return results
 }
@@ -105,12 +105,12 @@ func intIP(i int) net.IP {
 }
 
 // fillBucket inserts nodes into the given bucket until it is full.
-func fillBucket(tab *Table, id qnode.ID) (last *node) {
+func fillBucket(tab *Table, id qnode.ID) (last *tableNode) {
 	ld := qnode.LogDist(tab.self().ID(), id)
 	b := tab.bucket(id)
 	for len(b.entries) < bucketSize {
 		node := nodeAtDistance(tab.self().ID(), ld, intIP(ld))
-		if !tab.addFoundNode(node) {
+		if !tab.addFoundNode(node, false) {
 			panic("node not added")
 		}
 	}
@@ -119,13 +119,9 @@ func fillBucket(tab *Table, id qnode.ID) (last *node) {
 
 // fillTable adds nodes the table to the end of their corresponding bucket
 // if the bucket is not full. The caller must not hold tab.mutex.
-func fillTable(tab *Table, nodes []*node, setLive bool) {
+func fillTable(tab *Table, nodes []*qnode.Node, setLive bool) {
 	for _, n := range nodes {
-		if setLive {
-			n.livenessChecks = 1
-			n.isValidatedLive = true
-		}
-		tab.addFoundNode(n)
+		tab.addFoundNode(n, setLive)
 	}
 }
 
@@ -219,7 +215,7 @@ func (t *pingRecorder) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 	return t.records[n.ID()], nil
 }
 
-func hasDuplicates(slice []*node) bool {
+func hasDuplicates(slice []*qnode.Node) bool {
 	seen := make(map[qnode.ID]bool, len(slice))
 	for i, e := range slice {
 		if e == nil {
@@ -261,14 +257,14 @@ func nodeEqual(n1 *qnode.Node, n2 *qnode.Node) bool {
 	return n1.ID() == n2.ID() && n1.IP().Equal(n2.IP())
 }
 
-func sortByID(nodes []*qnode.Node) {
-	slices.SortFunc(nodes, func(a, b *qnode.Node) int {
+func sortByID[N nodeType](nodes []N) {
+	slices.SortFunc(nodes, func(a, b N) int {
 		return bytes.Compare(a.ID().Bytes(), b.ID().Bytes())
 	})
 }
 
-func sortedByDistanceTo(distbase qnode.ID, slice []*node) bool {
-	return slices.IsSortedFunc(slice, func(a, b *node) int {
+func sortedByDistanceTo(distbase qnode.ID, slice []*qnode.Node) bool {
+	return slices.IsSortedFunc(slice, func(a, b *qnode.Node) int {
 		return qnode.DistCmp(distbase, a.ID(), b.ID())
 	})
 }
@@ -304,7 +300,7 @@ type nodeEventRecorder struct {
 }
 
 type recordedNodeEvent struct {
-	node  *node
+	node  *tableNode
 	added bool
 }
 
@@ -314,7 +310,7 @@ func newNodeEventRecorder(buffer int) *nodeEventRecorder {
 	}
 }
 
-func (set *nodeEventRecorder) nodeAdded(b *bucket, n *node) {
+func (set *nodeEventRecorder) nodeAdded(b *bucket, n *tableNode) {
 	select {
 	case set.evc <- recordedNodeEvent{n, true}:
 	default:
@@ -322,7 +318,7 @@ func (set *nodeEventRecorder) nodeAdded(b *bucket, n *node) {
 	}
 }
 
-func (set *nodeEventRecorder) nodeRemoved(b *bucket, n *node) {
+func (set *nodeEventRecorder) nodeRemoved(b *bucket, n *tableNode) {
 	select {
 	case set.evc <- recordedNodeEvent{n, false}:
 	default:
