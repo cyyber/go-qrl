@@ -485,7 +485,7 @@ func (t *UDPv5) ping(n *qnode.Node) (uint64, error) {
 	case pong := <-resp.ch:
 		// The time of the pong makes the node a candidate for seeding the table
 		// from the database.
-		t.db.UpdateLastPongReceived(n.ID(), n.IP(), time.Now())
+		t.db.UpdateLastPongReceived(n.ID(), n.IPAddr(), time.Now())
 		return pong.(*v5wire.Pong).QNRSeq, nil
 	case err := <-resp.err:
 		return 0, err
@@ -509,7 +509,7 @@ func (t *UDPv5) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 		if c.node == nil || !c.node.HasRecord() {
 			return nil, errors.New("no record received")
 		}
-		if err := t.checkNodeAddr(addr.Addr().AsSlice(), c.node); err != nil {
+		if err := t.checkNodeAddr(addr.Addr(), c.node); err != nil {
 			return nil, err
 		}
 		return c.node, nil
@@ -579,7 +579,7 @@ func (t *UDPv5) verifyResponseNode(c *callV5, e *v5wire.NodeEntry, distances []u
 		return nil, errors.New("invalid IP")
 	}
 	node := qnode.NewUnsigned(e.ID, e.IP, int(e.TCP), int(e.UDP))
-	if err := t.checkNodeAddr(c.addr.Addr().AsSlice(), node); err != nil {
+	if err := t.checkNodeAddr(c.addr.Addr(), node); err != nil {
 		return nil, err
 	}
 	if distances != nil {
@@ -593,7 +593,7 @@ func (t *UDPv5) verifyResponseNode(c *callV5, e *v5wire.NodeEntry, distances []u
 	}
 	seen[node.ID()] = struct{}{}
 
-	if known := t.getNode(e.ID); known != nil && known.Seq() >= e.Seq && t.checkNodeAddr(c.addr.Addr().AsSlice(), known) == nil {
+	if known := t.getNode(e.ID); known != nil && known.Seq() >= e.Seq && t.checkNodeAddr(c.addr.Addr(), known) == nil {
 		return known, nil
 	}
 	return node, nil
@@ -601,11 +601,11 @@ func (t *UDPv5) verifyResponseNode(c *callV5, e *v5wire.NodeEntry, distances []u
 
 // checkNodeAddr checks that the endpoint of a node record received from sender is
 // acceptable for use in the table.
-func (t *UDPv5) checkNodeAddr(sender net.IP, node *qnode.Node) error {
-	if err := netutil.CheckRelayIP(sender, node.IP()); err != nil {
+func (t *UDPv5) checkNodeAddr(sender netip.Addr, node *qnode.Node) error {
+	if err := netutil.CheckRelayAddr(sender, node.IPAddr()); err != nil {
 		return err
 	}
-	if t.netrestrict != nil && !t.netrestrict.Contains(node.IP()) {
+	if t.netrestrict != nil && !t.netrestrict.ContainsAddr(node.IPAddr()) {
 		return errors.New("not contained in netrestrict list")
 	}
 	if node.UDP() <= 1024 {
@@ -977,7 +977,7 @@ func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr netip.AddrPort) error {
 			t.records.Add(fromNode.ID(), fromNode)
 		}
 		// Add to table if the record's endpoint is acceptable.
-		if err := t.checkNodeAddr(fromAddr.Addr().AsSlice(), fromNode); err != nil {
+		if err := t.checkNodeAddr(fromAddr.Addr(), fromNode); err != nil {
 			t.log.Debug("Ignoring handshake record", "id", fromID, "addr", addr, "err", err)
 		} else {
 			t.tab.addInboundNode(fromNode)
@@ -1048,9 +1048,8 @@ func (t *UDPv5) handle(p v5wire.Packet, fromID qnode.ID, fromAddr netip.AddrPort
 		t.handlePing(p, fromID, fromAddr)
 	case *v5wire.Pong:
 		if t.handleCallResponse(fromID, fromAddr, p) {
-			fromUDPAddr := &net.UDPAddr{IP: fromAddr.Addr().AsSlice(), Port: int(fromAddr.Port())}
-			toUDPAddr := &net.UDPAddr{IP: p.ToIP, Port: int(p.ToPort)}
-			t.localNode.UDPEndpointStatement(fromUDPAddr, toUDPAddr)
+			toAddr := netip.AddrPortFrom(netutil.IPToAddr(p.ToIP), p.ToPort)
+			t.localNode.UDPEndpointStatement(fromAddr, toAddr)
 		}
 	case *v5wire.Findnode:
 		t.handleFindnode(p, fromID, fromAddr)
@@ -1206,7 +1205,6 @@ func (t *UDPv5) handleFindnode(p *v5wire.Findnode, fromID qnode.ID, fromAddr net
 
 // collectTableNodes creates a FINDNODE result set for the given distances.
 func (t *UDPv5) collectTableNodes(rip netip.Addr, distances []uint, limit int) []*qnode.Node {
-	ripSlice := rip.AsSlice()
 	var bn []*qnode.Node
 	var nodes []*qnode.Node
 	var processed = make(map[uint]struct{})
@@ -1222,7 +1220,7 @@ func (t *UDPv5) collectTableNodes(rip netip.Addr, distances []uint, limit int) [
 		for _, n := range t.tab.appendBucketNodes(dist, bn[:0], checkLive) {
 			// Apply some pre-checks to avoid sending invalid nodes.
 			// Note liveness is checked by appendLiveNodes.
-			if netutil.CheckRelayIP(ripSlice, n.IP()) != nil {
+			if netutil.CheckRelayAddr(rip, n.IPAddr()) != nil {
 				continue
 			}
 			nodes = append(nodes, n)

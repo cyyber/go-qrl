@@ -592,7 +592,7 @@ func TestUDPv5_pingCall(t *testing.T) {
 		_, err := test.udp.ping(remote)
 		done <- err
 	}()
-	if test.db.LastPongReceived(remote.ID(), remote.IP()).Unix() != 0 {
+	if test.db.LastPongReceived(remote.ID(), remote.IPAddr()).Unix() != 0 {
 		t.Fatal("pong time is set before any pong was received")
 	}
 	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
@@ -603,7 +603,7 @@ func TestUDPv5_pingCall(t *testing.T) {
 	}
 	// The time of the pong is stored. Nodes are taken from the database to fill
 	// the table at startup only if it is.
-	if time.Since(test.db.LastPongReceived(remote.ID(), remote.IP())) > time.Minute {
+	if time.Since(test.db.LastPongReceived(remote.ID(), remote.IPAddr())) > time.Minute {
 		t.Fatal("pong time was not stored in the database")
 	}
 
