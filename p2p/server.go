@@ -181,7 +181,7 @@ type Server struct {
 
 	nodedb    *qnode.DB
 	localnode *qnode.LocalNode
-	DiscV5    *discover.UDPv5
+	discv5    *discover.UDPv5
 	discmix   *qnode.FairMix
 	dialsched *dialScheduler
 
@@ -390,6 +390,11 @@ func (srv *Server) Self() *qnode.Node {
 	return ln.Node()
 }
 
+// DiscoveryV5 returns the discovery v5 instance, if configured.
+func (srv *Server) DiscoveryV5() *discover.UDPv5 {
+	return srv.discv5
+}
+
 // Stop terminates the server and all active peer connections.
 // It blocks until all active connections have been closed.
 func (srv *Server) Stop() {
@@ -512,11 +517,11 @@ func (srv *Server) setupDiscovery() error {
 		Bootnodes:   srv.BootstrapNodes,
 		Log:         srv.log,
 	}
-	srv.DiscV5, err = discover.ListenV5(conn, srv.localnode, cfg)
+	srv.discv5, err = discover.ListenV5(conn, srv.localnode, cfg)
 	if err != nil {
 		return err
 	}
-	srv.discmix.AddSource(srv.DiscV5.RandomNodes())
+	srv.discmix.AddSource(srv.discv5.RandomNodes())
 
 	// Add protocol-specific discovery sources.
 	added := make(map[string]bool)
@@ -539,8 +544,8 @@ func (srv *Server) setupDialScheduler() {
 		dialer:         srv.Dialer,
 		clock:          srv.clock,
 	}
-	if srv.DiscV5 != nil {
-		config.resolver = srv.DiscV5
+	if srv.discv5 != nil {
+		config.resolver = srv.discv5
 	}
 	if config.dialer == nil {
 		config.dialer = tcpDialer{&net.Dialer{Timeout: defaultDialTimeout}}
@@ -739,8 +744,8 @@ running:
 	srv.log.Trace("P2P networking is spinning down")
 
 	// Terminate discovery. If there is a running lookup it will terminate soon.
-	if srv.DiscV5 != nil {
-		srv.DiscV5.Close()
+	if srv.discv5 != nil {
+		srv.discv5.Close()
 	}
 	// Disconnect all peers.
 	for _, p := range peers {
