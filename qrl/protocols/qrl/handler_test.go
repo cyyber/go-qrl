@@ -473,6 +473,46 @@ func TestHashBody(t *testing.T) {
 	}
 }
 
+func TestCheckBodyItemCounts(t *testing.T) {
+	// The smallest possible encodings must be accepted. NewTx pads the
+	// signature and public key to their full sizes, so the minimal
+	// transaction is decoded from its bare encoding instead.
+	inner, _ := rlp.EncodeToBytes(&types.DynamicFeeTx{})
+	minTx := new(types.Transaction)
+	if err := minTx.UnmarshalBinary(append([]byte{types.DynamicFeeTxType}, inner...)); err != nil {
+		t.Fatalf("minimal tx not decodable: %v", err)
+	}
+	txs := []*types.Transaction{
+		minTx,
+		types.NewTx(&types.DynamicFeeTx{}),
+	}
+	wds := []*types.Withdrawal{{}, {}}
+	if enc, _ := rlp.EncodeToBytes(minTx); len(enc) != minTxEncodedSize {
+		t.Fatalf("minimal tx has size %d, want %d", len(enc), minTxEncodedSize)
+	}
+	if enc, _ := rlp.EncodeToBytes(wds[0]); len(enc) != minWithdrawalEncodedSize {
+		t.Fatalf("minimal withdrawal has size %d, want %d", len(enc), minWithdrawalEncodedSize)
+	}
+	body := BlockBody{Transactions: encodeRL(txs), Withdrawals: encodeRL(wds)}
+	if err := checkBodyItemCounts(&body); err != nil {
+		t.Fatalf("valid body rejected: %v", err)
+	}
+
+	// Lists of elements too small to be valid must be rejected.
+	var tinyTxs rlp.RawList[*types.Transaction]
+	var tinyWds rlp.RawList[*types.Withdrawal]
+	for range 1000 {
+		tinyTxs.AppendRaw([]byte{0x01})
+		tinyWds.AppendRaw([]byte{0x01})
+	}
+	if err := checkBodyItemCounts(&BlockBody{Transactions: tinyTxs}); err == nil {
+		t.Fatal("body with tiny transactions accepted")
+	}
+	if err := checkBodyItemCounts(&BlockBody{Withdrawals: tinyWds}); err == nil {
+		t.Fatal("body with tiny withdrawals accepted")
+	}
+}
+
 // Tests that block bodies can be retrieved when blocks are at maximum size
 // (filled with transactions consuming the entire gas limit). This verifies
 // that the handler correctly respects softResponseLimit with large blocks.
