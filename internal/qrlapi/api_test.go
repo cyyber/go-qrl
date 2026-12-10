@@ -121,10 +121,11 @@ func TestGetProofStorageValue64Quantity(t *testing.T) {
 				},
 			},
 		}
-		api = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
+		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
+		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 	)
 
-	result, err := api.GetProof(t.Context(), addr, []string{slot.Hex()}, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+	result, err := api.GetProof(t.Context(), addr, []string{slot.Hex()}, &latest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +164,7 @@ func TestGetProofKeyLimit(t *testing.T) {
 		keys[i] = hexutil.EncodeUint64(uint64(i))
 	}
 
-	result, err := api.GetProof(t.Context(), addr, keys[:maxGetProofKeys], latest)
+	result, err := api.GetProof(t.Context(), addr, keys[:maxGetProofKeys], &latest)
 	if err != nil {
 		t.Fatalf("request at the key limit failed: %v", err)
 	}
@@ -171,7 +172,7 @@ func TestGetProofKeyLimit(t *testing.T) {
 		t.Fatalf("storage proof length mismatch: have %d, want %d", len(result.StorageProof), maxGetProofKeys)
 	}
 
-	_, err = api.GetProof(t.Context(), addr, keys, latest)
+	_, err = api.GetProof(t.Context(), addr, keys, &latest)
 	var rpcErr rpc.Error
 	if !errors.As(err, &rpcErr) {
 		t.Fatalf("request above the key limit: have error %v, want an rpc.Error", err)
@@ -197,7 +198,7 @@ func TestGetProofCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, err := api.GetProof(ctx, addr, []string{"0x0"}, latest); !errors.Is(err, context.Canceled) {
+	if _, err := api.GetProof(ctx, addr, []string{"0x0"}, &latest); !errors.Is(err, context.Canceled) {
 		t.Fatalf("error mismatch: have %v, want %v", err, context.Canceled)
 	}
 }
@@ -1531,7 +1532,7 @@ func TestGetStorageValues(t *testing.T) {
 	result, err := api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
 		addr1: {slot0, slot1},
 		addr2: {slot2},
-	}, latest)
+	}, &latest)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1551,7 +1552,7 @@ func TestGetStorageValues(t *testing.T) {
 	// Missing slot returns zero.
 	result, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
 		addr1: {common.HexToHash512("0xff")},
-	}, latest)
+	}, &latest)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1560,7 +1561,7 @@ func TestGetStorageValues(t *testing.T) {
 	}
 
 	// Empty request returns error.
-	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{}, latest)
+	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{}, &latest)
 	if err == nil {
 		t.Fatal("expected error for empty request")
 	}
@@ -1572,8 +1573,83 @@ func TestGetStorageValues(t *testing.T) {
 	}
 	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
 		addr1: tooMany,
-	}, latest)
+	}, &latest)
 	if err == nil {
 		t.Fatal("expected error for exceeding slot limit")
 	}
+}
+
+// TestStateMethodsDefaultToLatest verifies that the state-reading methods
+// default the optional block parameter to "latest".
+func TestStateMethodsDefaultToLatest(t *testing.T) {
+	t.Parallel()
+	var (
+		accounts = newAccounts(2)
+		slot     = common.HexToHash512("0x01")
+		val      = common.HexToStorageValue64("0x42")
+		code     = []byte{0x60, 0x00, 0x60, 0x00}
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: core.GenesisAlloc{
+				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+				accounts[1].addr: {
+					Balance: big.NewInt(2 * params.Quanta),
+					Nonce:   7,
+					Code:    code,
+					Storage: map[common.Hash512]common.StorageValue64{slot: val},
+				},
+			},
+		}
+		acc = accounts[1].addr
+		ctx = context.Background()
+	)
+	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+	srv := rpc.NewServer()
+	if err := srv.RegisterName("qrl", NewBlockChainAPI(backend)); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.RegisterName("qrl", NewTransactionAPI(backend, new(AddrLocker))); err != nil {
+		t.Fatal(err)
+	}
+	client := rpc.DialInProc(srv)
+	defer client.Close()
+
+	// call invokes method twice: once omitting the block param and once passing
+	// "latest" explicitly. Both must succeed and return identical results.
+	call := func(name string, dst func() any, explicit []any, omitted []any) {
+		t.Helper()
+		gotOmitted := dst()
+		if err := client.CallContext(ctx, gotOmitted, name, omitted...); err != nil {
+			t.Fatalf("%s with omitted block: unexpected error: %v", name, err)
+		}
+		gotLatest := dst()
+		if err := client.CallContext(ctx, gotLatest, name, explicit...); err != nil {
+			t.Fatalf("%s with explicit latest: unexpected error: %v", name, err)
+		}
+		o, _ := json.Marshal(gotOmitted)
+		l, _ := json.Marshal(gotLatest)
+		if !bytes.Equal(o, l) {
+			t.Errorf("%s: omitted-block result %s != latest result %s", name, o, l)
+		}
+	}
+
+	call("qrl_getBalance",
+		func() any { return new(hexutil.Big) },
+		[]any{acc, "latest"}, []any{acc})
+	call("qrl_getCode",
+		func() any { return new(hexutil.Bytes) },
+		[]any{acc, "latest"}, []any{acc})
+	call("qrl_getTransactionCount",
+		func() any { return new(hexutil.Uint64) },
+		[]any{acc, "latest"}, []any{acc})
+	call("qrl_getStorageAt",
+		func() any { return new(hexutil.Bytes) },
+		[]any{acc, slot, "latest"}, []any{acc, slot})
+	call("qrl_getProof",
+		func() any { return new(AccountResult) },
+		[]any{acc, []string{slot.Hex()}, "latest"}, []any{acc, []string{slot.Hex()}})
+	call("qrl_getStorageValues",
+		func() any { return new(map[common.Address][]hexutil.Bytes) },
+		[]any{map[common.Address][]common.Hash512{acc: {slot}}, "latest"},
+		[]any{map[common.Address][]common.Hash512{acc: {slot}}})
 }
