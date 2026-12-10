@@ -183,9 +183,9 @@ type subscription struct {
 	txs       chan []*types.Transaction
 	headers   chan *types.Header
 	receipts  chan []*ReceiptWithTx
-	txHashes  map[common.Hash512]bool // contains transaction hashes for transactionReceipts subscription filtering
-	installed chan struct{}           // closed when the filter is installed
-	err       chan error              // closed when the filter is uninstalled
+	txHashes  map[common.Hash512]struct{} // contains transaction hashes for transactionReceipts subscription filtering
+	installed chan struct{}               // closed when the filter is installed
+	err       chan error                  // closed when the filter is uninstalled
 }
 
 // EventSystem creates subscriptions, processes events and broadcasts them to the
@@ -393,9 +393,9 @@ func (es *EventSystem) SubscribePendingTxs(txs chan []*types.Transaction) *Subsc
 // transactions when they are included in blocks. If txHashes is provided, only receipts
 // for those specific transaction hashes will be delivered.
 func (es *EventSystem) SubscribeTransactionReceipts(txHashes []common.Hash512, receipts chan []*ReceiptWithTx) *Subscription {
-	hashSet := make(map[common.Hash512]bool)
+	hashSet := make(map[common.Hash512]struct{}, len(txHashes))
 	for _, h := range txHashes {
-		hashSet[h] = true
+		hashSet[h] = struct{}{}
 	}
 	sub := &subscription{
 		id:        rpc.NewID(),
