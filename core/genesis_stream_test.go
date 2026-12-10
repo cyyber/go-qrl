@@ -37,7 +37,7 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/leveldb"
-	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 func streamGenesisFixture() *Genesis {
@@ -60,9 +60,9 @@ func streamGenesisFixture() *Genesis {
 	}
 }
 
-func assertStreamedState(t *testing.T, db qrldb.Database, tdb *trie.Database, g *Genesis) {
+func assertStreamedState(t *testing.T, db qrldb.Database, tdb *triedb.Database, g *Genesis) {
 	t.Helper()
-	s, err := state.New(g.ToBlock().Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
+	s, err := state.New(g.ToBlock().Root(), state.NewDatabase(tdb, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestStreamGenesisMatchesLegacy(t *testing.T) {
 			defer db.Close()
 			config := *newDbConfig(scheme)
 			config.Preimages = true
-			tdb := trie.NewDatabase(db, &config)
+			tdb := triedb.NewDatabase(db, &config)
 			defer tdb.Close()
 			work := t.TempDir()
 			_, hash, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work)
@@ -152,7 +152,7 @@ func TestStreamGenesisMatchesLegacy(t *testing.T) {
 			if err := rawdb.WriteGenesisJSON(recovery, hash, bytes.NewReader(archived)); err != nil {
 				t.Fatal(err)
 			}
-			recoveryTrie := trie.NewDatabase(recovery, &config)
+			recoveryTrie := triedb.NewDatabase(recovery, &config)
 			defer recoveryTrie.Close()
 			if err := CommitGenesisState(recovery, recoveryTrie, hash); err != nil {
 				t.Fatal(err)
@@ -183,7 +183,7 @@ func TestStreamGenesisValidation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			db := rawdb.NewMemoryDatabase()
 			defer db.Close()
-			tdb := trie.NewDatabase(db, nil)
+			tdb := triedb.NewDatabase(db, nil)
 			defer tdb.Close()
 			work := t.TempDir()
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, strings.NewReader(input), work); err == nil {
@@ -208,7 +208,7 @@ func TestStreamGenesisValidation(t *testing.T) {
 	}
 	db := rawdb.NewMemoryDatabase()
 	defer db.Close()
-	tdb := trie.NewDatabase(db, nil)
+	tdb := triedb.NewDatabase(db, nil)
 	defer tdb.Close()
 	_, hash, err := SetupGenesisBlockFromJSON(db, tdb, strings.NewReader(valid), t.TempDir())
 	if err != nil || hash != g.ToBlock().Hash() {
@@ -223,12 +223,12 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			data, _ := json.Marshal(g)
 			db := rawdb.NewMemoryDatabase()
 			defer db.Close()
-			tdb := trie.NewDatabase(db, newDbConfig(scheme))
+			tdb := triedb.NewDatabase(db, newDbConfig(scheme))
 			defer tdb.Close()
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); err != nil {
 				t.Fatal(err)
 			}
-			s, err := state.New(g.ToBlock().Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
+			s, err := state.New(g.ToBlock().Root(), state.NewDatabase(tdb, nil))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -250,7 +250,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			if rawdb.ReadHeadHeaderHash(db) != head.Hash() {
 				t.Fatal("reinitialization changed head")
 			}
-			s, err = state.New(root, state.NewDatabaseWithNodeDB(db, tdb), nil)
+			s, err = state.New(root, state.NewDatabase(tdb, nil))
 			if err != nil || s.GetBalance(common.Address{1}).Cmp(big.NewInt(999)) != 0 {
 				t.Fatalf("reinitialization changed current state: %v", err)
 			}
@@ -265,7 +265,7 @@ func TestStreamGenesisWriteFailure(t *testing.T) {
 			data, _ := json.Marshal(g)
 			db := &failedGenesisDB{Database: rawdb.NewMemoryDatabase()}
 			defer db.Close()
-			tdb := trie.NewDatabase(db, newDbConfig(scheme))
+			tdb := triedb.NewDatabase(db, newDbConfig(scheme))
 			defer tdb.Close()
 			work := t.TempDir()
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err == nil {
@@ -360,7 +360,7 @@ func TestStreamGenesisLarge(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := rawdb.NewDatabase(disk)
-	tdb := trie.NewDatabase(db, nil)
+	tdb := triedb.NewDatabase(db, nil)
 	_, hash, err := SetupGenesisBlockFromJSON(db, tdb, source, directory)
 	if err != nil {
 		tdb.Close()
@@ -376,13 +376,13 @@ func TestStreamGenesisLarge(t *testing.T) {
 	}
 	db = rawdb.NewDatabase(disk)
 	defer db.Close()
-	tdb = trie.NewDatabase(db, nil)
+	tdb = triedb.NewDatabase(db, nil)
 	defer tdb.Close()
 	block := rawdb.ReadBlock(db, hash, 0)
 	if block == nil {
 		t.Fatal("missing genesis block")
 	}
-	s, err := state.New(block.Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
+	s, err := state.New(block.Root(), state.NewDatabase(tdb, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
