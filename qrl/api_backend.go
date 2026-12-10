@@ -381,3 +381,11 @@ func (b *QRLAPIBackend) StateAtBlock(ctx context.Context, block *types.Block, re
 func (b *QRLAPIBackend) StateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (*core.Message, vm.BlockContext, *state.StateDB, tracers.StateReleaseFunc, error) {
 	return b.qrl.stateAtTransaction(ctx, block, txIndex, reexec)
 }
+
+func (b *QRLAPIBackend) RPCTxSyncDefaultTimeout() time.Duration {
+	return b.qrl.config.TxSyncDefaultTimeout
+}
+
+func (b *QRLAPIBackend) RPCTxSyncMaxTimeout() time.Duration {
+	return b.qrl.config.TxSyncMaxTimeout
+}

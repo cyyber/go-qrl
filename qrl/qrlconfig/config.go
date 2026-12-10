@@ -44,26 +44,28 @@ var FullNodeGPO = gasprice.Config{
 
 // Defaults contains default settings for use on the QRL main net.
 var Defaults = Config{
-	SyncMode:            downloader.SnapSync,
-	NetworkId:           1,
-	TransactionHistory:  2350000,
-	StateHistory:        params.FullImmutabilityThreshold,
-	StateScheme:         rawdb.HashScheme,
-	DatabaseCache:       512,
-	TrieCleanCache:      154,
-	TrieDirtyCache:      256,
-	TrieTimeout:         60 * time.Minute,
-	SnapshotCache:       102,
-	FilterLogCacheSize:  32,
-	LogQueryLimit:       1000,
-	Miner:               miner.DefaultConfig,
-	TxPool:              legacypool.DefaultConfig,
-	RPCGasCap:           50000000,
-	RPCQRVMTimeout:      5 * time.Second,
-	GPO:                 FullNodeGPO,
-	RPCTxFeeCap:         1, // 1 quanta
-	EngineMaxReorgDepth: 32,
-	RangeLimit:          0,
+	SyncMode:             downloader.SnapSync,
+	NetworkId:            1,
+	TransactionHistory:   2350000,
+	StateHistory:         params.FullImmutabilityThreshold,
+	StateScheme:          rawdb.HashScheme,
+	DatabaseCache:        512,
+	TrieCleanCache:       154,
+	TrieDirtyCache:       256,
+	TrieTimeout:          60 * time.Minute,
+	SnapshotCache:        102,
+	FilterLogCacheSize:   32,
+	LogQueryLimit:        1000,
+	Miner:                miner.DefaultConfig,
+	TxPool:               legacypool.DefaultConfig,
+	RPCGasCap:            50000000,
+	RPCQRVMTimeout:       5 * time.Second,
+	GPO:                  FullNodeGPO,
+	RPCTxFeeCap:          1, // 1 quanta
+	EngineMaxReorgDepth:  32,
+	RangeLimit:           0,
+	TxSyncDefaultTimeout: 20 * time.Second,
+	TxSyncMaxTimeout:     1 * time.Minute,
 }
 
 //go:generate go run github.com/fjl/gencodec -type Config -formats toml -out gen_config.go
@@ -151,6 +153,10 @@ type Config struct {
 
 	// RangeLimit restricts the maximum range (end - start) for range queries.
 	RangeLimit uint64 `toml:",omitempty"`
+
+	// EIP-7966: qrl_sendRawTransactionSync timeouts
+	TxSyncDefaultTimeout time.Duration `toml:",omitempty"`
+	TxSyncMaxTimeout     time.Duration `toml:",omitempty"`
 }
 
 // CreateConsensusEngine creates a consensus engine for the given chain config.
