@@ -18,6 +18,7 @@ package p2p
 
 import (
 	"net"
+	"net/netip"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,8 +65,8 @@ func TestServerPortMapping(t *testing.T) {
 		t.Error("wrong request count:", reqCount)
 	}
 	qnr := srv.LocalNode().Node()
-	if qnr.IP().String() != "192.0.2.0" {
-		t.Error("wrong IP in QNR:", qnr.IP())
+	if qnr.IPAddr() != netip.MustParseAddr("192.0.2.0") {
+		t.Error("wrong IP in QNR:", qnr.IPAddr())
 	}
 	if qnr.TCP() != 30000 {
 		t.Error("wrong TCP port in QNR:", qnr.TCP())
