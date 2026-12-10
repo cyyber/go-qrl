@@ -26,6 +26,8 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/p2p/qnode"
@@ -40,27 +42,32 @@ func init() {
 	nullNode = qnode.SignNull(&r, qnode.ID{})
 }
 
-func newTestTable(t transport) (*Table, *qnode.DB) {
-	cfg := Config{}
-	db, _ := qnode.OpenDB("")
-	tab, _ := newTable(t, db, cfg)
+func newTestTable(t transport, cfg Config) (*Table, *qnode.DB) {
+	tab, db := newInactiveTestTable(t, cfg)
 	go tab.loop()
 	return tab, db
 }
 
+// newInactiveTestTable creates a Table without running the main loop.
+func newInactiveTestTable(t transport, cfg Config) (*Table, *qnode.DB) {
+	db, _ := qnode.OpenDB("")
+	tab, _ := newTable(t, db, cfg)
+	return tab, db
+}
+
 // nodeAtDistance creates a node for which qnode.LogDist(base, n.id) == ld.
-func nodeAtDistance(base qnode.ID, ld int, ip net.IP) *node {
+func nodeAtDistance(base qnode.ID, ld int, ip net.IP) *qnode.Node {
 	var r qnr.Record
 	r.Set(qnr.IP(ip))
 	r.Set(qnr.UDP(30303))
-	return wrapNode(qnode.SignNull(&r, idAtDistance(base, ld)))
+	return qnode.SignNull(&r, idAtDistance(base, ld))
 }
 
 // nodesAtDistance creates n nodes for which qnode.LogDist(base, node.ID()) == ld.
 func nodesAtDistance(base qnode.ID, ld int, n int) []*qnode.Node {
 	results := make([]*qnode.Node, n)
 	for i := range results {
-		results[i] = unwrapNode(nodeAtDistance(base, ld, intIP(i)))
+		results[i] = nodeAtDistance(base, ld, intIP(i))
 	}
 	return results
 }
@@ -98,31 +105,33 @@ func intIP(i int) net.IP {
 }
 
 // fillBucket inserts nodes into the given bucket until it is full.
-func fillBucket(tab *Table, n *node) (last *node) {
-	ld := qnode.LogDist(tab.self().ID(), n.ID())
-	b := tab.bucket(n.ID())
+func fillBucket(tab *Table, id qnode.ID) (last *tableNode) {
+	ld := qnode.LogDist(tab.self().ID(), id)
+	b := tab.bucket(id)
 	for len(b.entries) < bucketSize {
-		b.entries = append(b.entries, nodeAtDistance(tab.self().ID(), ld, intIP(ld)))
+		node := nodeAtDistance(tab.self().ID(), ld, intIP(ld))
+		if !tab.addFoundNode(node, false) {
+			panic("node not added")
+		}
 	}
 	return b.entries[bucketSize-1]
 }
 
 // fillTable adds nodes the table to the end of their corresponding bucket
 // if the bucket is not full. The caller must not hold tab.mutex.
-func fillTable(tab *Table, nodes []*node, setLive bool) {
+func fillTable(tab *Table, nodes []*qnode.Node, setLive bool) {
 	for _, n := range nodes {
-		if setLive {
-			n.livenessChecks = 1
-		}
-		tab.addSeenNode(n)
+		tab.addFoundNode(n, setLive)
 	}
 }
 
 type pingRecorder struct {
-	mu           sync.Mutex
-	dead, pinged map[qnode.ID]bool
-	records      map[qnode.ID]*qnode.Node
-	n            *qnode.Node
+	mu      sync.Mutex
+	cond    *sync.Cond
+	dead    map[qnode.ID]bool
+	records map[qnode.ID]*qnode.Node
+	pinged  []*qnode.Node
+	n       *qnode.Node
 }
 
 func newPingRecorder() *pingRecorder {
@@ -130,12 +139,13 @@ func newPingRecorder() *pingRecorder {
 	r.Set(qnr.IP{0, 0, 0, 0})
 	n := qnode.SignNull(&r, qnode.ID{})
 
-	return &pingRecorder{
+	t := &pingRecorder{
 		dead:    make(map[qnode.ID]bool),
-		pinged:  make(map[qnode.ID]bool),
 		records: make(map[qnode.ID]*qnode.Node),
 		n:       n,
 	}
+	t.cond = sync.NewCond(&t.mu)
+	return t
 }
 
 // updateRecord updates a node record. Future calls to ping and
@@ -151,12 +161,40 @@ func (t *pingRecorder) Self() *qnode.Node           { return nullNode }
 func (t *pingRecorder) lookupSelf() []*qnode.Node   { return nil }
 func (t *pingRecorder) lookupRandom() []*qnode.Node { return nil }
 
+func (t *pingRecorder) waitPing(timeout time.Duration) *qnode.Node {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	// Wake up the loop on timeout.
+	var timedout atomic.Bool
+	timer := time.AfterFunc(timeout, func() {
+		timedout.Store(true)
+		t.cond.Broadcast()
+	})
+	defer timer.Stop()
+
+	// Wait for a ping.
+	for {
+		if timedout.Load() {
+			return nil
+		}
+		if len(t.pinged) > 0 {
+			n := t.pinged[0]
+			t.pinged = append(t.pinged[:0], t.pinged[1:]...)
+			return n
+		}
+		t.cond.Wait()
+	}
+}
+
 // ping simulates a ping request.
 func (t *pingRecorder) ping(n *qnode.Node) (seq uint64, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	t.pinged[n.ID()] = true
+	t.pinged = append(t.pinged, n)
+	t.cond.Broadcast()
+
 	if t.dead[n.ID()] {
 		return 0, errTimeout
 	}
@@ -177,7 +215,7 @@ func (t *pingRecorder) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 	return t.records[n.ID()], nil
 }
 
-func hasDuplicates(slice []*node) bool {
+func hasDuplicates(slice []*qnode.Node) bool {
 	seen := make(map[qnode.ID]bool, len(slice))
 	for i, e := range slice {
 		if e == nil {
@@ -219,14 +257,14 @@ func nodeEqual(n1 *qnode.Node, n2 *qnode.Node) bool {
 	return n1.ID() == n2.ID() && n1.IP().Equal(n2.IP())
 }
 
-func sortByID(nodes []*qnode.Node) {
-	slices.SortFunc(nodes, func(a, b *qnode.Node) int {
+func sortByID[N nodeType](nodes []N) {
+	slices.SortFunc(nodes, func(a, b N) int {
 		return bytes.Compare(a.ID().Bytes(), b.ID().Bytes())
 	})
 }
 
-func sortedByDistanceTo(distbase qnode.ID, slice []*node) bool {
-	return slices.IsSortedFunc(slice, func(a, b *node) int {
+func sortedByDistanceTo(distbase qnode.ID, slice []*qnode.Node) bool {
+	return slices.IsSortedFunc(slice, func(a, b *qnode.Node) int {
 		return qnode.DistCmp(distbase, a.ID(), b.ID())
 	})
 }
@@ -255,4 +293,58 @@ func hexEncPubkey(h string) (ret encPubkey) {
 	}
 	copy(ret[:], b)
 	return ret
+}
+
+type nodeEventRecorder struct {
+	evc chan recordedNodeEvent
+}
+
+type recordedNodeEvent struct {
+	node  *tableNode
+	added bool
+}
+
+func newNodeEventRecorder(buffer int) *nodeEventRecorder {
+	return &nodeEventRecorder{
+		evc: make(chan recordedNodeEvent, buffer),
+	}
+}
+
+func (set *nodeEventRecorder) nodeAdded(b *bucket, n *tableNode) {
+	select {
+	case set.evc <- recordedNodeEvent{n, true}:
+	default:
+		panic("no space in event buffer")
+	}
+}
+
+func (set *nodeEventRecorder) nodeRemoved(b *bucket, n *tableNode) {
+	select {
+	case set.evc <- recordedNodeEvent{n, false}:
+	default:
+		panic("no space in event buffer")
+	}
+}
+
+func (set *nodeEventRecorder) waitNodePresent(id qnode.ID, timeout time.Duration) bool {
+	return set.waitNodeEvent(id, timeout, true)
+}
+
+func (set *nodeEventRecorder) waitNodeAbsent(id qnode.ID, timeout time.Duration) bool {
+	return set.waitNodeEvent(id, timeout, false)
+}
+
+func (set *nodeEventRecorder) waitNodeEvent(id qnode.ID, timeout time.Duration, added bool) bool {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case ev := <-set.evc:
+			if ev.node.ID() == id && ev.added == added {
+				return true
+			}
+		case <-timer.C:
+			return false
+		}
+	}
 }
