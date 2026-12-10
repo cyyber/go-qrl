@@ -323,6 +323,15 @@ func (qc *Client) TransactionReceipt(ctx context.Context, txHash common.Hash512)
 	return r, err
 }
 
+// SubscribeTransactionReceipts subscribes to notifications about transaction receipts.
+func (qc *Client) SubscribeTransactionReceipts(ctx context.Context, q *qrl.TransactionReceiptsQuery, ch chan<- []*types.Receipt) (qrl.Subscription, error) {
+	sub, err := qc.c.QRLSubscribe(ctx, ch, "transactionReceipts", q)
+	if err != nil {
+		return nil, err
+	}
+	return sub, nil
+}
+
 // SyncProgress retrieves the current progress of the sync algorithm. If there's
 // no sync currently running, it returns nil.
 func (qc *Client) SyncProgress(ctx context.Context) (*qrl.SyncProgress, error) {
