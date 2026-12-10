@@ -34,20 +34,6 @@ import (
 	"github.com/theQRL/go-qrl/rpc"
 )
 
-// Backend is a simulated blockchain. You can use it to test your contracts or
-// other code that interacts with the QRL chain.
-type Backend struct {
-	qrl    *qrlsvc.QRL
-	beacon *catalyst.SimulatedBeacon
-	client simClient
-}
-
-// simClient wraps qrlclient. This exists to prevent extracting qrlclient.Client
-// from the Client interface returned by Backend.
-type simClient struct {
-	*qrlclient.Client
-}
-
 // Client exposes the methods provided by the QRL RPC client.
 type Client interface {
 	qrl.BlockNumberReader
@@ -66,70 +52,81 @@ type Client interface {
 	qrl.ChainIDReader
 }
 
-// New creates a new binding backend using a simulated blockchain
-// for testing purposes.
+// simClient wraps qrlclient. This exists to prevent extracting qrlclient.Client
+// from the Client interface returned by Backend.
+type simClient struct {
+	*qrlclient.Client
+}
+
+// Backend is a simulated blockchain. You can use it to test your contracts or
+// other code that interacts with the QRL chain.
+type Backend struct {
+	qrl    *qrlsvc.QRL
+	beacon *catalyst.SimulatedBeacon
+	client simClient
+}
+
+// NewBackend creates a new simulated blockchain that can be used as a backend for
+// contract bindings in unit tests.
+//
 // A simulated backend always uses chainID 1337.
-func New(alloc core.GenesisAlloc, gasLimit uint64) *Backend {
-	// Setup the node object
+func NewBackend(alloc core.GenesisAlloc, options ...func(nodeConf *node.Config, qrlConf *qrlconfig.Config)) *Backend {
+	// Create the default configurations for the outer node shell and the QRL
+	// service to mutate with the options afterwards
 	nodeConf := node.DefaultConfig
 	nodeConf.DataDir = ""
 	nodeConf.P2P = p2p.Config{NoDiscovery: true}
-	stack, err := node.New(&nodeConf)
-	if err != nil {
-		// This should never happen, if it does, please open an issue
-		panic(err)
-	}
 
-	// Setup qrl
-	genesis := core.Genesis{
+	qrlConf := qrlconfig.Defaults
+	qrlConf.Genesis = &core.Genesis{
 		Config:   params.AllDevChainProtocolChanges,
-		GasLimit: gasLimit,
+		GasLimit: qrlconfig.Defaults.Miner.GasCeil,
 		Alloc:    alloc,
 	}
-	conf := qrlconfig.Defaults
-	conf.Genesis = &genesis
-	conf.SyncMode = downloader.FullSync
-	conf.TxPool.NoLocals = true
-	sim, err := newWithNode(stack, &conf, 0)
+	qrlConf.SyncMode = downloader.FullSync
+	qrlConf.TxPool.NoLocals = true
+
+	for _, option := range options {
+		option(&nodeConf, &qrlConf)
+	}
+	// Assemble the QRL stack to run the chain with
+	stack, err := node.New(&nodeConf)
 	if err != nil {
-		// This should never happen, if it does, please open an issue
-		panic(err)
+		panic(err) // this should never happen
+	}
+	sim, err := newWithNode(stack, &qrlConf, 0)
+	if err != nil {
+		panic(err) // this should never happen
 	}
 	return sim
 }
 
-// newWithNode sets up a simulated backend on an existing node
-// this allows users to do persistent simulations.
-// The provided node must not be started and will be started by newWithNode
+// newWithNode sets up a simulated backend on an existing node. The provided node
+// must not be started and will be started by this method.
 func newWithNode(stack *node.Node, conf *qrlconfig.Config, blockPeriod uint64) (*Backend, error) {
 	backend, err := qrlsvc.New(stack, conf)
 	if err != nil {
 		return nil, err
 	}
-
 	// Register the filter system
 	filterSystem := filters.NewFilterSystem(backend.APIBackend, filters.Config{})
 	stack.RegisterAPIs([]rpc.API{{
 		Namespace: "qrl",
 		Service:   filters.NewFilterAPI(filterSystem),
 	}})
-
 	// Start the node
 	if err := stack.Start(); err != nil {
 		return nil, err
 	}
-
 	// Set up the simulated beacon
 	beacon, err := catalyst.NewSimulatedBeacon(blockPeriod, backend)
 	if err != nil {
 		return nil, err
 	}
-
 	// Reorg our chain back to genesis
 	if err := beacon.Fork(backend.BlockChain().GetCanonicalHash(0)); err != nil {
 		return nil, err
 	}
-
 	return &Backend{
 		qrl:    backend,
 		beacon: beacon,
