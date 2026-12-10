@@ -276,8 +276,13 @@ func newWebsocketCodec(conn *websocket.Conn, host string, req http.Header, readL
 	encode := func(v any, isErrorResponse bool) error {
 		return conn.WriteJSON(v)
 	}
+	// Every frame is one message, so it can be read in one go and checked once.
+	readFrame := func() ([]byte, error) {
+		_, frame, err := conn.ReadMessage()
+		return frame, err
+	}
 	wc := &websocketCodec{
-		jsonCodec:    NewFuncCodec(conn, encode, conn.ReadJSON).(*jsonCodec),
+		jsonCodec:    newFuncCodec(conn, encode, nil, readFrame),
 		conn:         conn,
 		pingReset:    make(chan struct{}, 1),
 		pongReceived: make(chan struct{}),
