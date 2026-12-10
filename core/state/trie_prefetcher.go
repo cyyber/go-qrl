@@ -129,7 +129,7 @@ func (p *triePrefetcher) copy() *triePrefetcher {
 			if fetch == nil {
 				continue
 			}
-			copy.fetches[root] = p.db.CopyTrie(fetch)
+			copy.fetches[root] = mustCopyTrie(fetch)
 		}
 		return copy
 	}
@@ -167,7 +167,7 @@ func (p *triePrefetcher) trie(owner common.Hash512, root common.Hash512) Trie {
 			p.deliveryMissMeter.Mark(1)
 			return nil
 		}
-		return p.db.CopyTrie(trie)
+		return mustCopyTrie(trie)
 	}
 	// Otherwise the prefetcher is active, bail if no trie was prefetched for this root
 	fetcher := p.fetchers[id]
@@ -272,7 +272,7 @@ func (sf *subfetcher) peek() Trie {
 		if sf.trie == nil {
 			return nil
 		}
-		return sf.db.CopyTrie(sf.trie)
+		return mustCopyTrie(sf.trie)
 	}
 }
 
@@ -331,7 +331,7 @@ func (sf *subfetcher) loop() {
 
 				case ch := <-sf.copy:
 					// Somebody wants a copy of the current trie, grant them
-					ch <- sf.db.CopyTrie(sf.trie)
+					ch <- mustCopyTrie(sf.trie)
 
 				default:
 					// No termination request yet, prefetch the next entry
@@ -350,7 +350,7 @@ func (sf *subfetcher) loop() {
 
 		case ch := <-sf.copy:
 			// Somebody wants a copy of the current trie, grant them
-			ch <- sf.db.CopyTrie(sf.trie)
+			ch <- mustCopyTrie(sf.trie)
 
 		case <-sf.stop:
 			// Termination is requested, abort and leave remaining tasks

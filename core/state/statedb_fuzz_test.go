@@ -36,8 +36,9 @@ import (
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
 	"github.com/theQRL/go-qrl/trie/triestate"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 // A stateTest checks that the state changes are correctly captured. Instances
@@ -177,8 +178,7 @@ func (test *stateTest) run() bool {
 			storageList = append(storageList, copy2DSet(states.Storages))
 		}
 		disk     = rawdb.NewMemoryDatabase()
-		tdb      = trie.NewDatabase(disk, &trie.Config{PathDB: pathdb.Defaults})
-		sdb      = NewDatabaseWithNodeDB(disk, tdb)
+		tdb      = triedb.NewDatabase(disk, &triedb.Config{PathDB: pathdb.Defaults})
 		finalise = rand.Intn(2) == 0
 	)
 	defer disk.Close()
@@ -198,7 +198,7 @@ func (test *stateTest) run() bool {
 		if i != 0 {
 			root = roots[len(roots)-1]
 		}
-		state, err := New(root, sdb, snaps)
+		state, err := New(root, NewDatabase(tdb, snaps))
 		if err != nil {
 			panic(err)
 		}
@@ -248,7 +248,7 @@ func (test *stateTest) run() bool {
 // - the account was indeed not present in trie
 // - the account is present in new trie, nil->nil is regarded as invalid
 // - the slots transition is correct
-func (test *stateTest) verifyAccountCreation(next common.Hash512, db *trie.Database, otr, ntr *trie.Trie, addr common.Address, slots map[common.Hash512][]byte) error {
+func (test *stateTest) verifyAccountCreation(next common.Hash512, db *triedb.Database, otr, ntr *trie.Trie, addr common.Address, slots map[common.Hash512][]byte) error {
 	// Verify account change
 	addrHash := crypto.Keccak512Hash(addr.Bytes())
 	oBlob, err := otr.Get(addrHash.Bytes())
@@ -299,7 +299,7 @@ func (test *stateTest) verifyAccountCreation(next common.Hash512, db *trie.Datab
 // - the account was indeed present in trie
 // - the account in old trie matches the provided value
 // - the slots transition is correct
-func (test *stateTest) verifyAccountUpdate(next common.Hash512, db *trie.Database, otr, ntr *trie.Trie, addr common.Address, origin []byte, slots map[common.Hash512][]byte) error {
+func (test *stateTest) verifyAccountUpdate(next common.Hash512, db *triedb.Database, otr, ntr *trie.Trie, addr common.Address, origin []byte, slots map[common.Hash512][]byte) error {
 	// Verify account change
 	addrHash := crypto.Keccak512Hash(addr.Bytes())
 	oBlob, err := otr.Get(addrHash.Bytes())
@@ -353,7 +353,7 @@ func (test *stateTest) verifyAccountUpdate(next common.Hash512, db *trie.Databas
 	return nil
 }
 
-func (test *stateTest) verify(root common.Hash512, next common.Hash512, db *trie.Database, accountsOrigin map[common.Address][]byte, storagesOrigin map[common.Address]map[common.Hash512][]byte) error {
+func (test *stateTest) verify(root common.Hash512, next common.Hash512, db *triedb.Database, accountsOrigin map[common.Address][]byte, storagesOrigin map[common.Address]map[common.Hash512][]byte) error {
 	otr, err := trie.New(trie.StateTrieID(root), db)
 	if err != nil {
 		return err

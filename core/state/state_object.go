@@ -167,42 +167,14 @@ func (s *stateObject) GetCommittedState(key common.Hash512) common.StorageValue6
 	if _, destructed := s.db.stateObjectsDestruct[s.address]; destructed {
 		return common.StorageValue64{}
 	}
-	// If no live objects are available, attempt to use snapshots
-	var (
-		enc   []byte
-		err   error
-		value common.StorageValue64
-	)
-	if s.db.snap != nil {
-		start := time.Now()
-		enc, err = s.db.snap.Storage(s.addrHash, crypto.Keccak512Hash(key.Bytes()))
-		s.db.SnapshotStorageReads += time.Since(start)
-
-		if len(enc) > 0 {
-			_, content, _, err := rlp.Split(enc)
-			if err != nil {
-				s.db.setError(err)
-			}
-			value.SetBytes(content)
-		}
+	start := time.Now()
+	value, err := s.db.reader.Storage(s.address, key)
+	if err != nil {
+		s.db.setError(err)
+		return common.StorageValue64{}
 	}
-	// If the snapshot is unavailable or reading from it fails, load from the database.
-	if s.db.snap == nil || err != nil {
-		start := time.Now()
-		tr, err := s.getTrie()
-		if err != nil {
-			s.db.setError(err)
-			return common.StorageValue64{}
-		}
-		val, err := tr.GetStorage(s.address, key.Bytes())
-		s.db.StorageReads += time.Since(start)
+	s.db.StorageReads += time.Since(start)
 
-		if err != nil {
-			s.db.setError(err)
-			return common.StorageValue64{}
-		}
-		value.SetBytes(val)
-	}
 	s.originStorage[key] = value
 	return value
 }
@@ -421,7 +393,7 @@ func (s *stateObject) deepCopy(db *StateDB) *stateObject {
 		data:     s.data,
 	}
 	if s.trie != nil {
-		obj.trie = db.db.CopyTrie(s.trie)
+		obj.trie = mustCopyTrie(s.trie)
 	}
 	obj.code = s.code
 	obj.dirtyStorage = s.dirtyStorage.Copy()
