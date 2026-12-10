@@ -17,6 +17,7 @@
 package simulated
 
 import (
+	"errors"
 	"time"
 
 	qrl "github.com/theQRL/go-qrl"
@@ -61,7 +62,7 @@ type simClient struct {
 // Backend is a simulated blockchain. You can use it to test your contracts or
 // other code that interacts with the QRL chain.
 type Backend struct {
-	qrl    *qrlsvc.QRL
+	node   *node.Node
 	beacon *catalyst.SimulatedBeacon
 	client simClient
 }
@@ -128,7 +129,7 @@ func newWithNode(stack *node.Node, conf *qrlconfig.Config, blockPeriod uint64) (
 		return nil, err
 	}
 	return &Backend{
-		qrl:    backend,
+		node:   stack,
 		beacon: beacon,
 		client: simClient{qrlclient.NewClient(stack.Attach())},
 	}, nil
@@ -141,12 +142,16 @@ func (n *Backend) Close() error {
 		n.client.Close()
 		n.client = simClient{}
 	}
+	var err error
 	if n.beacon != nil {
-		err := n.beacon.Stop()
+		err = n.beacon.Stop()
 		n.beacon = nil
-		return err
 	}
-	return nil
+	if n.node != nil {
+		err = errors.Join(err, n.node.Close())
+		n.node = nil
+	}
+	return err
 }
 
 // Commit seals a block and moves the chain forward to a new empty block.
