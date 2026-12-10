@@ -16,8 +16,23 @@
 
 package qrlapi
 
+import (
+	"github.com/theQRL/go-qrl/common"
+)
+
+type txSyncTimeoutError struct {
+	msg  string
+	hash common.Hash512
+}
+
+const errCodeTxSyncTimeout = 4
+
 // invalidParamsError is an API error for requests with invalid parameters.
 type invalidParamsError struct{ message string }
 
 func (e *invalidParamsError) Error() string  { return e.message }
 func (e *invalidParamsError) ErrorCode() int { return -32602 }
+
+func (e *txSyncTimeoutError) Error() string  { return e.msg }
+func (e *txSyncTimeoutError) ErrorCode() int { return errCodeTxSyncTimeout }
+func (e *txSyncTimeoutError) ErrorData() any { return e.hash.Hex() }
