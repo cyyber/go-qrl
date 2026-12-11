@@ -50,7 +50,7 @@ func (d *dummyContractRef) SetNonce(uint64)            {}
 func (d *dummyContractRef) Balance() *big.Int          { return new(big.Int) }
 
 type dummyStatedb struct {
-	state.StateDB
+	*state.StateDB
 }
 
 func (*dummyStatedb) GetRefund() uint64 { return 1337 }
@@ -63,7 +63,7 @@ func TestStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
 		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
 		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100000)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
@@ -90,7 +90,7 @@ func TestHaltedStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
 		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
 		// The gas is below the reentrancy sentry, so the SSTORE halts before it runs.
 		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100)
 	)
