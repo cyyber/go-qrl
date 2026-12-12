@@ -29,7 +29,7 @@ func TestSendTxEnforcesRemotePoolLimits(t *testing.T) {
 
 	gspec := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			sender: {Balance: new(big.Int).Mul(big.NewInt(1000), big.NewInt(params.Quanta))},
 		},
 		BaseFee: big.NewInt(params.InitialBaseFee),
@@ -98,7 +98,7 @@ func TestSendTxRespectsExplicitLocals(t *testing.T) {
 
 	gspec := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			sender: {Balance: new(big.Int).Mul(big.NewInt(1000), big.NewInt(params.Quanta))},
 		},
 		BaseFee: big.NewInt(params.InitialBaseFee),
@@ -177,7 +177,7 @@ func TestSendTxExplicitLocalsKeepTipExemption(t *testing.T) {
 
 			gspec := &core.Genesis{
 				Config: params.TestChainConfig,
-				Alloc: core.GenesisAlloc{
+				Alloc: types.GenesisAlloc{
 					sender: {Balance: new(big.Int).Mul(big.NewInt(1000), big.NewInt(params.Quanta))},
 				},
 				BaseFee: big.NewInt(params.InitialBaseFee),

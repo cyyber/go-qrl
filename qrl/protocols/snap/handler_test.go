@@ -29,6 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/crypto/nodekey"
@@ -149,7 +150,7 @@ func TestServiceGetStorageRangesQueryLimits(t *testing.T) {
 
 	gspec := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			contractAddr: {
 				Balance: big.NewInt(1),
 				Storage: map[common.StorageKey]common.StorageValue64{

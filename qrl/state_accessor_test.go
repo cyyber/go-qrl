@@ -41,7 +41,7 @@ func newAccessorChain(t *testing.T, txs int) (*QRL, []*types.Block) {
 		address = common.Address(key.GetAddress())
 		genesis = &core.Genesis{
 			Config:  params.TestChainConfig,
-			Alloc:   core.GenesisAlloc{address: {Balance: big.NewInt(100_000_000_000_000_000)}},
+			Alloc:   types.GenesisAlloc{address: {Balance: big.NewInt(100_000_000_000_000_000)}},
 			BaseFee: big.NewInt(params.InitialBaseFee),
 		}
 		signer = types.NewZondSigner(genesis.Config.ChainID)

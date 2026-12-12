@@ -494,7 +494,7 @@ func TestExceedLogQueryLimit(t *testing.T) {
 		api    = NewFilterAPI(sys)
 		gspec  = &core.Genesis{
 			Config:  params.TestChainConfig,
-			Alloc:   core.GenesisAlloc{},
+			Alloc:   types.GenesisAlloc{},
 			BaseFee: big.NewInt(params.InitialBaseFee),
 		}
 	)
@@ -768,7 +768,7 @@ func TestTransactionReceiptsSubscription(t *testing.T) {
 		addr1        = wallet1.GetAddress()
 		signer       = types.NewZondSigner(big.NewInt(1))
 		genesis      = &core.Genesis{
-			Alloc:   core.GenesisAlloc{addr1: {Balance: big.NewInt(1000000000000000000)}}, // 1 Quanta
+			Alloc:   types.GenesisAlloc{addr1: {Balance: big.NewInt(1000000000000000000)}}, // 1 Quanta
 			Config:  params.TestChainConfig,
 			BaseFee: big.NewInt(params.InitialBaseFee),
 		}

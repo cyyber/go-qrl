@@ -221,7 +221,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -229,7 +229,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy an interaction tester contract and call a transaction on it
@@ -277,7 +277,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -285,7 +285,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a tuple tester contract and execute a structured call on it
@@ -323,7 +323,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -331,7 +331,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a tuple tester contract and execute a structured call on it
@@ -382,7 +382,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -390,7 +390,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a slice tester contract and execute a n array call on it
@@ -444,7 +444,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -452,7 +452,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a structs method invoker contract and execute its default method
@@ -490,12 +490,12 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			// Create a simulator and wrap a non-deployed contract
 
-			sim := simulated.NewBackend(core.GenesisAlloc{}, simulated.WithBlockGasLimit(uint64(10000000000)))
+			sim := simulated.NewBackend(types.GenesisAlloc{}, simulated.WithBlockGasLimit(uint64(10000000000)))
 			defer sim.Close()
 
 			nonexistent, err := NewNonExistent(common.Address{}, sim.Client())
@@ -529,12 +529,12 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			// Create a simulator and wrap a non-deployed contract
 
-			sim := simulated.NewBackend(core.GenesisAlloc{}, simulated.WithBlockGasLimit(uint64(10000000000)))
+			sim := simulated.NewBackend(types.GenesisAlloc{}, simulated.WithBlockGasLimit(uint64(10000000000)))
 			defer sim.Close()
 
 			nonexistent, err := NewNonExistentStruct(common.Address{}, sim.Client())
@@ -576,7 +576,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -584,7 +584,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a funky gas pattern contract
@@ -627,7 +627,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -635,7 +635,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a sender tester contract and execute a structured call on it
@@ -697,7 +697,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -705,7 +705,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a underscorer tester contract and execute a structured call on it
@@ -789,7 +789,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -797,7 +797,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy an eventer contract
@@ -979,7 +979,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -987,7 +987,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			//deploy the test contract
@@ -1098,14 +1098,14 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			_, _, contract, err := DeployTuple(auth, sim.Client())
@@ -1239,7 +1239,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -1247,7 +1247,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			//deploy the test contract
@@ -1304,14 +1304,14 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
 			// Initialize test accounts
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// deploy the test contract
@@ -1398,7 +1398,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			// Initialize test accounts
@@ -1406,7 +1406,7 @@ var bindTests = []struct {
 			addr := wallet.GetAddress()
 
 			// Deploy registrar contract
-			sim := simulated.NewBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			transactOpts, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
@@ -1460,14 +1460,14 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			addr := wallet.GetAddress()
 
 			// Deploy registrar contract
-			sim := simulated.NewBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			transactOpts, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
@@ -1521,7 +1521,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -1529,7 +1529,7 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a tester contract and execute a structured call on it
@@ -1580,14 +1580,14 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			addr := wallet.GetAddress()
 
-			sim := simulated.NewBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(1000000))
+			sim := simulated.NewBackend(types.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(1000000))
 			defer sim.Close()
 
 			opts, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
@@ -1668,7 +1668,6 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
@@ -1677,7 +1676,7 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
+				sim     = simulated.NewBackend(types.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
@@ -1749,7 +1748,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
 		`,
@@ -1757,7 +1756,7 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
+				sim     = simulated.NewBackend(types.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
@@ -1800,7 +1799,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
 		`,
@@ -1808,7 +1807,7 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
+				sim     = simulated.NewBackend(types.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
@@ -1847,7 +1846,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
 		`,
@@ -1855,7 +1854,7 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
+				sim     = simulated.NewBackend(types.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
@@ -1886,7 +1885,7 @@ var bindTests = []struct {
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
 		`,
@@ -1894,7 +1893,7 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
+				sim     = simulated.NewBackend(types.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			_, tx, _, err := DeployRangeKeyword(user, sim.Client())
 			if err != nil {
