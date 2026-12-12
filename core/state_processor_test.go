@@ -30,6 +30,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus/misc/eip1559"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -457,7 +458,7 @@ func TestEmissionBaseFeeBurn(t *testing.T) {
 	}
 	sender, recipient, proposer := common.Address{1}, common.Address{2}, common.Address{3}
 	initial := uint256.NewInt(params.Quanta)
-	st.AddBalance(sender, initial)
+	st.AddBalance(sender, initial, tracing.BalanceChangeUnspecified)
 	st.SetCode(recipient, []byte{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.SSTORE)})
 	st.SetState(recipient, common.Hash512{}, common.StorageValue64{1})
 	st.Finalise(false)
