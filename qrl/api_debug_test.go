@@ -234,7 +234,7 @@ func TestDebugAPI_ClearTxpool(t *testing.T) {
 	testFunds := big.NewInt(100_000_000_000_000_000)
 	testGspec := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			testAddress: {Balance: testFunds},
 		},
 		BaseFee: big.NewInt(params.InitialBaseFee),
