@@ -50,6 +50,8 @@ type Backend interface {
 	RPCGasCap() uint64             // global gas cap for qrl_call over rpc: DoS protection
 	RPCQRVMTimeout() time.Duration // global timeout for qrl_call over rpc: DoS protection
 	RPCTxFeeCap() float64          // global tx fee cap for all transaction related APIs
+	RPCTxSyncDefaultTimeout() time.Duration
+	RPCTxSyncMaxTimeout() time.Duration
 
 	// Blockchain API
 	SetHead(number uint64) error
