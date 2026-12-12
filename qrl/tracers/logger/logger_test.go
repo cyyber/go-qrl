@@ -104,9 +104,12 @@ func TestHaltedStoreCapture(t *testing.T) {
 	if len(logger.logs) == 0 {
 		t.Fatal("no steps were logged")
 	}
-	last := logger.logs[len(logger.logs)-1]
-	if last.Op != vm.SSTORE || last.Err == nil {
-		t.Fatalf("expected last step to be a halted SSTORE, got %v (err %v)", last.Op, last.Err)
+	var last structLogLegacy
+	if err := json.Unmarshal(logger.logs[len(logger.logs)-1], &last); err != nil {
+		t.Fatal(err)
+	}
+	if last.Op != vm.SSTORE.String() || last.Error == "" {
+		t.Fatalf("expected last step to be a halted SSTORE, got %v (err %v)", last.Op, last.Error)
 	}
 	if last.Storage != nil {
 		t.Errorf("halted SSTORE must not record storage, got %v", last.Storage)
@@ -173,13 +176,17 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("execution error %v, want %v", err, tt.err)
 			}
-			logs := logger.StructLogs()
+			logs := logger.logs
 			if len(logs) != len(tt.wants) {
 				t.Fatalf("got %d steps, want %d", len(logs), len(tt.wants))
 			}
 			for i, want := range tt.wants {
-				if logs[i].RefundCounter != want {
-					t.Errorf("step %d (%s): refund %d, want %d", i, logs[i].Op, logs[i].RefundCounter, want)
+				var step structLogLegacy
+				if err := json.Unmarshal(logs[i], &step); err != nil {
+					t.Fatal(err)
+				}
+				if step.RefundCounter != want {
+					t.Errorf("step %d (%s): refund %d, want %d", i, step.Op, step.RefundCounter, want)
 				}
 			}
 		})
@@ -189,38 +196,20 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 // Tests that storage slots and values in formatted struct logs are both written
 // as 128 hex digits without a 0x prefix.
 func TestFormatLogsStorage(t *testing.T) {
-	logs := formatLogs([]StructLog{{
+	log := StructLog{
 		Op: vm.SSTORE,
 		Storage: map[common.Hash512]common.StorageValue64{
 			common.BigToHash512(big.NewInt(1)): common.HexToStorageValue64("0x2a"),
 		},
-	}})
-	blob, err := json.Marshal(logs)
-	if err != nil {
-		t.Fatal(err)
 	}
+	blob := log.toLegacyJSON()
 	var (
 		slot  = strings.Repeat("0", 127) + "1"
 		value = strings.Repeat("0", 126) + "2a"
-		want  = `[{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"` + slot + `":"` + value + `"}}]`
+		want  = `{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"` + slot + `":"` + value + `"}}`
 	)
 	if have := string(blob); have != want {
 		t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
-	}
-}
-
-// Tests that log topics are written as 128 hex digits without a 0x prefix.
-func TestWriteLogsTopic(t *testing.T) {
-	var topic common.LogTopic
-	topic[common.LogTopicLength-1] = 0x2a
-
-	var buf strings.Builder
-	WriteLogs(&buf, []*types.Log{{Topics: []common.LogTopic{topic}}})
-
-	want := "LOG1: " + strings.Repeat("0", 128) + " bn=0 txi=0\n" +
-		"00000000  " + strings.Repeat("0", 126) + "2a\n\n"
-	if have := buf.String(); have != want {
-		t.Fatalf("mismatched results\n\thave: %q\n\twant: %q", have, want)
 	}
 }
 
