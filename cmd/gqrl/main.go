@@ -148,6 +148,8 @@ var (
 		utils.RPCGlobalRangeLimitFlag,
 		utils.BatchRequestLimit,
 		utils.BatchResponseMaxSize,
+		utils.RPCTxSyncDefaultTimeoutFlag,
+		utils.RPCTxSyncMaxTimeoutFlag,
 		utils.HTTPBodyLimitFlag,
 	}
 
