@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"time"
 
 	qrl "github.com/theQRL/go-qrl"
 	"github.com/theQRL/go-qrl/common"
@@ -322,6 +323,15 @@ func (qc *Client) TransactionReceipt(ctx context.Context, txHash common.Hash512)
 	return r, err
 }
 
+// SubscribeTransactionReceipts subscribes to notifications about transaction receipts.
+func (qc *Client) SubscribeTransactionReceipts(ctx context.Context, q *qrl.TransactionReceiptsQuery, ch chan<- []*types.Receipt) (qrl.Subscription, error) {
+	sub, err := qc.c.QRLSubscribe(ctx, ch, "transactionReceipts", q)
+	if err != nil {
+		return nil, err
+	}
+	return sub, nil
+}
+
 // SyncProgress retrieves the current progress of the sync algorithm. If there's
 // no sync currently running, it returns nil.
 func (qc *Client) SyncProgress(ctx context.Context) (*qrl.SyncProgress, error) {
@@ -610,6 +620,41 @@ func (qc *Client) SendTransaction(ctx context.Context, tx *types.Transaction) er
 		return err
 	}
 	return qc.c.CallContext(ctx, nil, "qrl_sendRawTransaction", hexutil.Encode(data))
+}
+
+// SendTransactionSync submits a signed tx and waits for a receipt (or until
+// the optional timeout elapses on the server side). If timeout == 0, the server
+// uses its default.
+func (qc *Client) SendTransactionSync(
+	ctx context.Context,
+	tx *types.Transaction,
+	timeout *time.Duration,
+) (*types.Receipt, error) {
+	raw, err := tx.MarshalBinary()
+	if err != nil {
+		return nil, err
+	}
+	return qc.SendRawTransactionSync(ctx, raw, timeout)
+}
+
+func (qc *Client) SendRawTransactionSync(
+	ctx context.Context,
+	rawTx []byte,
+	timeout *time.Duration,
+) (*types.Receipt, error) {
+	var ms *uint64
+	if timeout != nil {
+		msInt := timeout.Milliseconds()
+		if msInt > 0 {
+			d := uint64(msInt)
+			ms = &d
+		}
+	}
+	var receipt types.Receipt
+	if err := qc.c.CallContext(ctx, &receipt, "qrl_sendRawTransactionSync", hexutil.Bytes(rawTx), ms); err != nil {
+		return nil, err
+	}
+	return &receipt, nil
 }
 
 func toBlockNumArg(number *big.Int) string {
