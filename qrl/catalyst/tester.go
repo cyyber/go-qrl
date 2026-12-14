@@ -17,6 +17,7 @@
 package catalyst
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -58,7 +59,12 @@ func (tester *FullSyncTester) Start() error {
 	tester.wg.Go(func() {
 		// Trigger beacon sync with the provided block hash as trusted
 		// chain head.
-		err := tester.backend.Downloader().BeaconDevSync(downloader.FullSync, tester.target, tester.closed)
+		var err error
+		if mode := tester.backend.Downloader().ConfigSyncMode(); mode != downloader.FullSync {
+			err = fmt.Errorf("unsupported syncmode %v, please relaunch gqrl with --syncmode full", mode)
+		} else {
+			err = tester.backend.Downloader().BeaconDevSync(tester.target, tester.closed)
+		}
 		if err != nil {
 			log.Info("Failed to trigger beacon sync", "err", err)
 		}
