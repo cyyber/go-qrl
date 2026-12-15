@@ -443,9 +443,10 @@ func ReadBodyRLP(db qrldb.Reader, hash common.Hash512, number uint64) rlp.RawVal
 	return data
 }
 
-// ReadCanonicalBodyRLP retrieves the block body (transactions) for the canonical
-// block at number, in RLP encoding.
-func ReadCanonicalBodyRLP(db qrldb.Reader, number uint64) rlp.RawValue {
+// ReadCanonicalBodyRLP retrieves the block body (transactions) for the
+// canonical block at number, in RLP encoding. Optionally it takes the block hash
+// to avoid looking it up
+func ReadCanonicalBodyRLP(db qrldb.Reader, number uint64, hash *common.Hash512) rlp.RawValue {
 	var data []byte
 	db.ReadAncients(func(reader qrldb.AncientReaderOp) error {
 		data, _ = reader.Ancient(ChainFreezerBodiesTable, number)
@@ -453,10 +454,14 @@ func ReadCanonicalBodyRLP(db qrldb.Reader, number uint64) rlp.RawValue {
 			return nil
 		}
 		// Block is not in ancients, read from leveldb by hash and number.
-		// Note: ReadCanonicalHash cannot be used here because it also
-		// calls ReadAncients internally.
-		hash, _ := db.Get(headerHashKey(number))
-		data, _ = db.Get(blockBodyKey(number, common.BytesToHash512(hash)))
+		if hash != nil {
+			data, _ = db.Get(blockBodyKey(number, *hash))
+		} else {
+			// Note: ReadCanonicalHash cannot be used here because it also
+			// calls ReadAncients internally.
+			hashBytes, _ := db.Get(headerHashKey(number))
+			data, _ = db.Get(blockBodyKey(number, common.BytesToHash512(hashBytes)))
+		}
 		return nil
 	})
 	return data
@@ -533,6 +538,29 @@ func ReadReceiptsRLP(db qrldb.Reader, hash common.Hash512, number uint64) rlp.Ra
 		}
 		// If not, try reading from leveldb
 		data, _ = db.Get(blockReceiptsKey(number, hash))
+		return nil
+	})
+	return data
+}
+
+// ReadCanonicalReceiptsRLP retrieves the receipts RLP for the canonical block at
+// number, in RLP encoding. Optionally it takes the block hash to avoid looking it up.
+func ReadCanonicalReceiptsRLP(db qrldb.Reader, number uint64, hash *common.Hash512) rlp.RawValue {
+	var data []byte
+	db.ReadAncients(func(reader qrldb.AncientReaderOp) error {
+		data, _ = reader.Ancient(ChainFreezerReceiptTable, number)
+		if len(data) > 0 {
+			return nil
+		}
+		// Block is not in ancients, read from leveldb by hash and number.
+		if hash != nil {
+			data, _ = db.Get(blockReceiptsKey(number, *hash))
+		} else {
+			// Note: ReadCanonicalHash cannot be used here because it also
+			// calls ReadAncients internally.
+			hashBytes, _ := db.Get(headerHashKey(number))
+			data, _ = db.Get(blockReceiptsKey(number, common.BytesToHash512(hashBytes)))
+		}
 		return nil
 	})
 	return data
