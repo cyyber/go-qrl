@@ -35,6 +35,7 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
+	"github.com/theQRL/go-qrl/rlp"
 )
 
 // testQRLHandler is a mock event handler to listen for inbound network requests
@@ -57,11 +58,19 @@ func (h *testQRLHandler) Handle(peer *qrl.Peer, packet qrl.Packet) error {
 		return nil
 
 	case *qrl.TransactionsPacket:
-		h.txBroadcasts.Send(([]*types.Transaction)(*packet))
+		txs, err := packet.Items()
+		if err != nil {
+			return err
+		}
+		h.txBroadcasts.Send(txs)
 		return nil
 
-	case *qrl.PooledTransactionsResponse:
-		h.txBroadcasts.Send(([]*types.Transaction)(*packet))
+	case *qrl.PooledTransactionsPacket:
+		txs, err := packet.List.Items()
+		if err != nil {
+			return err
+		}
+		h.txBroadcasts.Send(txs)
 		return nil
 
 	default:
@@ -265,6 +274,14 @@ func testRecvDuplicateTransactions(t *testing.T, protocol uint) {
 	}
 	txA, txB := makeTx(0), makeTx(1)
 
+	encodeTxs := func(txs ...*types.Transaction) rlp.RawList[*types.Transaction] {
+		list, err := rlp.EncodeToRawList(txs)
+		if err != nil {
+			t.Fatalf("failed to encode transactions: %v", err)
+		}
+		return list
+	}
+
 	tests := []struct {
 		name string
 		code uint64
@@ -285,12 +302,12 @@ func testRecvDuplicateTransactions(t *testing.T, protocol uint) {
 		{
 			name: "PooledTransactions",
 			code: qrl.PooledTransactionsMsg,
-			data: &qrl.PooledTransactionsPacket{RequestId: 1, PooledTransactionsResponse: []*types.Transaction{txA, txB}},
+			data: &qrl.PooledTransactionsPacket{List: encodeTxs(txA, txB)},
 		},
 		{
 			name: "PooledTransactionsDuplicate",
 			code: qrl.PooledTransactionsMsg,
-			data: &qrl.PooledTransactionsPacket{RequestId: 1, PooledTransactionsResponse: []*types.Transaction{txA, txB, txA}},
+			data: &qrl.PooledTransactionsPacket{List: encodeTxs(txA, txB, txA)},
 			drop: true,
 		},
 	}
@@ -329,6 +346,36 @@ func testRecvDuplicateTransactions(t *testing.T, protocol uint) {
 			)
 			if err := src.Handshake(1, head.Hash(), genesis.Hash(), forkid.NewIDWithChain(handler.chain), forkid.NewFilter(handler.chain)); err != nil {
 				t.Fatalf("failed to run protocol handshake")
+			}
+			// Pooled transactions are only accepted in reply to a request, so
+			// have the sink request them and answer with the request's ID
+			if packet, ok := tt.data.(*qrl.PooledTransactionsPacket); ok {
+				txs, err := packet.List.Items()
+				if err != nil {
+					t.Fatalf("failed to decode transactions: %v", err)
+				}
+				hashes := make([]common.Hash512, len(txs))
+				for i, tx := range txs {
+					hashes[i] = tx.Hash()
+				}
+				go sink.RequestTxs(hashes)
+
+				var req qrl.GetPooledTransactionsPacket
+				for {
+					msg, err := p2pSrc.ReadMsg()
+					if err != nil {
+						t.Fatalf("failed to read transaction request: %v", err)
+					}
+					if msg.Code != qrl.GetPooledTransactionsMsg {
+						msg.Discard()
+						continue
+					}
+					if err := msg.Decode(&req); err != nil {
+						t.Fatalf("failed to decode transaction request: %v", err)
+					}
+					break
+				}
+				packet.RequestId = req.RequestId
 			}
 			// Send the message to the sink, and check whether the transactions
 			// are added to the tx pool or the peer is dropped
