@@ -411,7 +411,9 @@ func (b *testBackend) setPendingBlock(block *types.Block) {
 	b.pending = block
 }
 
-func (b testBackend) SyncProgress() qrl.SyncProgress { return qrl.SyncProgress{} }
+func (b testBackend) SyncProgress(ctx context.Context) qrl.SyncProgress {
+	return qrl.SyncProgress{}
+}
 func (b testBackend) SuggestGasTipCap(ctx context.Context) (*big.Int, error) {
 	return big.NewInt(0), nil
 }
@@ -522,9 +524,12 @@ func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
 	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
 }
-func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
+func (b testBackend) GetTransaction(txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
-	return true, tx, blockHash, blockNumber, index, nil
+	return true, tx, blockHash, blockNumber, index
+}
+func (b testBackend) TxIndexDone() bool {
+	return true
 }
 func (b testBackend) GetPoolTransactions() (types.Transactions, error) {
 	pending := b.txpool.Pending(txpool.PendingFilter{})
