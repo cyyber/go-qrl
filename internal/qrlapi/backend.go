@@ -41,7 +41,7 @@ import (
 // full clients) with access to necessary functions.
 type Backend interface {
 	// General QRL API
-	SyncProgress() qrl.SyncProgress
+	SyncProgress(ctx context.Context) qrl.SyncProgress
 
 	SuggestGasTipCap(ctx context.Context) (*big.Int, error)
 	FeeHistory(ctx context.Context, blockCount uint64, lastBlock rpc.BlockNumber, rewardPercentiles []float64) (*big.Int, [][]*big.Int, []*big.Int, []float64, error)
@@ -71,7 +71,8 @@ type Backend interface {
 
 	// Transaction pool API
 	SendTx(ctx context.Context, signedTx *types.Transaction) error
-	GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error)
+	GetTransaction(txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64)
+	TxIndexDone() bool
 	GetPoolTransactions() (types.Transactions, error)
 	GetPoolTransaction(txHash common.Hash512) *types.Transaction
 	GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error)
