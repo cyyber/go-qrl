@@ -21,6 +21,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/uint512"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/params"
@@ -257,7 +258,6 @@ func opKeccak256(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) 
 	if qrvm.Config.EnablePreimageRecording {
 		qrvm.StateDB.AddPreimage(common.BytesToHash512(interpreter.hasherBuf[:]), data)
 	}
-
 	size.SetBytes(interpreter.hasherBuf[:])
 	return nil, nil
 }
@@ -285,7 +285,7 @@ func opAddress(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([
 func opBalance(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
 	slot := scope.Stack.peek()
 	address := stackToAddress(slot)
-	slot.SetFromBig(interpreter.qrvm.StateDB.GetBalance(address))
+	slot.Set(uint256ToStack(interpreter.qrvm.StateDB.GetBalance(address)))
 	return nil, nil
 }
 
@@ -300,8 +300,7 @@ func opCaller(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 }
 
 func opCallValue(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	v, _ := uint512.FromBig(scope.Contract.value)
-	scope.Stack.push(v)
+	scope.Stack.push(uint256ToStack(scope.Contract.value))
 	return nil, nil
 }
 
@@ -641,14 +640,18 @@ func opCreate(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 	// reuse size int for stackvalue
 	stackvalue := size
 
-	scope.Contract.UseGas(gas)
-	//TODO: use uint256.Int instead of converting with toBig()
-	var bigVal = big0
-	if !value.IsZero() {
-		bigVal = value.ToBig()
-	}
+	scope.Contract.UseGas(gas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallContractCreation)
 
-	res, addr, returnGas, suberr := interpreter.qrvm.Create(scope.Contract, input, gas, bigVal)
+	var (
+		res       []byte
+		addr      common.Address
+		returnGas = gas
+		suberr    = ErrInsufficientBalance
+	)
+	// A value wider than 256 bits exceeds any balance.
+	if v, ok := stackToUint256(&value); ok {
+		res, addr, returnGas, suberr = interpreter.qrvm.Create(scope.Contract, input, gas, v)
+	}
 	// Push item on the stack based on the returned error.
 	if suberr != nil {
 		stackvalue.Clear()
@@ -656,7 +659,8 @@ func opCreate(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 		stackvalue.SetBytes(addr.Bytes())
 	}
 	scope.Stack.push(&stackvalue)
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	if suberr == ErrExecutionReverted {
 		interpreter.returnData = res // set REVERT data to return data buffer
@@ -679,16 +683,21 @@ func opCreate2(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([
 	)
 	// Apply EIP150
 	gas -= gas / 64
-	scope.Contract.UseGas(gas)
+	scope.Contract.UseGas(gas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallContractCreation2)
 	// reuse size int for stackvalue
 	stackvalue := size
-	//TODO: use uint256.Int instead of converting with toBig()
-	bigEndowment := big0
-	if !endowment.IsZero() {
-		bigEndowment = endowment.ToBig()
+
+	var (
+		res       []byte
+		addr      common.Address
+		returnGas = gas
+		suberr    = ErrInsufficientBalance
+	)
+	// A value wider than 256 bits exceeds any balance.
+	if v, ok := stackToUint256(&endowment); ok {
+		res, addr, returnGas, suberr = interpreter.qrvm.Create2(scope.Contract, input, gas,
+			v, &salt)
 	}
-	res, addr, returnGas, suberr := interpreter.qrvm.Create2(scope.Contract, input, gas,
-		bigEndowment, &salt)
 	// Push item on the stack based on the returned error.
 	if suberr != nil {
 		stackvalue.Clear()
@@ -696,7 +705,8 @@ func opCreate2(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([
 		stackvalue.SetBytes(addr.Bytes())
 	}
 	scope.Stack.push(&stackvalue)
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	if suberr == ErrExecutionReverted {
 		interpreter.returnData = res // set REVERT data to return data buffer
@@ -721,16 +731,18 @@ func opCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]by
 	if interpreter.readOnly && !value.IsZero() {
 		return nil, ErrWriteProtection
 	}
-	var bigVal = big0
-	//TODO: use uint256.Int instead of converting with toBig()
-	// By using big0 here, we save an alloc for the most common case (non-ether-transferring contract calls),
-	// but it would make more sense to extend the usage of uint256.Int
 	if !value.IsZero() {
 		gas += params.CallStipend
-		bigVal = value.ToBig()
 	}
-
-	ret, returnGas, err := interpreter.qrvm.Call(scope.Contract, toAddr, args, gas, bigVal)
+	var (
+		ret       []byte
+		returnGas = gas
+		err       = ErrInsufficientBalance
+	)
+	// A value wider than 256 bits exceeds any balance.
+	if v, ok := stackToUint256(&value); ok {
+		ret, returnGas, err = interpreter.qrvm.Call(scope.Contract, toAddr, args, gas, v)
+	}
 
 	if err != nil {
 		temp.Clear()
@@ -741,7 +753,8 @@ func opCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]by
 	if err == nil || err == ErrExecutionReverted {
 		scope.Memory.Set(retOffset.Uint64(), retSize.Uint64(), ret)
 	}
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	interpreter.returnData = ret
 	return ret, nil
@@ -769,7 +782,8 @@ func opDelegateCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContex
 	if err == nil || err == ErrExecutionReverted {
 		scope.Memory.Set(retOffset.Uint64(), retSize.Uint64(), ret)
 	}
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	interpreter.returnData = ret
 	return ret, nil
@@ -797,7 +811,8 @@ func opStaticCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext)
 	if err == nil || err == ErrExecutionReverted {
 		scope.Memory.Set(retOffset.Uint64(), retSize.Uint64(), ret)
 	}
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, interpreter.qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	interpreter.returnData = ret
 	return ret, nil
