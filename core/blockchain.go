@@ -229,7 +229,7 @@ type BlockChain struct {
 
 	bodyCache     *lru.WeightedCache[common.Hash512, *types.Body]
 	bodyRLPCache  *lru.WeightedCache[common.Hash512, rlp.RawValue]
-	receiptsCache *lru.Cache[common.Hash512, []*types.Receipt]
+	receiptsCache *lru.Cache[common.Hash512, []*types.Receipt] // Receipts cache with all fields derived
 	blockCache    *lru.WeightedCache[common.Hash512, *types.Block]
 
 	txLookupLock  sync.RWMutex

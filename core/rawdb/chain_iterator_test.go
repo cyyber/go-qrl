@@ -228,7 +228,7 @@ func TestUnindexTransactionsMissingBody(t *testing.T) {
 	IndexTransactions(chainDB, 0, lastBlock+1, nil, false)
 
 	// Prove that block 2 body exists in the database.
-	if raw := ReadCanonicalBodyRLP(chainDB, 2); len(raw) == 0 {
+	if raw := ReadCanonicalBodyRLP(chainDB, 2, nil); len(raw) == 0 {
 		t.Fatalf("Block 2 body does not exist in the database.")
 	}
 

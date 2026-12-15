@@ -528,9 +528,12 @@ func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
 	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
 }
-func (b testBackend) GetTransaction(txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
-	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
-	return true, tx, blockHash, blockNumber, index
+func (b testBackend) GetCanonicalTransaction(txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
+	tx, blockHash, blockNumber, index := rawdb.ReadCanonicalTransaction(b.db, txHash)
+	return tx != nil, tx, blockHash, blockNumber, index
+}
+func (b testBackend) GetCanonicalReceipt(tx *types.Transaction, blockHash common.Hash512, blockNumber, blockIndex uint64) (*types.Receipt, error) {
+	return b.chain.GetCanonicalReceipt(tx, blockHash, blockNumber, blockIndex)
 }
 func (b testBackend) TxIndexDone() bool {
 	return true
@@ -1798,7 +1801,7 @@ func (b *nilHeaderBackend) HeaderByHash(context.Context, common.Hash512) (*types
 	return nil, nil
 }
 
-func (b *nilHeaderBackend) GetTransaction(common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
+func (b *nilHeaderBackend) GetCanonicalTransaction(common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
 	return true, b.tx, b.blockHash, b.blockNumber, 0
 }
 
