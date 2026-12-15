@@ -23,7 +23,6 @@ import (
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
@@ -47,7 +46,7 @@ func (d *dummyContractRef) SetNonce(uint64)            {}
 func (d *dummyContractRef) Balance() *big.Int          { return new(big.Int) }
 
 type dummyStatedb struct {
-	state.StateDB
+	*state.StateDB
 }
 
 func (*dummyStatedb) GetRefund() uint64 { return 1337 }
@@ -59,8 +58,8 @@ func (*dummyStatedb) SetState(_ common.Address, _ common.Hash512, _ common.Stora
 func TestStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
-		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
 		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100000)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
