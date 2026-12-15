@@ -236,6 +236,10 @@ func (b *QRLAPIBackend) GetReceipts(ctx context.Context, hash common.Hash512) (t
 	return b.qrl.blockchain.GetReceiptsByHash(hash), nil
 }
 
+func (b *QRLAPIBackend) GetCanonicalReceipt(tx *types.Transaction, blockHash common.Hash512, blockNumber, blockIndex uint64) (*types.Receipt, error) {
+	return b.qrl.blockchain.GetCanonicalReceipt(tx, blockHash, blockNumber, blockIndex)
+}
+
 func (b *QRLAPIBackend) GetLogs(ctx context.Context, hash common.Hash512, number uint64) ([][]*types.Log, error) {
 	return rawdb.ReadLogs(b.qrl.chainDb, hash, number), nil
 }
@@ -302,9 +306,25 @@ func (b *QRLAPIBackend) GetPoolTransaction(hash common.Hash512) *types.Transacti
 	return b.qrl.txPool.Get(hash)
 }
 
-func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
-	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.qrl.ChainDb(), txHash)
-	return tx, blockHash, blockNumber, index, nil
+// GetCanonicalTransaction retrieves the lookup along with the transaction itself
+// associate with the given transaction hash.
+//
+// A null will be returned if the transaction is not found. The transaction is not
+// existent from the node's perspective. This can be due to the transaction indexer
+// not being finished. The caller must explicitly check the indexer progress.
+//
+// Notably, only the transaction in the canonical chain is visible.
+func (b *QRLAPIBackend) GetCanonicalTransaction(txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
+	lookup, tx := b.qrl.blockchain.GetCanonicalTransaction(txHash)
+	if lookup == nil || tx == nil {
+		return false, nil, common.Hash512{}, 0, 0
+	}
+	return true, tx, lookup.BlockHash, lookup.BlockIndex, lookup.Index
+}
+
+// TxIndexDone returns true if the transaction indexer has finished indexing.
+func (b *QRLAPIBackend) TxIndexDone() bool {
+	return b.qrl.blockchain.TxIndexDone()
 }
 
 func (b *QRLAPIBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
@@ -331,8 +351,13 @@ func (b *QRLAPIBackend) SubscribeNewTxsEvent(ch chan<- core.NewTxsEvent) event.S
 	return b.qrl.txPool.SubscribeTransactions(ch)
 }
 
-func (b *QRLAPIBackend) SyncProgress() qrl.SyncProgress {
-	return b.qrl.Downloader().Progress()
+func (b *QRLAPIBackend) SyncProgress(ctx context.Context) qrl.SyncProgress {
+	prog := b.qrl.Downloader().Progress()
+	if txProg, err := b.qrl.blockchain.TxIndexProgress(); err == nil {
+		prog.TxIndexFinishedBlocks = txProg.Indexed
+		prog.TxIndexRemainingBlocks = txProg.Remaining
+	}
+	return prog
 }
 
 func (b *QRLAPIBackend) SuggestGasTipCap(ctx context.Context) (*big.Int, error) {
