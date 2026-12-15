@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/holiman/uint256"
 	qrl "github.com/theQRL/go-qrl"
 	"github.com/theQRL/go-qrl/accounts/abi"
 	"github.com/theQRL/go-qrl/accounts/abi/bind"
@@ -78,7 +79,7 @@ type SimulatedBackend struct {
 // NewSimulatedBackendWithDatabase creates a new binding backend based on the given database
 // and uses a simulated blockchain for testing purposes.
 // A simulated backend always uses chainID 1337.
-func NewSimulatedBackendWithDatabase(database qrldb.Database, alloc core.GenesisAlloc, gasLimit uint64) *SimulatedBackend {
+func NewSimulatedBackendWithDatabase(database qrldb.Database, alloc types.GenesisAlloc, gasLimit uint64) *SimulatedBackend {
 	genesis := core.Genesis{
 		Config:   params.AllBeaconProtocolChanges,
 		GasLimit: gasLimit,
@@ -106,7 +107,7 @@ func NewSimulatedBackendWithDatabase(database qrldb.Database, alloc core.Genesis
 // NewSimulatedBackend creates a new binding backend using a simulated blockchain
 // for testing purposes.
 // A simulated backend always uses chainID 1337.
-func NewSimulatedBackend(alloc core.GenesisAlloc, gasLimit uint64) *SimulatedBackend {
+func NewSimulatedBackend(alloc types.GenesisAlloc, gasLimit uint64) *SimulatedBackend {
 	return NewSimulatedBackendWithDatabase(rawdb.NewMemoryDatabase(), alloc, gasLimit)
 }
 
@@ -214,7 +215,7 @@ func (b *SimulatedBackend) BalanceAt(ctx context.Context, contract common.Addres
 		return nil, err
 	}
 
-	return stateDB.GetBalance(contract), nil
+	return stateDB.GetBalance(contract).ToBig(), nil
 }
 
 // NonceAt returns the nonce of a certain account in the blockchain.
@@ -526,7 +527,7 @@ func (b *SimulatedBackend) EstimateGas(ctx context.Context, call qrl.CallMsg) (u
 	}
 	// Recap the highest gas allowance with account's balance.
 	if feeCap.BitLen() != 0 {
-		balance := b.pendingState.GetBalance(call.From) // from can't be nil
+		balance := b.pendingState.GetBalance(call.From).ToBig() // from can't be nil
 		available := new(big.Int).Set(balance)
 		if call.Value != nil {
 			if call.Value.Cmp(available) >= 0 {
@@ -626,7 +627,7 @@ func (b *SimulatedBackend) callContract(ctx context.Context, call qrl.CallMsg, h
 
 	// Set infinite balance to the fake caller account.
 	from := stateDB.GetOrNewStateObject(call.From)
-	from.SetBalance(math.MaxBig256)
+	from.SetBalance(uint256.MustFromBig(math.MaxBig256))
 
 	// Execute the call.
 	msg := &core.Message{
