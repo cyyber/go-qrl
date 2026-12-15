@@ -22,8 +22,10 @@ import (
 	"math"
 	"math/big"
 	"math/rand"
+	"reflect"
 	"testing"
 
+	"github.com/davecgh/go-spew/spew"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
@@ -38,6 +40,8 @@ import (
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/rlp"
+	"github.com/theQRL/go-qrl/trie"
 )
 
 var (
@@ -304,8 +308,8 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 			GetBlockHeadersRequest: tt.query,
 		})
 		if err := p2p.ExpectMsg(peer.app, BlockHeadersMsg, &BlockHeadersPacket{
-			RequestId:           123,
-			BlockHeadersRequest: headers,
+			RequestId: 123,
+			List:      encodeRL(headers),
 		}); err != nil {
 			t.Errorf("test %d: headers mismatch: %v", i, err)
 		}
@@ -318,7 +322,7 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 					RequestId:              456,
 					GetBlockHeadersRequest: tt.query,
 				})
-				expected := &BlockHeadersPacket{RequestId: 456, BlockHeadersRequest: headers}
+				expected := &BlockHeadersPacket{RequestId: 456, List: encodeRL(headers)}
 				if err := p2p.ExpectMsg(peer.app, BlockHeadersMsg, expected); err != nil {
 					t.Errorf("test %d by hash: headers mismatch: %v", i, err)
 				}
@@ -381,7 +385,7 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 		// Collect the hashes to request, and the response to expect
 		var (
 			hashes []common.Hash512
-			bodies []*BlockBody
+			bodies []BlockBody
 			seen   = make(map[int64]bool)
 		)
 		for j := 0; j < tt.random; j++ {
@@ -393,7 +397,7 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 					block := backend.chain.GetBlockByNumber(uint64(num))
 					hashes = append(hashes, block.Hash())
 					if len(bodies) < tt.expected {
-						bodies = append(bodies, &BlockBody{Transactions: block.Transactions(), Withdrawals: block.Withdrawals()})
+						bodies = append(bodies, encodeBody(block))
 					}
 					break
 				}
@@ -403,7 +407,7 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 			hashes = append(hashes, hash)
 			if tt.available[j] && len(bodies) < tt.expected {
 				block := backend.chain.GetBlockByHash(hash)
-				bodies = append(bodies, &BlockBody{Transactions: block.Transactions(), Withdrawals: block.Withdrawals()})
+				bodies = append(bodies, encodeBody(block))
 			}
 		}
 
@@ -413,11 +417,99 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 			GetBlockBodiesRequest: hashes,
 		})
 		if err := p2p.ExpectMsg(peer.app, BlockBodiesMsg, &BlockBodiesPacket{
-			RequestId:           123,
-			BlockBodiesResponse: bodies,
+			RequestId: 123,
+			List:      encodeRL(bodies),
 		}); err != nil {
 			t.Fatalf("test %d: bodies mismatch: %v", i, err)
 		}
+	}
+}
+
+func encodeBody(b *types.Block) BlockBody {
+	return BlockBody{
+		Transactions: encodeRL([]*types.Transaction(b.Transactions())),
+		Withdrawals:  encodeRL([]*types.Withdrawal(b.Withdrawals())),
+	}
+}
+
+func TestHashBody(t *testing.T) {
+	signer := types.NewZondSigner(big.NewInt(1))
+
+	// create block 1
+	header := &types.Header{Number: big.NewInt(11)}
+	txs := []*types.Transaction{
+		types.MustSignNewTx(testWallet, signer, &types.DynamicFeeTx{
+			ChainID: big.NewInt(1),
+			Nonce:   1,
+			Data:    []byte("testing"),
+		}),
+		types.MustSignNewTx(testWallet, signer, &types.DynamicFeeTx{
+			ChainID: big.NewInt(1),
+			Nonce:   2,
+			Data:    []byte("testing"),
+		}),
+	}
+	body1 := &types.Body{Transactions: txs}
+	block1 := types.NewBlock(header, body1, nil, trie.NewStackTrie(nil))
+
+	// create block 2 (has withdrawals)
+	header2 := &types.Header{Number: big.NewInt(12)}
+	body2 := &types.Body{
+		Withdrawals: []*types.Withdrawal{{Index: 10}, {Index: 11}},
+	}
+	block2 := types.NewBlock(header2, body2, nil, trie.NewStackTrie(nil))
+
+	expectedHashes := BlockBodyHashes{
+		TransactionRoots: []common.Hash512{block1.TxHash(), block2.TxHash()},
+		WithdrawalRoots:  []common.Hash512{block1.Header().WithdrawalsHash, block2.Header().WithdrawalsHash},
+	}
+
+	// compute hash like protocol handler does
+	protocolBodies := []BlockBody{encodeBody(block1), encodeBody(block2)}
+	hashes := hashBodyParts(protocolBodies)
+	if !reflect.DeepEqual(hashes, expectedHashes) {
+		t.Errorf("wrong hashes: %s", spew.Sdump(hashes))
+		t.Logf("expected: %s", spew.Sdump(expectedHashes))
+	}
+}
+
+func TestCheckBodyItemCounts(t *testing.T) {
+	// The smallest possible encodings must be accepted. NewTx pads the
+	// signature and public key to their full sizes, so the minimal
+	// transaction is decoded from its bare encoding instead.
+	inner, _ := rlp.EncodeToBytes(&types.DynamicFeeTx{})
+	minTx := new(types.Transaction)
+	if err := minTx.UnmarshalBinary(append([]byte{types.DynamicFeeTxType}, inner...)); err != nil {
+		t.Fatalf("minimal tx not decodable: %v", err)
+	}
+	txs := []*types.Transaction{
+		minTx,
+		types.NewTx(&types.DynamicFeeTx{}),
+	}
+	wds := []*types.Withdrawal{{}, {}}
+	if enc, _ := rlp.EncodeToBytes(minTx); len(enc) != minTxEncodedSize {
+		t.Fatalf("minimal tx has size %d, want %d", len(enc), minTxEncodedSize)
+	}
+	if enc, _ := rlp.EncodeToBytes(wds[0]); len(enc) != minWithdrawalEncodedSize {
+		t.Fatalf("minimal withdrawal has size %d, want %d", len(enc), minWithdrawalEncodedSize)
+	}
+	body := BlockBody{Transactions: encodeRL(txs), Withdrawals: encodeRL(wds)}
+	if err := checkBodyItemCounts(&body); err != nil {
+		t.Fatalf("valid body rejected: %v", err)
+	}
+
+	// Lists of elements too small to be valid must be rejected.
+	var tinyTxs rlp.RawList[*types.Transaction]
+	var tinyWds rlp.RawList[*types.Withdrawal]
+	for range 1000 {
+		tinyTxs.AppendRaw([]byte{0x01})
+		tinyWds.AppendRaw([]byte{0x01})
+	}
+	if err := checkBodyItemCounts(&BlockBody{Transactions: tinyTxs}); err == nil {
+		t.Fatal("body with tiny transactions accepted")
+	}
+	if err := checkBodyItemCounts(&BlockBody{Withdrawals: tinyWds}); err == nil {
+		t.Fatal("body with tiny withdrawals accepted")
 	}
 }
 
@@ -494,11 +586,11 @@ func testGetBlockBodiesMaxBlockSize(t *testing.T, protocol uint) {
 
 	// Collect all block hashes and expected bodies
 	var allHashes []common.Hash512
-	var allBodies []*BlockBody
+	var allBodies []BlockBody
 	for i := uint64(1); i <= uint64(numBlocks); i++ {
 		block := backend.chain.GetBlockByNumber(i)
 		allHashes = append(allHashes, block.Hash())
-		allBodies = append(allBodies, &BlockBody{Transactions: block.Transactions(), Withdrawals: block.Withdrawals()})
+		allBodies = append(allBodies, encodeBody(block))
 	}
 
 	// Log block sizes for visibility
@@ -514,8 +606,8 @@ func testGetBlockBodiesMaxBlockSize(t *testing.T, protocol uint) {
 			GetBlockBodiesRequest: allHashes[:1],
 		})
 		if err := p2p.ExpectMsg(peer.app, BlockBodiesMsg, &BlockBodiesPacket{
-			RequestId:           1,
-			BlockBodiesResponse: allBodies[:1],
+			RequestId: 1,
+			List:      encodeRL(allBodies[:1]),
 		}); err != nil {
 			t.Fatalf("single block body mismatch: %v", err)
 		}
@@ -544,11 +636,11 @@ func testGetBlockBodiesMaxBlockSize(t *testing.T, protocol uint) {
 			t.Fatalf("failed to decode response: %v", err)
 		}
 
-		if len(resp.BlockBodiesResponse) == 0 {
+		if resp.List.Len() == 0 {
 			t.Fatal("expected at least one block body in response")
 		}
 		t.Logf("Requested %d max-size blocks, received %d bodies (softResponseLimit=%d)",
-			len(allHashes), len(resp.BlockBodiesResponse), softResponseLimit)
+			len(allHashes), resp.List.Len(), softResponseLimit)
 	})
 }
 
@@ -630,7 +722,7 @@ func testGetBlockBodiesMaxServeMaxSize(t *testing.T, protocol uint) {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	received := len(resp.BlockBodiesResponse)
+	received := resp.List.Len()
 	if received == 0 {
 		t.Fatal("expected at least one block body in response")
 	}
@@ -712,13 +804,13 @@ func testGetBlockReceipts(t *testing.T, protocol uint) {
 	// Collect the hashes to request, and the response to expect
 	var (
 		hashes   []common.Hash512
-		receipts [][]*types.Receipt
+		receipts rlp.RawList[[]*types.Receipt]
 	)
 	for i := uint64(0); i <= backend.chain.CurrentBlock().Number.Uint64(); i++ {
 		block := backend.chain.GetBlockByNumber(i)
 
 		hashes = append(hashes, block.Hash())
-		receipts = append(receipts, backend.chain.GetReceiptsByHash(block.Hash()))
+		receipts.Append(backend.chain.GetReceiptsByHash(block.Hash()))
 	}
 	// Send the hash request and verify the response
 	p2p.Send(peer.app, GetReceiptsMsg, &GetReceiptsPacket{
@@ -726,8 +818,8 @@ func testGetBlockReceipts(t *testing.T, protocol uint) {
 		GetReceiptsRequest: hashes,
 	})
 	if err := p2p.ExpectMsg(peer.app, ReceiptsMsg, &ReceiptsPacket{
-		RequestId:        123,
-		ReceiptsResponse: receipts,
+		RequestId: 123,
+		List:      receipts,
 	}); err != nil {
 		t.Errorf("receipts mismatch: %v", err)
 	}
@@ -795,4 +887,12 @@ func TestOversizedMessageDiscarded(t *testing.T) {
 	if unread := payload.Len(); unread != 0 {
 		t.Errorf("message payload not discarded: %d bytes unread", unread)
 	}
+}
+
+func encodeRL[T any](slice []T) rlp.RawList[T] {
+	rl, err := rlp.EncodeToRawList(slice)
+	if err != nil {
+		panic(err)
+	}
+	return rl
 }

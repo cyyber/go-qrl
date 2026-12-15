@@ -118,10 +118,10 @@ func BenchmarkHashing(b *testing.B) {
 }
 
 type (
-	accountHandlerFunc func(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error
-	storageHandlerFunc func(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error
-	trieHandlerFunc    func(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap uint64) error
-	codeHandlerFunc    func(t *testPeer, id uint64, hashes []common.Hash512, max uint64) error
+	accountHandlerFunc func(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error
+	storageHandlerFunc func(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error
+	trieHandlerFunc    func(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap int) error
+	codeHandlerFunc    func(t *testPeer, id uint64, hashes []common.Hash512, max int) error
 )
 
 type testPeer struct {
@@ -181,21 +181,21 @@ Trienode requests: %d
 `, t.nAccountRequests, t.nStorageRequests, t.nBytecodeRequests, t.nTrienodeRequests)
 }
 
-func (t *testPeer) RequestAccountRange(id uint64, root, origin, limit common.Hash512, bytes uint64) error {
+func (t *testPeer) RequestAccountRange(id uint64, root, origin, limit common.Hash512, bytes int) error {
 	t.logger.Trace("Fetching range of accounts", "reqid", id, "root", root, "origin", origin, "limit", limit, "bytes", common.StorageSize(bytes))
 	t.nAccountRequests++
 	go t.accountRequestHandler(t, id, root, origin, limit, bytes)
 	return nil
 }
 
-func (t *testPeer) RequestTrieNodes(id uint64, root common.Hash512, paths []TrieNodePathSet, bytes uint64) error {
+func (t *testPeer) RequestTrieNodes(id uint64, root common.Hash512, count int, paths []TrieNodePathSet, bytes int) error {
 	t.logger.Trace("Fetching set of trie nodes", "reqid", id, "root", root, "pathsets", len(paths), "bytes", common.StorageSize(bytes))
 	t.nTrienodeRequests++
 	go t.trieRequestHandler(t, id, root, paths, bytes)
 	return nil
 }
 
-func (t *testPeer) RequestStorageRanges(id uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, bytes uint64) error {
+func (t *testPeer) RequestStorageRanges(id uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, bytes int) error {
 	t.nStorageRequests++
 	if len(accounts) == 1 && origin != nil {
 		t.logger.Trace("Fetching range of large storage slots", "reqid", id, "root", root, "account", accounts[0], "origin", common.BytesToHash512(origin), "limit", common.BytesToHash512(limit), "bytes", common.StorageSize(bytes))
@@ -206,7 +206,7 @@ func (t *testPeer) RequestStorageRanges(id uint64, root common.Hash512, accounts
 	return nil
 }
 
-func (t *testPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes uint64) error {
+func (t *testPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes int) error {
 	t.nBytecodeRequests++
 	t.logger.Trace("Fetching set of byte codes", "reqid", id, "hashes", len(hashes), "bytes", common.StorageSize(bytes))
 	go t.codeRequestHandler(t, id, hashes, bytes)
@@ -214,7 +214,7 @@ func (t *testPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes ui
 }
 
 // defaultTrieRequestHandler is a well-behaving handler for trie healing requests
-func defaultTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap uint64) error {
+func defaultTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap int) error {
 	// Pass the response
 	var nodes [][]byte
 	for _, pathset := range paths {
@@ -243,7 +243,7 @@ func defaultTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash51
 }
 
 // defaultAccountRequestHandler is a well-behaving handler for AccountRangeRequests
-func defaultAccountRequestHandler(t *testPeer, id uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+func defaultAccountRequestHandler(t *testPeer, id uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 	keys, vals, proofs := createAccountRequestResponse(t, root, origin, limit, cap)
 	if err := t.remote.OnAccounts(t, id, keys, vals, proofs); err != nil {
 		t.test.Errorf("Remote side rejected our delivery: %v", err)
@@ -253,8 +253,8 @@ func defaultAccountRequestHandler(t *testPeer, id uint64, root common.Hash512, o
 	return nil
 }
 
-func createAccountRequestResponse(t *testPeer, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) (keys []common.Hash512, vals [][]byte, proofs [][]byte) {
-	var size uint64
+func createAccountRequestResponse(t *testPeer, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) (keys []common.Hash512, vals [][]byte, proofs [][]byte) {
+	var size int
 	if limit == (common.Hash512{}) {
 		limit = common.MaxHash512
 	}
@@ -265,7 +265,7 @@ func createAccountRequestResponse(t *testPeer, root common.Hash512, origin commo
 		if bytes.Compare(origin[:], entry.k) <= 0 {
 			keys = append(keys, common.BytesToHash512(entry.k))
 			vals = append(vals, entry.v)
-			size += uint64(32 + len(entry.v))
+			size += 32 + len(entry.v)
 		}
 		// If we've exceeded the request threshold, abort
 		if bytes.Compare(entry.k, limit[:]) >= 0 {
@@ -306,7 +306,7 @@ func createFullAccountRangeResponse(t *testPeer, root common.Hash512, origin com
 }
 
 // fullAccountRangeRequestHandler answers the origin-zero request without a proof, and every other chunk normally.
-func fullAccountRangeRequestHandler(t *testPeer, id uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+func fullAccountRangeRequestHandler(t *testPeer, id uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 	if origin != (common.Hash512{}) {
 		return defaultAccountRequestHandler(t, id, root, origin, limit, cap)
 	}
@@ -325,7 +325,7 @@ func fullAccountRangeRequestHandler(t *testPeer, id uint64, root common.Hash512,
 }
 
 // defaultStorageRequestHandler is a well-behaving storage request handler
-func defaultStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, bOrigin, bLimit []byte, max uint64) error {
+func defaultStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, bOrigin, bLimit []byte, max int) error {
 	hashes, slots, proofs := createStorageRequestResponse(t, root, accounts, bOrigin, bLimit, max)
 	if err := t.remote.OnStorage(t, requestId, hashes, slots, proofs); err != nil {
 		t.test.Errorf("Remote side rejected our delivery: %v", err)
@@ -334,7 +334,7 @@ func defaultStorageRequestHandler(t *testPeer, requestId uint64, root common.Has
 	return nil
 }
 
-func defaultCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, max uint64) error {
+func defaultCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, max int) error {
 	var bytecodes [][]byte
 	for _, h := range hashes {
 		bytecodes = append(bytecodes, getCodeByHash(h))
@@ -346,8 +346,8 @@ func defaultCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, 
 	return nil
 }
 
-func createStorageRequestResponse(t *testPeer, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) (hashes [][]common.Hash512, slots [][][]byte, proofs [][]byte) {
-	var size uint64
+func createStorageRequestResponse(t *testPeer, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) (hashes [][]common.Hash512, slots [][][]byte, proofs [][]byte) {
+	var size int
 	for _, account := range accounts {
 		// The first account might start from a different origin and end sooner
 		var originHash common.Hash512
@@ -373,7 +373,7 @@ func createStorageRequestResponse(t *testPeer, root common.Hash512, accounts []c
 			}
 			keys = append(keys, common.BytesToHash512(entry.k))
 			vals = append(vals, entry.v)
-			size += uint64(32 + len(entry.v))
+			size += 32 + len(entry.v)
 			if bytes.Compare(entry.k, limitHash[:]) >= 0 {
 				break
 			}
@@ -414,8 +414,8 @@ func createStorageRequestResponse(t *testPeer, root common.Hash512, accounts []c
 
 // createStorageRequestResponseAlwaysProve tests a cornercase, where the peer always
 // supplies the proof for the last account, even if it is 'complete'.
-func createStorageRequestResponseAlwaysProve(t *testPeer, root common.Hash512, accounts []common.Hash512, bOrigin, bLimit []byte, max uint64) (hashes [][]common.Hash512, slots [][][]byte, proofs [][]byte) {
-	var size uint64
+func createStorageRequestResponseAlwaysProve(t *testPeer, root common.Hash512, accounts []common.Hash512, bOrigin, bLimit []byte, max int) (hashes [][]common.Hash512, slots [][][]byte, proofs [][]byte) {
+	var size int
 	max = max * 3 / 4
 
 	var origin common.Hash512
@@ -432,7 +432,7 @@ func createStorageRequestResponseAlwaysProve(t *testPeer, root common.Hash512, a
 			}
 			keys = append(keys, common.BytesToHash512(entry.k))
 			vals = append(vals, entry.v)
-			size += uint64(32 + len(entry.v))
+			size += 32 + len(entry.v)
 			if size > max {
 				exit = true
 			}
@@ -472,34 +472,34 @@ func createStorageRequestResponseAlwaysProve(t *testPeer, root common.Hash512, a
 }
 
 // emptyRequestAccountRangeFn is a rejects AccountRangeRequests
-func emptyRequestAccountRangeFn(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+func emptyRequestAccountRangeFn(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 	t.remote.OnAccounts(t, requestId, nil, nil, nil)
 	return nil
 }
 
-func nonResponsiveRequestAccountRangeFn(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+func nonResponsiveRequestAccountRangeFn(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 	return nil
 }
 
-func emptyTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap uint64) error {
+func emptyTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap int) error {
 	t.remote.OnTrieNodes(t, requestId, nil)
 	return nil
 }
 
-func nonResponsiveTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap uint64) error {
+func nonResponsiveTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap int) error {
 	return nil
 }
 
-func emptyStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+func emptyStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 	t.remote.OnStorage(t, requestId, nil, nil, nil)
 	return nil
 }
 
-func nonResponsiveStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+func nonResponsiveStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 	return nil
 }
 
-func proofHappyStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+func proofHappyStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 	hashes, slots, proofs := createStorageRequestResponseAlwaysProve(t, root, accounts, origin, limit, max)
 	if err := t.remote.OnStorage(t, requestId, hashes, slots, proofs); err != nil {
 		t.test.Errorf("Remote side rejected our delivery: %v", err)
@@ -514,7 +514,7 @@ func proofHappyStorageRequestHandler(t *testPeer, requestId uint64, root common.
 //	return nil
 //}
 
-func corruptCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, max uint64) error {
+func corruptCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, max int) error {
 	var bytecodes [][]byte
 	for _, h := range hashes {
 		// Send back the hashes
@@ -528,7 +528,7 @@ func corruptCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, 
 	return nil
 }
 
-func cappedCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, max uint64) error {
+func cappedCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, max int) error {
 	var bytecodes [][]byte
 	for _, h := range hashes[:1] {
 		bytecodes = append(bytecodes, getCodeByHash(h))
@@ -542,11 +542,11 @@ func cappedCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, m
 }
 
 // starvingStorageRequestHandler is somewhat well-behaving storage handler, but it caps the returned results to be very small
-func starvingStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+func starvingStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 	return defaultStorageRequestHandler(t, requestId, root, accounts, origin, limit, 500)
 }
 
-func starvingAccountRequestHandler(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+func starvingAccountRequestHandler(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 	return defaultAccountRequestHandler(t, requestId, root, origin, limit, 500)
 }
 
@@ -554,7 +554,7 @@ func starvingAccountRequestHandler(t *testPeer, requestId uint64, root common.Ha
 //	return defaultAccountRequestHandler(t, requestId-1, root, origin, 500)
 //}
 
-func corruptAccountRequestHandler(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+func corruptAccountRequestHandler(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 	hashes, accounts, proofs := createAccountRequestResponse(t, root, origin, limit, cap)
 	if len(proofs) > 0 {
 		proofs = proofs[1:]
@@ -568,7 +568,7 @@ func corruptAccountRequestHandler(t *testPeer, requestId uint64, root common.Has
 }
 
 // corruptStorageRequestHandler doesn't provide good proofs
-func corruptStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+func corruptStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 	hashes, slots, proofs := createStorageRequestResponse(t, root, accounts, origin, limit, max)
 	if len(proofs) > 0 {
 		proofs = proofs[1:]
@@ -581,7 +581,7 @@ func corruptStorageRequestHandler(t *testPeer, requestId uint64, root common.Has
 	return nil
 }
 
-func noProofStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+func noProofStorageRequestHandler(t *testPeer, requestId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 	hashes, slots, _ := createStorageRequestResponse(t, root, accounts, origin, limit, max)
 	if err := t.remote.OnStorage(t, requestId, hashes, slots, nil); err != nil {
 		t.logger.Info("remote error on delivery (as expected)", "error", err)
@@ -616,7 +616,7 @@ func testSyncBloatedProof(t *testing.T, scheme string) {
 	source.accountTrie = sourceAccountTrie.Copy()
 	source.accountValues = elems
 
-	source.accountRequestHandler = func(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap uint64) error {
+	source.accountRequestHandler = func(t *testPeer, requestId uint64, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) error {
 		var (
 			proofs [][]byte
 			keys   []common.Hash512
@@ -1208,7 +1208,7 @@ func testSyncNoStorageAndOneCodeCappedPeer(t *testing.T, scheme string) {
 	var counter int
 	syncer := setupSyncer(
 		nodeScheme,
-		mkSource("capped", func(t *testPeer, id uint64, hashes []common.Hash512, max uint64) error {
+		mkSource("capped", func(t *testPeer, id uint64, hashes []common.Hash512, max int) error {
 			counter++
 			return cappedCodeRequestHandler(t, id, hashes, max)
 		}),
@@ -1475,7 +1475,7 @@ func testSyncWithUnevenStorage(t *testing.T, scheme string) {
 		source.accountValues = accounts
 		source.setStorageTries(storageTries)
 		source.storageValues = storageElems
-		source.storageRequestHandler = func(t *testPeer, reqId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max uint64) error {
+		source.storageRequestHandler = func(t *testPeer, reqId uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) error {
 			return defaultStorageRequestHandler(t, reqId, root, accounts, origin, limit, 128) // retrieve storage in large mode
 		}
 		return source
@@ -1549,7 +1549,7 @@ func testSyncAccountRangeNoProofNonZeroOrigin(t *testing.T, scheme string) {
 	source := newTestPeer("source", t, term)
 	source.accountTrie = sourceAccountTrie.Copy()
 	source.accountValues = elems
-	source.accountRequestHandler = func(t *testPeer, id uint64, root, origin, limit common.Hash512, cap uint64) error {
+	source.accountRequestHandler = func(t *testPeer, id uint64, root, origin, limit common.Hash512, cap int) error {
 		if origin == (common.Hash512{}) || !delivered.CompareAndSwap(false, true) {
 			return defaultAccountRequestHandler(t, id, root, origin, limit, cap)
 		}
