@@ -522,9 +522,9 @@ func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
 	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
 }
-func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
+func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
-	return tx, blockHash, blockNumber, index, nil
+	return true, tx, blockHash, blockNumber, index, nil
 }
 func (b testBackend) GetPoolTransactions() (types.Transactions, error) {
 	pending := b.txpool.Pending(txpool.PendingFilter{})
