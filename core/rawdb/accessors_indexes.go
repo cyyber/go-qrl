@@ -27,6 +27,12 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 )
 
+// DecodeTxLookupEntry decodes the supplied tx lookup data.
+func DecodeTxLookupEntry(data []byte, db qrldb.Reader) *uint64 {
+	number := new(big.Int).SetBytes(data).Uint64()
+	return &number
+}
+
 // ReadTxLookupEntry retrieves the positional metadata associated with a transaction
 // hash to allow retrieving the transaction or receipt by hash.
 func ReadTxLookupEntry(db qrldb.Reader, hash common.Hash512) *uint64 {
@@ -34,9 +40,7 @@ func ReadTxLookupEntry(db qrldb.Reader, hash common.Hash512) *uint64 {
 	if len(data) == 0 {
 		return nil
 	}
-
-	number := new(big.Int).SetBytes(data).Uint64()
-	return &number
+	return DecodeTxLookupEntry(data, db)
 }
 
 // writeTxLookupEntry stores a positional metadata for a transaction,
@@ -76,6 +80,33 @@ func DeleteTxLookupEntry(db qrldb.KeyValueWriter, hash common.Hash512) {
 func DeleteTxLookupEntries(db qrldb.KeyValueWriter, hashes []common.Hash512) {
 	for _, hash := range hashes {
 		DeleteTxLookupEntry(db, hash)
+	}
+}
+
+// DeleteAllTxLookupEntries purges all the transaction indexes in the database.
+// If condition is specified, only the entry with condition as True will be
+// removed; If condition is not specified, the entry is deleted.
+func DeleteAllTxLookupEntries(db qrldb.KeyValueStore, condition func([]byte) bool) {
+	iter := NewKeyLengthIterator(db.NewIterator(txLookupPrefix, nil), common.Hash512Length+len(txLookupPrefix))
+	defer iter.Release()
+
+	batch := db.NewBatch()
+	for iter.Next() {
+		if condition == nil || condition(iter.Value()) {
+			batch.Delete(iter.Key())
+		}
+		if batch.ValueSize() >= qrldb.IdealBatchSize {
+			if err := batch.Write(); err != nil {
+				log.Crit("Failed to delete transaction lookup entries", "err", err)
+			}
+			batch.Reset()
+		}
+	}
+	if batch.ValueSize() > 0 {
+		if err := batch.Write(); err != nil {
+			log.Crit("Failed to delete transaction lookup entries", "err", err)
+		}
+		batch.Reset()
 	}
 }
 
