@@ -49,6 +49,10 @@ import (
 	"github.com/theQRL/go-qrl/trie"
 )
 
+// estimateGasErrorRatio is the amount of overestimation qrl_estimateGas is
+// allowed to produce in order to speed up calculations.
+const estimateGasErrorRatio = 0.015
+
 // maxGetProofKeys is the maximum number of storage keys that can be
 // requested in a single qrl_getProof call.
 const maxGetProofKeys = 1024
@@ -808,10 +812,11 @@ func DoEstimateGas(ctx context.Context, b Backend, args TransactionArgs, blockNr
 	}
 	// Construct the gas estimator option from the user input
 	opts := &gasestimator.Options{
-		Config: b.ChainConfig(),
-		Chain:  NewChainContext(ctx, b),
-		Header: header,
-		State:  state,
+		Config:     b.ChainConfig(),
+		Chain:      NewChainContext(ctx, b),
+		Header:     header,
+		State:      state,
+		ErrorRatio: estimateGasErrorRatio,
 	}
 	// Run the gas estimation andwrap any revertals into a custom return
 	call, err := args.ToMessage(gasCap, header.BaseFee)
