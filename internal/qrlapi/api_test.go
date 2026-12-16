@@ -50,6 +50,7 @@ import (
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/internal/blocktest"
+	"github.com/theQRL/go-qrl/internal/qrlapi/override"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -594,11 +595,12 @@ func TestEstimateGas(t *testing.T) {
 		b.AddTx(tx)
 	}))
 	var testSuite = []struct {
-		blockNumber rpc.BlockNumber
-		call        TransactionArgs
-		overrides   StateOverride
-		expectErr   error
-		want        uint64
+		blockNumber    rpc.BlockNumber
+		call           TransactionArgs
+		overrides      override.StateOverride
+		blockOverrides override.BlockOverrides
+		expectErr      error
+		want           uint64
 	}{
 		// simple transfer on latest block
 		{
@@ -632,8 +634,8 @@ func TestEstimateGas(t *testing.T) {
 		{
 			blockNumber: rpc.LatestBlockNumber,
 			call:        TransactionArgs{},
-			overrides: StateOverride{
-				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
+			overrides: override.StateOverride{
+				randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
 			},
 			expectErr: nil,
 			want:      53000,
@@ -645,21 +647,52 @@ func TestEstimateGas(t *testing.T) {
 				To:    &randomAccounts[1].addr,
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
-			overrides: StateOverride{
-				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(big.NewInt(0))},
+			overrides: override.StateOverride{
+				randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(big.NewInt(0))},
 			},
 			expectErr: core.ErrInsufficientFunds,
 		},
+		// The upstream test deploys a Solidity contract that returns
+		// block.number from call() and reverts with "block <number>" from
+		// estimate(). Solidity output assumes 32-byte words, so this is a
+		// hand-written QRVM equivalent that returns or reverts with the
+		// low 32 bytes of the 64-byte NUMBER word:
+		//   43             NUMBER
+		//   60 00 52       PUSH1 0, MSTORE
+		//   60 00 35       PUSH1 0, CALLDATALOAD
+		//   61 01e0 1c     PUSH2 480, SHR    ; 4-byte selector
+		//   63 3592d016 14 PUSH4 estimate(), EQ
+		//   60 19 57       PUSH1 25, JUMPI
+		//   60 20 60 20 f3 PUSH1 32, PUSH1 32, RETURN
+		//   5b             JUMPDEST
+		//   60 20 60 20 fd PUSH1 32, PUSH1 32, REVERT
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From: &accounts[0].addr,
+				To:   &accounts[1].addr,
+				Data: hex2Bytes("3592d016"), //estimate
+			},
+			overrides: override.StateOverride{
+				accounts[1].addr: override.OverrideAccount{
+					Code: hex2Bytes("436000526000356101e01c633592d0161460195760206020f35b60206020fd"),
+				},
+			},
+			blockOverrides: override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
+			expectErr:      newRevertError(common.LeftPadBytes([]byte{11}, 32)),
+		},
 	}
 	for i, tc := range testSuite {
-		result, err := api.EstimateGas(t.Context(), tc.call, &rpc.BlockNumberOrHash{BlockNumber: &tc.blockNumber}, &tc.overrides)
+		result, err := api.EstimateGas(t.Context(), tc.call, &rpc.BlockNumberOrHash{BlockNumber: &tc.blockNumber}, &tc.overrides, &tc.blockOverrides)
 		if tc.expectErr != nil {
 			if err == nil {
 				t.Errorf("test %d: want error %v, have nothing", i, tc.expectErr)
 				continue
 			}
 			if !errors.Is(err, tc.expectErr) {
-				t.Errorf("test %d: error mismatch, want %v, have %v", i, tc.expectErr, err)
+				if !reflect.DeepEqual(err, tc.expectErr) {
+					t.Errorf("test %d: error mismatch, want %v, have %v", i, tc.expectErr, err)
+				}
 			}
 			continue
 		}
@@ -667,7 +700,7 @@ func TestEstimateGas(t *testing.T) {
 			t.Errorf("test %d: want no error, have %v", i, err)
 			continue
 		}
-		if uint64(result) != tc.want {
+		if float64(result) > float64(tc.want)*(1+estimateGasErrorRatio) {
 			t.Errorf("test %d, result mismatch, have\n%v\n, want\n%v\n", i, uint64(result), tc.want)
 		}
 	}
@@ -699,9 +732,9 @@ func TestCall(t *testing.T) {
 	randomAccounts := newAccounts(3)
 	var testSuite = []struct {
 		blockNumber    rpc.BlockNumber
-		overrides      StateOverride
+		overrides      override.StateOverride
 		call           TransactionArgs
-		blockOverrides BlockOverrides
+		blockOverrides override.BlockOverrides
 		expectErr      error
 		want           string
 	}{
@@ -756,8 +789,8 @@ func TestCall(t *testing.T) {
 				To:    &randomAccounts[1].addr,
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
-			overrides: StateOverride{
-				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
+			overrides: override.StateOverride{
+				randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
 			},
 			want: "0x",
 		},
@@ -787,27 +820,30 @@ func TestCall(t *testing.T) {
 				From: &randomAccounts[0].addr,
 				To:   &randomAccounts[2].addr,
 			},
-			overrides: StateOverride{
-				randomAccounts[2].addr: OverrideAccount{
+			overrides: override.StateOverride{
+				randomAccounts[2].addr: override.OverrideAccount{
 					Code:      hex2Bytes("60005460005260206020f3"),
 					StateDiff: &map[common.StorageKey]common.StorageValue64{{}: common.BytesToStorageValue64(common.BigToHash(big.NewInt(123)).Bytes())},
 				},
 			},
 			want: "0x000000000000000000000000000000000000000000000000000000000000007b",
 		},
-		// Block overrides should work. MSTORE now writes a full 64-byte
-		// word, so the RETURN offset moves to 32 to pick up the low half.
+		// Block overrides with a state override. This deploys the hand-written
+		// QRVM contract from TestEstimateGas, whose call() returns the low
+		// 32 bytes of NUMBER.
 		{
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From: &accounts[1].addr,
-				Input: &hexutil.Bytes{
-					0x43,             // NUMBER
-					0x60, 0x00, 0x52, // PUSH1 0, MSTORE
-					0x60, 0x20, 0x60, 0x20, 0xf3, // PUSH1 32, PUSH1 32, RETURN
+				To:   &accounts[2].addr,
+				Data: hex2Bytes("28b5e32b"), //call
+			},
+			overrides: override.StateOverride{
+				accounts[2].addr: override.OverrideAccount{
+					Code: hex2Bytes("436000526000356101e01c633592d0161460195760206020f35b60206020fd"),
 				},
 			},
-			blockOverrides: BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
+			blockOverrides: override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
 			want:           "0x000000000000000000000000000000000000000000000000000000000000000b",
 		},
 	}
@@ -836,17 +872,17 @@ func TestCall(t *testing.T) {
 	}
 }
 
-type Account struct {
+type account struct {
 	wallet wallet.Wallet
 	addr   common.Address
 }
 
-func newAccounts(n int) (accounts []Account) {
+func newAccounts(n int) (accounts []account) {
 	for range n {
 		wallet, _ := wallet.Generate(wallet.ML_DSA_87)
-		accounts = append(accounts, Account{wallet: wallet, addr: wallet.GetAddress()})
+		accounts = append(accounts, account{wallet: wallet, addr: wallet.GetAddress()})
 	}
-	slices.SortFunc(accounts, func(a, b Account) int { return a.addr.Cmp(b.addr) })
+	slices.SortFunc(accounts, func(a, b account) int { return a.addr.Cmp(b.addr) })
 	return accounts
 }
 
