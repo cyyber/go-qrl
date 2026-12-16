@@ -836,17 +836,17 @@ func TestCall(t *testing.T) {
 	}
 }
 
-type Account struct {
+type account struct {
 	wallet wallet.Wallet
 	addr   common.Address
 }
 
-func newAccounts(n int) (accounts []Account) {
+func newAccounts(n int) (accounts []account) {
 	for range n {
 		wallet, _ := wallet.Generate(wallet.ML_DSA_87)
-		accounts = append(accounts, Account{wallet: wallet, addr: wallet.GetAddress()})
+		accounts = append(accounts, account{wallet: wallet, addr: wallet.GetAddress()})
 	}
-	slices.SortFunc(accounts, func(a, b Account) int { return a.addr.Cmp(b.addr) })
+	slices.SortFunc(accounts, func(a, b account) int { return a.addr.Cmp(b.addr) })
 	return accounts
 }
 
