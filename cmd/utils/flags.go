@@ -319,7 +319,7 @@ var (
 	// Performance tuning settings
 	CacheFlag = &cli.IntFlag{
 		Name:     "cache",
-		Usage:    "Megabytes of memory allocated to internal caching (default = 4096 mainnet full node)",
+		Usage:    "Megabytes of memory allocated to internal caching",
 		Value:    4096,
 		Category: flags.PerfCategory,
 	}
