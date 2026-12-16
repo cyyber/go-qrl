@@ -552,7 +552,7 @@ func TestGraphQLAdmissionThroughWrite(t *testing.T) {
 						h.ServeHTTP(rw, r)
 						w.returned.Store(true)
 					})
-					stack := node.NewHTTPHandlerStack(inner, nil, []string{"*"}, nil)
+					stack := node.NewHTTPHandlerStack(inner, nil, []string{"*"}, nil, false)
 					req := budgetTestRequest(`{__typename}`)
 					req.Header.Set("Accept-Encoding", "gzip")
 					go stack.ServeHTTP(w, req)

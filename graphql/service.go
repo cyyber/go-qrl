@@ -204,7 +204,7 @@ func newHandler(stack *node.Node, backend qrlapi.Backend, filterSystem *filters.
 	h := handler{Schema: s, filterSystem: filterSystem,
 		limiter: rpc.NewRequestLimiter(cfg.GraphQLMaxConcurrent), maxWork: cfg.GraphQLMaxWork,
 		maxRetainedBytes: cfg.GraphQLMaxRetainedBytes}
-	handler := node.NewHTTPHandlerStack(h, cors, vhosts, nil)
+	handler := node.NewHTTPHandlerStack(h, cors, vhosts, nil, false)
 
 	stack.RegisterHandler("GraphQL UI", "/graphql/ui", GraphiQL{})
 	stack.RegisterHandler("GraphQL UI", "/graphql/ui/", GraphiQL{})

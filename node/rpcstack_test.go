@@ -86,7 +86,7 @@ func TestRequestLimitThroughGzipClose(t *testing.T) {
 	}}
 	req := httptest.NewRequest(http.MethodPost, "/", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
-	NewHTTPHandlerStack(inner, nil, []string{"*"}, nil).ServeHTTP(w, req)
+	NewHTTPHandlerStack(inner, nil, []string{"*"}, nil, false).ServeHTTP(w, req)
 	if !checked {
 		t.Fatal("gzip did not write buffered output after the handler returned")
 	}
