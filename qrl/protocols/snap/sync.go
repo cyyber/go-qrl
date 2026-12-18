@@ -3056,8 +3056,13 @@ func (s *Syncer) reportSyncProgress(force bool) {
 	if estBytes < 1.0 {
 		return
 	}
+	// The estimated total must be at least the number of bytes already synced.
+	if estBytes < float64(synced) {
+		estBytes = float64(synced)
+	}
 	elapsed := time.Since(s.startTime)
 	estTime := elapsed / time.Duration(synced) * time.Duration(estBytes)
+	estTime = max(estTime, elapsed) // Per-byte duration rounds down to whole nanoseconds.
 
 	// Create a mega progress report
 	var (
