@@ -40,10 +40,13 @@ import (
 
 // Config represents the configuration of the filter system.
 type Config struct {
-	LogCacheSize  int           // maximum number of cached blocks (default: 32)
-	Timeout       time.Duration // how long filters stay active (default: 5min)
-	LogQueryLimit int           // maximum number of addresses allowed in filter criteria (default: 1000)
-	RangeLimit    uint64        // maximum block range allowed in filter criteria (default: 0)
+	LogCacheSize     int           // maximum number of cached blocks (default: 32)
+	Timeout          time.Duration // how long filters stay active (default: 5min)
+	LogQueryLimit    int           // maximum number of addresses allowed in filter criteria (default: 1000)
+	RangeLimit       uint64        // maximum block range allowed in filter criteria (default: 0)
+	LogMaxResults    int           // maximum number of logs returned by a single log query (0 = unlimited)
+	LogMaxBytes      int           // maximum estimated JSON response bytes for a single log query (0 = unlimited)
+	LogMaxConcurrent int           // maximum concurrent log scans and requests including response writes (0 = unlimited)
 }
 
 func (cfg Config) withDefaults() Config {
@@ -77,19 +80,57 @@ type Backend interface {
 
 // FilterSystem holds resources shared by all filters.
 type FilterSystem struct {
-	backend   Backend
-	logsCache *lru.Cache[common.Hash512, *logCacheElem]
-	cfg       *Config
+	backend        Backend
+	logsCache      *lru.Cache[common.Hash512, *logCacheElem]
+	cfg            *Config
+	querySem       chan struct{}
+	requestLimiter *rpc.RequestLimiter
 }
 
 // NewFilterSystem creates a filter system.
 func NewFilterSystem(backend Backend, config Config) *FilterSystem {
 	config = config.withDefaults()
-	return &FilterSystem{
-		backend:   backend,
-		logsCache: lru.NewCache[common.Hash512, *logCacheElem](config.LogCacheSize),
-		cfg:       &config,
+	var querySem chan struct{}
+	if config.LogMaxConcurrent > 0 {
+		querySem = make(chan struct{}, config.LogMaxConcurrent)
 	}
+	return &FilterSystem{
+		backend:        backend,
+		logsCache:      lru.NewCache[common.Hash512, *logCacheElem](config.LogCacheSize),
+		cfg:            &config,
+		querySem:       querySem,
+		requestLimiter: rpc.NewRequestLimiter(config.LogMaxConcurrent),
+	}
+}
+
+// LogQueryLimits returns the configured result and estimated byte limits.
+func (sys *FilterSystem) LogQueryLimits() (maxResults, maxBytes int) {
+	return sys.cfg.LogMaxResults, sys.cfg.LogMaxBytes
+}
+
+// RangeLimit returns the maximum difference between the end and start blocks
+// of a log query. Zero disables the range limit.
+func (sys *FilterSystem) RangeLimit() uint64 {
+	return sys.cfg.RangeLimit
+}
+
+// ValidateLogCriteria checks the topic positions and the number of alternatives
+// per address or topic list before constructing a filter.
+func (sys *FilterSystem) ValidateLogCriteria(addresses []common.Address, topics [][]common.LogTopic) error {
+	if len(topics) > maxTopics {
+		return errExceedMaxTopics
+	}
+	if limit := sys.cfg.LogQueryLimit; limit != 0 {
+		if len(addresses) > limit {
+			return errExceedLogQueryLimit
+		}
+		for _, alternatives := range topics {
+			if len(alternatives) > limit {
+				return errExceedLogQueryLimit
+			}
+		}
+	}
+	return nil
 }
 
 type logCacheElem struct {
@@ -287,18 +328,8 @@ func (es *EventSystem) subscribe(sub *subscription) *Subscription {
 // given criteria to the given logs channel. Default value for the from and to
 // block is "latest". If the fromBlock > toBlock an error is returned.
 func (es *EventSystem) SubscribeLogs(crit qrl.FilterQuery, logs chan []*types.Log) (*Subscription, error) {
-	if len(crit.Topics) > maxTopics {
-		return nil, errExceedMaxTopics
-	}
-	if es.sys.cfg.LogQueryLimit != 0 {
-		if len(crit.Addresses) > es.sys.cfg.LogQueryLimit {
-			return nil, errExceedLogQueryLimit
-		}
-		for _, topics := range crit.Topics {
-			if len(topics) > es.sys.cfg.LogQueryLimit {
-				return nil, errExceedLogQueryLimit
-			}
-		}
+	if err := es.sys.ValidateLogCriteria(crit.Addresses, crit.Topics); err != nil {
+		return nil, err
 	}
 	var from, to rpc.BlockNumber
 	if crit.FromBlock == nil {
