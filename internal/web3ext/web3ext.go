@@ -190,6 +190,11 @@ web3._extend({
 			params: 1,
 		}),
 		new web3._extend.Method({
+			name: 'setMemoryLimit',
+			call: 'debug_setMemoryLimit',
+			params: 1,
+		}),
+		new web3._extend.Method({
 			name: 'memStats',
 			call: 'debug_memStats',
 			params: 0,
@@ -453,7 +458,7 @@ web3._extend({
 		new web3._extend.Method({
 			name: 'getRawTransactionFromBlock',
 			call: function(args) {
-				return (web3._extend.utils.isString(args[0]) && args[0].indexOf('0x') === 0) ? 'qrl_getRawTransactionByBlockHashAndIndex' : 'qrl_getRawTransactionByBlockNumberAndIndex';
+				return web3._extend.utils.isBlockHash(args[0]) ? 'qrl_getRawTransactionByBlockHashAndIndex' : 'qrl_getRawTransactionByBlockNumberAndIndex';
 			},
 			params: 2,
 			inputFormatter: [web3._extend.formatters.inputBlockNumberFormatter, web3._extend.utils.toHex]
@@ -462,7 +467,13 @@ web3._extend({
 			name: 'getProof',
 			call: 'qrl_getProof',
 			params: 3,
-			inputFormatter: [web3._extend.formatters.inputAddressFormatter, null, web3._extend.formatters.inputBlockNumberFormatter]
+			inputFormatter: [web3._extend.formatters.inputAddressFormatter, null, web3._extend.formatters.inputDefaultBlockNumberFormatter]
+		}),
+		new web3._extend.Method({
+			name: 'getStorageValues',
+			call: 'qrl_getStorageValues',
+			params: 2,
+			inputFormatter: [null, web3._extend.formatters.inputDefaultBlockNumberFormatter]
 		}),
 		new web3._extend.Method({
 			name: 'createAccessList',
@@ -491,6 +502,12 @@ web3._extend({
 			name: 'getBlockReceipts',
 			call: 'qrl_getBlockReceipts',
 			params: 1,
+			inputFormatter: [function(block) {
+				if (typeof block === 'number' || web3._extend.utils.isBigNumber(block)) {
+					return web3._extend.utils.toHex(block);
+				}
+				return block;
+			}],
 		}),
 	],
 	properties: [
