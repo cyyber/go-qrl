@@ -51,6 +51,52 @@ func TestCorsHandler(t *testing.T) {
 	assert.Equal(t, "", resp2.Header.Get("Access-Control-Allow-Origin"))
 }
 
+type requestScopeWriter struct {
+	*httptest.ResponseRecorder
+	onWrite func()
+}
+
+func (w *requestScopeWriter) Write(p []byte) (int, error) {
+	w.onWrite()
+	return w.ResponseRecorder.Write(p)
+}
+
+func TestRequestLimitThroughGzipClose(t *testing.T) {
+	limiter := rpc.NewRequestLimiter(1)
+	innerReturned, checked := false, false
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, release := rpc.WithRequestScope(r.Context())
+		defer release()
+		if err := limiter.Acquire(ctx); err != nil {
+			t.Fatal(err)
+		}
+		io.WriteString(w, "response")
+		innerReturned = true
+	})
+	w := &requestScopeWriter{ResponseRecorder: httptest.NewRecorder(), onWrite: func() {
+		if !innerReturned {
+			return
+		}
+		checked = true
+		ctx, release := rpc.WithRequestScope(t.Context())
+		defer release()
+		if err := limiter.Acquire(ctx); err == nil {
+			t.Error("slot released before gzip finished writing")
+		}
+	}}
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	NewHTTPHandlerStack(inner, nil, []string{"*"}, nil).ServeHTTP(w, req)
+	if !checked {
+		t.Fatal("gzip did not write buffered output after the handler returned")
+	}
+	ctx, release := rpc.WithRequestScope(t.Context())
+	defer release()
+	if err := limiter.Acquire(ctx); err != nil {
+		t.Fatalf("slot leaked after gzip close: %v", err)
+	}
+}
+
 // TestVhosts makes sure vhosts are properly handled on the http server.
 func TestVhosts(t *testing.T) {
 	srv := createAndStartServer(t, &httpConfig{Vhosts: []string{"test"}}, false, &wsConfig{}, nil)
@@ -594,6 +640,38 @@ func TestHTTPWriteTimeout(t *testing.T) {
 			t.Errorf("wrong response. have %s, want %s", string(body), want)
 		}
 	})
+}
+
+func TestHTTP2H2C(t *testing.T) {
+	srv := createAndStartServer(t, &httpConfig{}, false, &wsConfig{}, nil)
+	defer srv.stop()
+
+	// Create an HTTP/2 cleartext client.
+	transport := &http.Transport{}
+	transport.Protocols = new(http.Protocols)
+	transport.Protocols.SetUnencryptedHTTP2(true)
+	client := &http.Client{Transport: transport}
+
+	body := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"rpc_modules","params":[]}`)
+	resp, err := client.Post("http://"+srv.listenAddr(), "application/json", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != 200 {
+		t.Fatalf("expected status 200, got %d", resp.StatusCode)
+	}
+	if resp.Proto != "HTTP/2.0" {
+		t.Fatalf("expected HTTP/2.0, got %s", resp.Proto)
+	}
+	result, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(result), "jsonrpc") {
+		t.Fatalf("unexpected response: %s", result)
+	}
 }
 
 func apis() []rpc.API {
