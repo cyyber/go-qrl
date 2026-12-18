@@ -631,7 +631,7 @@ func (n *handshakeTestNode) n() *qnode.Node {
 }
 
 func (n *handshakeTestNode) addr() string {
-	return n.ln.Node().IP().String()
+	return n.ln.Node().IPAddr().String()
 }
 
 func (n *handshakeTestNode) id() qnode.ID {
