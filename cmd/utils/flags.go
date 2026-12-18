@@ -67,9 +67,9 @@ import (
 	"github.com/theQRL/go-qrl/qrldb/remotedb"
 	"github.com/theQRL/go-qrl/qrlstats"
 	"github.com/theQRL/go-qrl/rpc"
-	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/triedb/hashdb"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/hashdb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 	"github.com/urfave/cli/v2"
 )
 
@@ -434,8 +434,26 @@ var (
 	}
 	RPCGlobalLogQueryLimit = &cli.IntFlag{
 		Name:     "rpc.logquerylimit",
-		Usage:    "Maximum number of alternative addresses or topics allowed per search position in qrl_getLogs filter criteria (0 = no cap)",
+		Usage:    "Maximum number of alternative addresses or topics per search position in RPC and GraphQL log filters (0 = no cap)",
 		Value:    qrlconfig.Defaults.LogQueryLimit,
+		Category: flags.APICategory,
+	}
+	RPCGlobalLogMaxResultsFlag = &cli.IntFlag{
+		Name:     "rpc.logmaxresults",
+		Usage:    "Maximum logs per qrl_getLogs/qrl_getFilterLogs query or complete GraphQL operation (0 = unlimited log count; graphql.maxwork applies separately)",
+		Value:    qrlconfig.Defaults.LogMaxResults,
+		Category: flags.APICategory,
+	}
+	RPCGlobalLogMaxBytesFlag = &cli.IntFlag{
+		Name:     "rpc.logmaxbytes",
+		Usage:    "Maximum estimated response bytes per qrl_getLogs/qrl_getFilterLogs query or GraphQL operation (0 = unlimited; graphql.maxretainedbytes applies separately)",
+		Value:    qrlconfig.Defaults.LogMaxBytes,
+		Category: flags.APICategory,
+	}
+	RPCGlobalLogMaxConcurrentFlag = &cli.IntFlag{
+		Name:     "rpc.logmaxconcurrent",
+		Usage:    "Maximum concurrent log scans and RPC/GraphQL log requests, including response writes (0 = unlimited; graphql.maxconcurrent applies separately)",
+		Value:    qrlconfig.Defaults.LogMaxConcurrent,
 		Category: flags.APICategory,
 	}
 	RPCGlobalRangeLimitFlag = &cli.Uint64Flag{
@@ -562,6 +580,24 @@ var (
 		Name:     "graphql.vhosts",
 		Usage:    "Comma separated list of virtual hostnames from which to accept requests (server enforced). Accepts '*' wildcard.",
 		Value:    strings.Join(node.DefaultConfig.GraphQLVirtualHosts, ","),
+		Category: flags.APICategory,
+	}
+	GraphQLMaxConcurrentFlag = &cli.IntFlag{
+		Name:     "graphql.maxconcurrent",
+		Usage:    "Maximum concurrent GraphQL operations including response writes (0 = unlimited; independent of rpc.logmaxconcurrent)",
+		Value:    node.DefaultConfig.GraphQLMaxConcurrent,
+		Category: flags.APICategory,
+	}
+	GraphQLMaxWorkFlag = &cli.IntFlag{
+		Name:     "graphql.maxwork",
+		Usage:    "Maximum resolver, list expansion and log scan work per GraphQL operation (0 = unlimited; separate from log count and byte limits)",
+		Value:    node.DefaultConfig.GraphQLMaxWork,
+		Category: flags.APICategory,
+	}
+	GraphQLMaxRetainedBytesFlag = &cli.IntFlag{
+		Name:     "graphql.maxretainedbytes",
+		Usage:    "Maximum estimated backend data bytes retained per GraphQL operation (0 = unlimited; independent of rpc.logmaxbytes)",
+		Value:    node.DefaultConfig.GraphQLMaxRetainedBytes,
 		Category: flags.APICategory,
 	}
 	WSEnabledFlag = &cli.BoolFlag{
@@ -1068,6 +1104,18 @@ func setHTTP(ctx *cli.Context, cfg *node.Config) {
 // setGraphQL creates the GraphQL listener interface string from the set
 // command line flags, returning empty if the GraphQL endpoint is disabled.
 func setGraphQL(ctx *cli.Context, cfg *node.Config) {
+	if ctx.IsSet(GraphQLMaxConcurrentFlag.Name) {
+		cfg.GraphQLMaxConcurrent = ctx.Int(GraphQLMaxConcurrentFlag.Name)
+	}
+	if ctx.IsSet(GraphQLMaxWorkFlag.Name) {
+		cfg.GraphQLMaxWork = ctx.Int(GraphQLMaxWorkFlag.Name)
+	}
+	if ctx.IsSet(GraphQLMaxRetainedBytesFlag.Name) {
+		cfg.GraphQLMaxRetainedBytes = ctx.Int(GraphQLMaxRetainedBytesFlag.Name)
+	}
+	if cfg.GraphQLMaxConcurrent < 0 || cfg.GraphQLMaxWork < 0 || cfg.GraphQLMaxRetainedBytes < 0 {
+		Fatalf("GraphQL limits must be non-negative")
+	}
 	if ctx.IsSet(GraphQLCORSDomainFlag.Name) {
 		cfg.GraphQLCors = SplitAndTrim(ctx.String(GraphQLCORSDomainFlag.Name))
 	}
@@ -1507,6 +1555,15 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	if ctx.IsSet(RPCGlobalLogQueryLimit.Name) {
 		cfg.LogQueryLimit = ctx.Int(RPCGlobalLogQueryLimit.Name)
 	}
+	if ctx.IsSet(RPCGlobalLogMaxResultsFlag.Name) {
+		cfg.LogMaxResults = ctx.Int(RPCGlobalLogMaxResultsFlag.Name)
+	}
+	if ctx.IsSet(RPCGlobalLogMaxBytesFlag.Name) {
+		cfg.LogMaxBytes = ctx.Int(RPCGlobalLogMaxBytesFlag.Name)
+	}
+	if ctx.IsSet(RPCGlobalLogMaxConcurrentFlag.Name) {
+		cfg.LogMaxConcurrent = ctx.Int(RPCGlobalLogMaxConcurrentFlag.Name)
+	}
 	if !ctx.Bool(SnapshotFlag.Name) || cfg.SnapshotCache == 0 {
 		// If snap-sync is requested, this flag is also required
 		if cfg.SyncMode == downloader.SnapSync {
@@ -1693,9 +1750,12 @@ func RegisterGraphQLService(stack *node.Node, backend qrlapi.Backend, filterSyst
 // RegisterFilterAPI adds the qrl log filtering RPC API to the node.
 func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconfig.Config) *filters.FilterSystem {
 	filterSystem := filters.NewFilterSystem(backend, filters.Config{
-		LogCacheSize:  qrlcfg.FilterLogCacheSize,
-		LogQueryLimit: qrlcfg.LogQueryLimit,
-		RangeLimit:    qrlcfg.RangeLimit,
+		LogCacheSize:     qrlcfg.FilterLogCacheSize,
+		LogQueryLimit:    qrlcfg.LogQueryLimit,
+		RangeLimit:       qrlcfg.RangeLimit,
+		LogMaxResults:    qrlcfg.LogMaxResults,
+		LogMaxBytes:      qrlcfg.LogMaxBytes,
+		LogMaxConcurrent: qrlcfg.LogMaxConcurrent,
 	})
 	stack.RegisterAPIs([]rpc.API{{
 		Namespace: "qrl",
@@ -1967,8 +2027,8 @@ func ParseStateScheme(ctx *cli.Context, disk qrldb.Database) (string, error) {
 }
 
 // MakeTrieDatabase constructs a trie database based on the configured scheme.
-func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, readOnly bool) *trie.Database {
-	config := &trie.Config{
+func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, readOnly bool) *triedb.Database {
+	config := &triedb.Config{
 		Preimages: preimage,
 	}
 	scheme, err := ParseStateScheme(ctx, disk)
@@ -1980,12 +2040,12 @@ func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, read
 		// ignore the parameter silently. TODO(rjl493456442)
 		// please config it if read mode is implemented.
 		config.HashDB = hashdb.Defaults
-		return trie.NewDatabase(disk, config)
+		return triedb.NewDatabase(disk, config)
 	}
 	if readOnly {
 		config.PathDB = pathdb.ReadOnly
 	} else {
 		config.PathDB = pathdb.Defaults
 	}
-	return trie.NewDatabase(disk, config)
+	return triedb.NewDatabase(disk, config)
 }
