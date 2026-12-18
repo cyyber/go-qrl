@@ -24,6 +24,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/miner"
@@ -49,7 +50,15 @@ func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis, period 
 		t.Fatal("can't create node:", err)
 	}
 
-	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig}
+	// Transactions submitted through the API backend are only treated as local
+	// if their sender is a local account of the pool. Register the genesis
+	// accounts as such, so that the transactions of the tests are exempt from
+	// the minimum tip of the miner and from the limits for remote accounts.
+	var locals []common.Address
+	for addr := range genesis.Alloc {
+		locals = append(locals, addr)
+	}
+	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig, TxPool: legacypool.Config{Locals: locals}}
 	qrlservice, err := qrl.New(n, qrlcfg)
 	if err != nil {
 		t.Fatal("can't create qrl service:", err)
