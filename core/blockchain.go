@@ -45,9 +45,9 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
-	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/triedb/hashdb"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/hashdb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 var (
@@ -65,7 +65,6 @@ var (
 	accountCommitTimer = metrics.NewRegisteredResettingTimer("chain/account/commits", nil)
 
 	storageReadTimer   = metrics.NewRegisteredResettingTimer("chain/storage/reads", nil)
-	storageHashTimer   = metrics.NewRegisteredResettingTimer("chain/storage/hashes", nil)
 	storageUpdateTimer = metrics.NewRegisteredResettingTimer("chain/storage/updates", nil)
 	storageCommitTimer = metrics.NewRegisteredResettingTimer("chain/storage/commits", nil)
 
@@ -94,11 +93,14 @@ var (
 )
 
 const (
-	bodyCacheLimit     = 256
-	blockCacheLimit    = 256
-	receiptsCacheLimit = 32
-	txLookupCacheLimit = 1024
-	TriesInMemory      = 128
+	bodyCacheLimit       = 256
+	bodyCacheMaxBytes    = 64 * 1024 * 1024
+	bodyRLPCacheMaxBytes = 64 * 1024 * 1024
+	blockCacheLimit      = 256
+	blockCacheMaxBytes   = 64 * 1024 * 1024
+	receiptsCacheLimit   = 32
+	txLookupCacheLimit   = 1024
+	TriesInMemory        = 128
 
 	// BlockChainVersion ensures that an incompatible database forces a resync from scratch.
 	//
@@ -130,8 +132,8 @@ type CacheConfig struct {
 }
 
 // triedbConfig derives the configures for trie database.
-func (c *CacheConfig) triedbConfig() *trie.Config {
-	config := &trie.Config{Preimages: c.Preimages}
+func (c *CacheConfig) triedbConfig() *triedb.Config {
+	config := &triedb.Config{Preimages: c.Preimages}
 	if c.StateScheme == rawdb.HashScheme {
 		config.HashDB = &hashdb.Config{
 			CleanCacheSize: c.TrieCleanLimit * 1024 * 1024,
@@ -197,7 +199,7 @@ type BlockChain struct {
 	gcproc        time.Duration                       // Accumulates canonical block processing for trie dumping
 	lastWrite     uint64                              // Last block when the state was flushed
 	flushInterval atomic.Int64                        // Time interval (processing time) after which to flush a state
-	triedb        *trie.Database                      // The database handler for maintaining trie nodes.
+	triedb        *triedb.Database                    // The database handler for maintaining trie nodes.
 	stateCache    state.Database                      // State database to reuse between imports (contains state cache)
 	txIndexer     *txIndexer                          // Transaction indexer, might be nil if not enabled
 
@@ -220,10 +222,10 @@ type BlockChain struct {
 	currentFinalBlock atomic.Pointer[types.Header] // Latest (consensus) finalized block
 	currentSafeBlock  atomic.Pointer[types.Header] // Latest (consensus) safe block
 
-	bodyCache     *lru.Cache[common.Hash512, *types.Body]
-	bodyRLPCache  *lru.Cache[common.Hash512, rlp.RawValue]
+	bodyCache     *lru.WeightedCache[common.Hash512, *types.Body]
+	bodyRLPCache  *lru.WeightedCache[common.Hash512, rlp.RawValue]
 	receiptsCache *lru.Cache[common.Hash512, []*types.Receipt]
-	blockCache    *lru.Cache[common.Hash512, *types.Block]
+	blockCache    *lru.WeightedCache[common.Hash512, *types.Block]
 	txLookupCache *lru.Cache[common.Hash512, txLookup]
 
 	wg            sync.WaitGroup
@@ -249,7 +251,7 @@ func NewBlockChain(db qrldb.Database, cacheConfig *CacheConfig, genesis *Genesis
 		cacheConfig = defaultCacheConfig
 	}
 	// Open trie database with provided config
-	triedb := trie.NewDatabase(db, cacheConfig.triedbConfig())
+	triedb := triedb.NewDatabase(db, cacheConfig.triedbConfig())
 
 	// Setup the genesis block, commit the provided genesis specification
 	// to database if the genesis block is not present yet, or load the
@@ -274,10 +276,10 @@ func NewBlockChain(db qrldb.Database, cacheConfig *CacheConfig, genesis *Genesis
 		triegc:        prque.New[int64, common.Hash512](nil),
 		quit:          make(chan struct{}),
 		chainmu:       syncx.NewClosableMutex(),
-		bodyCache:     lru.NewCache[common.Hash512, *types.Body](bodyCacheLimit),
-		bodyRLPCache:  lru.NewCache[common.Hash512, rlp.RawValue](bodyCacheLimit),
+		bodyCache:     lru.NewWeightedCache[common.Hash512, *types.Body](bodyCacheLimit, bodyCacheMaxBytes, bodyCacheWeight),
+		bodyRLPCache:  lru.NewWeightedCache[common.Hash512, rlp.RawValue](bodyCacheLimit, bodyRLPCacheMaxBytes, rawRLPWeight),
 		receiptsCache: lru.NewCache[common.Hash512, []*types.Receipt](receiptsCacheLimit),
-		blockCache:    lru.NewCache[common.Hash512, *types.Block](blockCacheLimit),
+		blockCache:    lru.NewWeightedCache[common.Hash512, *types.Block](blockCacheLimit, blockCacheMaxBytes, blockCacheWeight),
 		txLookupCache: lru.NewCache[common.Hash512, txLookup](txLookupCacheLimit),
 		engine:        engine,
 		vmConfig:      vmConfig,
@@ -1361,7 +1363,15 @@ func (bc *BlockChain) writeBlockAndSetHead(block *types.Block, receipts []*types
 
 	// Set new head.
 	bc.writeHeadBlock(block)
-	bc.chainFeed.Send(ChainEvent{Block: block, Hash: block.Hash(), Logs: logs})
+
+	bc.chainFeed.Send(ChainEvent{
+		Block:        block,
+		Hash:         block.Hash(),
+		Logs:         logs,
+		Receipts:     receipts,
+		Transactions: block.Transactions(),
+	})
+
 	if len(logs) > 0 {
 		bc.logsFeed.Send(logs)
 	}
@@ -1634,8 +1644,7 @@ func (bc *BlockChain) insertChain(chain types.Blocks, setHead bool) (int, error)
 		accountUpdateTimer.Update(statedb.AccountUpdates)               // Account updates are complete(in validation)
 		storageUpdateTimer.Update(statedb.StorageUpdates)               // Storage updates are complete(in validation)
 		accountHashTimer.Update(statedb.AccountHashes)                  // Account hashes are complete(in validation)
-		storageHashTimer.Update(statedb.StorageHashes)                  // Storage hashes are complete(in validation)
-		triehash := statedb.AccountHashes + statedb.StorageHashes       // The time spent on tries hashing
+		triehash := statedb.AccountHashes                               // The time spent on tries hashing
 		trieUpdate := statedb.AccountUpdates + statedb.StorageUpdates   // The time spent on tries update
 		trieRead := statedb.SnapshotAccountReads + statedb.AccountReads // The time spent on account read
 		trieRead += statedb.SnapshotStorageReads + statedb.StorageReads // The time spent on storage read
@@ -1777,6 +1786,13 @@ func (bc *BlockChain) recoverAncestors(block *types.Block) (common.Hash512, erro
 // collectLogs collects the logs that were generated or removed during
 // the processing of a block. These logs are later announced as deleted or reborn.
 func (bc *BlockChain) collectLogs(b *types.Block, removed bool) []*types.Log {
+	_, logs := bc.collectReceiptsAndLogs(b, removed)
+	return logs
+}
+
+// collectReceiptsAndLogs retrieves receipts from the database and returns both receipts and logs.
+// This avoids duplicate database reads when both are needed.
+func (bc *BlockChain) collectReceiptsAndLogs(b *types.Block, removed bool) ([]*types.Receipt, []*types.Log) {
 	receipts := rawdb.ReadRawReceipts(bc.db, b.Hash(), b.NumberU64())
 	if err := receipts.DeriveFields(bc.chainConfig, b.Hash(), b.NumberU64(), b.Time(), b.BaseFee(), b.Transactions()); err != nil {
 		log.Error("Failed to derive block receipts fields", "hash", b.Hash(), "number", b.NumberU64(), "err", err)
@@ -1790,7 +1806,7 @@ func (bc *BlockChain) collectLogs(b *types.Block, removed bool) []*types.Log {
 			logs = append(logs, log)
 		}
 	}
-	return logs
+	return receipts, logs
 }
 
 // reorg takes two blocks, an old chain and a new chain and will reconstruct the
@@ -2003,8 +2019,16 @@ func (bc *BlockChain) SetCanonical(head *types.Block) (common.Hash512, error) {
 	bc.writeHeadBlock(head)
 
 	// Emit events
-	logs := bc.collectLogs(head, false)
-	bc.chainFeed.Send(ChainEvent{Block: head, Hash: head.Hash(), Logs: logs})
+	receipts, logs := bc.collectReceiptsAndLogs(head, false)
+
+	bc.chainFeed.Send(ChainEvent{
+		Block:        head,
+		Hash:         head.Hash(),
+		Logs:         logs,
+		Receipts:     receipts,
+		Transactions: head.Transactions(),
+	})
+
 	if len(logs) > 0 {
 		bc.logsFeed.Send(logs)
 	}
@@ -2133,4 +2157,27 @@ func (bc *BlockChain) SetTrieFlushInterval(interval time.Duration) {
 // GetTrieFlushInterval gets the in-memroy tries flush interval
 func (bc *BlockChain) GetTrieFlushInterval() time.Duration {
 	return time.Duration(bc.flushInterval.Load())
+}
+
+func blockCacheWeight(b *types.Block) uint64 {
+	if b == nil {
+		return 0
+	}
+	return b.Size()
+}
+
+func bodyCacheWeight(b *types.Body) uint64 {
+	if b == nil {
+		return 0
+	}
+	var size uint64 = 256
+	for _, tx := range b.Transactions {
+		size += tx.Size()
+	}
+	size += uint64(len(b.Withdrawals)) * 128
+	return size
+}
+
+func rawRLPWeight(v rlp.RawValue) uint64 {
+	return uint64(len(v))
 }
