@@ -1614,6 +1614,31 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 	})
 }
 
+type compactionRecorder struct {
+	qrldb.Database
+	ranges [][2][]byte
+}
+
+func (db *compactionRecorder) Compact(start, limit []byte) error {
+	db.ranges = append(db.ranges, [2][]byte{start, limit})
+	return nil
+}
+
+func TestChaindbCompact(t *testing.T) {
+	t.Parallel()
+
+	db := new(compactionRecorder)
+	api := NewDebugAPI(&testBackend{db: db})
+	require.NoError(t, api.ChaindbCompact())
+	if n := len(db.ranges); n != 256 {
+		t.Fatalf("got %d compaction ranges, want 256", n)
+	}
+	for i := range 255 {
+		require.Equal(t, [2][]byte{{byte(i)}, {byte(i + 1)}}, db.ranges[i])
+	}
+	require.Equal(t, [2][]byte{{0xff}, nil}, db.ranges[255])
+}
+
 type nilHeaderBackend struct {
 	*testBackend
 	tx          *types.Transaction
