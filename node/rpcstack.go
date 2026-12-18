@@ -90,6 +90,9 @@ type httpServer struct {
 	port     int
 
 	handlerNames map[string]string
+
+	// disableHTTP2 disables HTTP/2 support on this server when set to true.
+	disableHTTP2 bool
 }
 
 const (
@@ -138,6 +141,11 @@ func (h *httpServer) start() error {
 
 	// Initialize the server.
 	h.server = &http.Server{Handler: h}
+	h.server.Protocols = new(http.Protocols)
+	h.server.Protocols.SetHTTP1(true)
+	if !h.disableHTTP2 {
+		h.server.Protocols.SetUnencryptedHTTP2(true)
+	}
 	if h.timeouts != (rpc.HTTPTimeouts{}) {
 		CheckTimeouts(&h.timeouts)
 		h.server.ReadTimeout = h.timeouts.ReadTimeout
@@ -403,7 +411,13 @@ func NewHTTPHandlerStack(srv http.Handler, cors []string, vhosts []string, jwtSe
 	if len(jwtSecret) != 0 {
 		handler = newJWTHandler(jwtSecret, handler)
 	}
-	return newGzipHandler(handler)
+	handler = newGzipHandler(handler)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Retain request slots until gzip has also written its buffered output.
+		ctx, release := rpc.WithRequestScope(r.Context())
+		defer release()
+		handler.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // NewWSHandlerStack returns a wrapped ws-related handler.
