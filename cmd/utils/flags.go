@@ -67,9 +67,9 @@ import (
 	"github.com/theQRL/go-qrl/qrldb/remotedb"
 	"github.com/theQRL/go-qrl/qrlstats"
 	"github.com/theQRL/go-qrl/rpc"
-	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/triedb/hashdb"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/hashdb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 	"github.com/urfave/cli/v2"
 )
 
@@ -434,7 +434,7 @@ var (
 	}
 	RPCGlobalLogQueryLimit = &cli.IntFlag{
 		Name:     "rpc.logquerylimit",
-		Usage:    "Maximum number of alternative addresses or topics allowed per search position in qrl_getLogs filter criteria (0 = no cap)",
+		Usage:    "Maximum number of alternative addresses or topics per search position in RPC and GraphQL log filters (0 = no cap)",
 		Value:    qrlconfig.Defaults.LogQueryLimit,
 		Category: flags.APICategory,
 	}
@@ -1682,8 +1682,11 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 		// the miner will fail to start.
 		cfg.Miner.PendingFeeRecipient = developer.Address
 
-		if err := ks.Unlock(developer, passphrase); err != nil {
-			Fatalf("Failed to unlock developer account: %v", err)
+		// try to unlock the first keystore account
+		if len(ks.Accounts()) > 0 {
+			if err := ks.Unlock(developer, passphrase); err != nil {
+				Fatalf("Failed to unlock developer account: %v", err)
+			}
 		}
 		log.Info("Using developer account", "address", developer.Address)
 
@@ -2024,8 +2027,8 @@ func ParseStateScheme(ctx *cli.Context, disk qrldb.Database) (string, error) {
 }
 
 // MakeTrieDatabase constructs a trie database based on the configured scheme.
-func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, readOnly bool) *trie.Database {
-	config := &trie.Config{
+func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, readOnly bool) *triedb.Database {
+	config := &triedb.Config{
 		Preimages: preimage,
 	}
 	scheme, err := ParseStateScheme(ctx, disk)
@@ -2037,12 +2040,12 @@ func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, read
 		// ignore the parameter silently. TODO(rjl493456442)
 		// please config it if read mode is implemented.
 		config.HashDB = hashdb.Defaults
-		return trie.NewDatabase(disk, config)
+		return triedb.NewDatabase(disk, config)
 	}
 	if readOnly {
 		config.PathDB = pathdb.ReadOnly
 	} else {
 		config.PathDB = pathdb.Defaults
 	}
-	return trie.NewDatabase(disk, config)
+	return triedb.NewDatabase(disk, config)
 }
