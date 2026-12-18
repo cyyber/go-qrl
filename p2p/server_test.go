@@ -600,7 +600,7 @@ func TestServerDiscoveryV5FailureRollsBackV4(t *testing.T) {
 	if !strings.Contains(err.Error(), "bad bootstrap node") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if srv.ntab != nil {
+	if srv.discv4 != nil {
 		t.Fatal("discovery v4 not cleaned after failure")
 	}
 	srv.Stop()
