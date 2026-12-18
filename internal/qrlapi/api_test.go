@@ -79,7 +79,7 @@ func testTransactionMarshal(t *testing.T, tests []txData, config *params.ChainCo
 		}
 
 		// rpcTransaction
-		rpcTx := newRPCTransaction(tx, common.Hash512{}, 0, 0, nil, config)
+		rpcTx := newRPCTransaction(tx, common.Hash512{}, 0, 0, 0, nil, config)
 		if data, err := json.Marshal(rpcTx); err != nil {
 			t.Fatalf("test %d: marshalling failed; %v", i, err)
 		} else if err = tx2.UnmarshalJSON(data); err != nil {
@@ -121,10 +121,10 @@ func TestGetProofStorageValue64Quantity(t *testing.T) {
 				},
 			},
 		}
-		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
-		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+		api = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
 	)
 
+	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 	result, err := api.GetProof(t.Context(), addr, []string{slot.Hex()}, &latest)
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +233,7 @@ func TestRPCTransactionPreservesExtraParams(t *testing.T) {
 		t.Fatalf("re-wrap with extra params: %v", err)
 	}
 
-	rpcTx := newRPCTransaction(tampered, common.Hash512{}, 0, 0, nil, config)
+	rpcTx := newRPCTransaction(tampered, common.Hash512{}, 0, 0, 0, nil, config)
 	if got := []byte(rpcTx.ExtraParams); !reflect.DeepEqual(got, paramsB) {
 		t.Fatalf("extraParams mismatch: got %x want %x", got, paramsB)
 	}
@@ -290,6 +290,7 @@ func allTransactionTypes(addr common.Address, config *params.ChainConfig) []txDa
 {
 	"blockHash": null,
 	"blockNumber": null,
+	"blockTimestamp": null,
 	"from": "Q69BE3D04d5E9c47341a9CB58F4CBa97a7D56AEBE57d64D24C687b73c8e9833b4B7485d775F3a50213b7776Ea8f7Ee75c726497AF8de0cb1264b0Ee592083b5d1",
 	"gas": "0x7",
 	"gasPrice": "0x9",
@@ -338,6 +339,7 @@ func allTransactionTypes(addr common.Address, config *params.ChainConfig) []txDa
 {
 	"blockHash": null,
 	"blockNumber": null,
+	"blockTimestamp": null,
 	"from": "Q69BE3D04d5E9c47341a9CB58F4CBa97a7D56AEBE57d64D24C687b73c8e9833b4B7485d775F3a50213b7776Ea8f7Ee75c726497AF8de0cb1264b0Ee592083b5d1",
 	"gas": "0x7",
 	"gasPrice": "0x9",
@@ -810,6 +812,23 @@ func TestCall(t *testing.T) {
 			},
 			blockOverrides: BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
 			want:           "0x000000000000000000000000000000000000000000000000000000000000000b",
+		},
+		// The gas price should be derived from the overridden base fee:
+		// min(tip + baseFee, feeCap) = min(1 + 1000, 2000) = 1001.
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:                 &accounts[1].addr,
+				MaxFeePerGas:         (*hexutil.Big)(big.NewInt(2000)),
+				MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+				Input: &hexutil.Bytes{
+					0x3a,             // GASPRICE
+					0x60, 0x00, 0x52, // PUSH1 0, MSTORE
+					0x60, 0x20, 0x60, 0x20, 0xf3, // PUSH1 32, PUSH1 32, RETURN
+				},
+			},
+			blockOverrides: BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
+			want:           "0x00000000000000000000000000000000000000000000000000000000000003e9",
 		},
 	}
 	for i, tc := range testSuite {
@@ -1493,6 +1512,226 @@ func testRPCResponseWithFile(t *testing.T, testid int, result any, rpc string, f
 	require.JSONEqf(t, string(want), string(data), "test %d: json not match, want: %s, have: %s", testid, string(want), string(data))
 }
 
+type customTimeoutBackend struct {
+	*testBackend
+	timeout time.Duration
+	gasCap  uint64
+}
+
+func (b *customTimeoutBackend) RPCQRVMTimeout() time.Duration { return b.timeout }
+func (b *customTimeoutBackend) RPCGasCap() uint64             { return b.gasCap }
+
+func TestAccessListIterationLimit(t *testing.T) {
+	t.Parallel()
+
+	// Contract bytecode: GAS (0x5a), BALANCE (0x31), STOP (0x00).
+	// Each iteration adds a distinct non-excluded address to the access list,
+	// raising intrinsic gas by 2400 and shifting GAS so the next run touches a
+	// brand-new address without converging.
+	contractAddr := common.Address{0xaa, 0x01}
+	callerAddr := common.Address{0xbb, 0x01}
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: core.GenesisAlloc{
+			contractAddr: {
+				Balance: big.NewInt(0),
+				Code:    []byte{byte(vm.GAS), byte(vm.BALANCE), byte(vm.STOP)},
+			},
+		},
+	}
+	backend := &customTimeoutBackend{
+		testBackend: newTestBackend(t, 1, genesis, beacon.NewFaker(), nil),
+		timeout:     5 * time.Second,
+		gasCap:      10_000_000,
+	}
+	gasLimit := hexutil.Uint64(5_000_000)
+	zeroFee := hexutil.Big(*big.NewInt(0))
+	args := TransactionArgs{
+		From:                 &callerAddr,
+		To:                   &contractAddr,
+		Gas:                  &gasLimit,
+		MaxFeePerGas:         &zeroFee,
+		MaxPriorityFeePerGas: &zeroFee,
+	}
+	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args)
+	if err == nil {
+		t.Fatal("expected iteration limit error, got nil")
+	}
+	if !strings.Contains(err.Error(), "did not converge") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestAccessListAndEstimateGasTimeout(t *testing.T) {
+	t.Parallel()
+
+	// Tight loop bytecode: JUMPDEST (0x5b), PUSH1 0x00 (0x60 0x00), JUMP (0x56).
+	loopAddr := common.Address{0xaa, 0x02}
+	callerAddr := common.Address{0xbb, 0x02}
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: core.GenesisAlloc{
+			loopAddr: {
+				Balance: big.NewInt(0),
+				Code:    []byte{byte(vm.JUMPDEST), byte(vm.PUSH1), 0x00, byte(vm.JUMP)},
+			},
+		},
+	}
+	backend := &customTimeoutBackend{
+		testBackend: newTestBackend(t, 1, genesis, beacon.NewFaker(), nil),
+		timeout:     20 * time.Millisecond,
+		gasCap:      1_000_000_000,
+	}
+	gasLimit := hexutil.Uint64(1_000_000_000)
+	zeroFee := hexutil.Big(*big.NewInt(0))
+	args := TransactionArgs{
+		From:                 &callerAddr,
+		To:                   &loopAddr,
+		Gas:                  &gasLimit,
+		MaxFeePerGas:         &zeroFee,
+		MaxPriorityFeePerGas: &zeroFee,
+	}
+	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+
+	t.Run("AccessList", func(t *testing.T) {
+		_, _, _, err := AccessList(t.Context(), backend, latest, args)
+		if err == nil {
+			t.Fatal("expected timeout error from AccessList, got nil")
+		}
+		if !strings.Contains(err.Error(), "execution aborted") && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("unexpected AccessList error: %v", err)
+		}
+	})
+
+	t.Run("DoEstimateGas", func(t *testing.T) {
+		_, err := DoEstimateGas(t.Context(), backend, args, latest, nil, backend.RPCGasCap())
+		if err == nil {
+			t.Fatal("expected timeout error from DoEstimateGas, got nil")
+		}
+		if !strings.Contains(err.Error(), "execution aborted") && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("unexpected DoEstimateGas error: %v", err)
+		}
+	})
+}
+
+type nilHeaderBackend struct {
+	*testBackend
+	tx          *types.Transaction
+	blockHash   common.Hash512
+	blockNumber uint64
+}
+
+func (b *nilHeaderBackend) HeaderByNumber(context.Context, rpc.BlockNumber) (*types.Header, error) {
+	return nil, nil
+}
+
+func (b *nilHeaderBackend) HeaderByHash(context.Context, common.Hash512) (*types.Header, error) {
+	return nil, nil
+}
+
+func (b *nilHeaderBackend) GetTransaction(context.Context, common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
+	return b.tx, b.blockHash, b.blockNumber, 0, nil
+}
+
+func TestNilHeaderGuards(t *testing.T) {
+	t.Parallel()
+
+	genesis := &core.Genesis{Config: params.TestChainConfig}
+	base := newTestBackend(t, 0, genesis, beacon.NewFaker(), nil)
+	tx := types.NewTx(&types.DynamicFeeTx{Nonce: 0, Gas: params.TxGas})
+	backend := &nilHeaderBackend{
+		testBackend: base,
+		tx:          tx,
+		blockHash:   common.Hash512{0x01},
+		blockNumber: 1,
+	}
+
+	chainCtx := NewChainContext(t.Context(), backend)
+	if got := chainCtx.GetHeader(common.Hash512{0x01}, 1); got != nil {
+		t.Fatalf("expected nil header, got %v", got)
+	}
+
+	txAPI := NewTransactionAPI(backend, new(AddrLocker))
+	if got, err := txAPI.GetTransactionByHash(t.Context(), tx.Hash()); err != nil || got != nil {
+		t.Fatalf("expected (nil, nil) for missing header, got (%v, %v)", got, err)
+	}
+}
+
+// TestStateMethodsDefaultToLatest verifies that the state-reading methods
+// default the optional block parameter to "latest".
+func TestStateMethodsDefaultToLatest(t *testing.T) {
+	t.Parallel()
+	var (
+		accounts = newAccounts(2)
+		slot     = common.HexToHash512("0x01")
+		val      = common.HexToStorageValue64("0x42")
+		code     = []byte{0x60, 0x00, 0x60, 0x00}
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: core.GenesisAlloc{
+				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+				accounts[1].addr: {
+					Balance: big.NewInt(2 * params.Quanta),
+					Nonce:   7,
+					Code:    code,
+					Storage: map[common.StorageKey]common.StorageValue64{slot: val},
+				},
+			},
+		}
+		acc = accounts[1].addr
+		ctx = t.Context()
+	)
+	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+	srv := rpc.NewServer()
+	if err := srv.RegisterName("qrl", NewBlockChainAPI(backend)); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.RegisterName("qrl", NewTransactionAPI(backend, new(AddrLocker))); err != nil {
+		t.Fatal(err)
+	}
+	client := rpc.DialInProc(srv)
+	defer client.Close()
+
+	// call invokes method twice: once omitting the block param and once passing
+	// "latest" explicitly. Both must succeed and return identical results.
+	call := func(name string, dst func() any, explicit []any, omitted []any) {
+		t.Helper()
+		gotOmitted := dst()
+		if err := client.CallContext(ctx, gotOmitted, name, omitted...); err != nil {
+			t.Fatalf("%s with omitted block: unexpected error: %v", name, err)
+		}
+		gotLatest := dst()
+		if err := client.CallContext(ctx, gotLatest, name, explicit...); err != nil {
+			t.Fatalf("%s with explicit latest: unexpected error: %v", name, err)
+		}
+		o, _ := json.Marshal(gotOmitted)
+		l, _ := json.Marshal(gotLatest)
+		if !bytes.Equal(o, l) {
+			t.Errorf("%s: omitted-block result %s != latest result %s", name, o, l)
+		}
+	}
+
+	call("qrl_getBalance",
+		func() any { return new(hexutil.Big) },
+		[]any{acc, "latest"}, []any{acc})
+	call("qrl_getCode",
+		func() any { return new(hexutil.Bytes) },
+		[]any{acc, "latest"}, []any{acc})
+	call("qrl_getTransactionCount",
+		func() any { return new(hexutil.Uint64) },
+		[]any{acc, "latest"}, []any{acc})
+	call("qrl_getStorageAt",
+		func() any { return new(hexutil.Bytes) },
+		[]any{acc, slot, "latest"}, []any{acc, slot})
+	call("qrl_getProof",
+		func() any { return new(AccountResult) },
+		[]any{acc, []string{slot.Hex()}, "latest"}, []any{acc, []string{slot.Hex()}})
+	call("qrl_getStorageValues",
+		func() any { return new(map[common.Address][]hexutil.Bytes) },
+		[]any{map[common.Address][]common.Hash512{acc: {slot}}, "latest"},
+		[]any{map[common.Address][]common.Hash512{acc: {slot}}})
+}
+
 func TestGetStorageValues(t *testing.T) {
 	t.Parallel()
 
@@ -1577,79 +1816,4 @@ func TestGetStorageValues(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for exceeding slot limit")
 	}
-}
-
-// TestStateMethodsDefaultToLatest verifies that the state-reading methods
-// default the optional block parameter to "latest".
-func TestStateMethodsDefaultToLatest(t *testing.T) {
-	t.Parallel()
-	var (
-		accounts = newAccounts(2)
-		slot     = common.HexToHash512("0x01")
-		val      = common.HexToStorageValue64("0x42")
-		code     = []byte{0x60, 0x00, 0x60, 0x00}
-		genesis  = &core.Genesis{
-			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
-				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
-				accounts[1].addr: {
-					Balance: big.NewInt(2 * params.Quanta),
-					Nonce:   7,
-					Code:    code,
-					Storage: map[common.Hash512]common.StorageValue64{slot: val},
-				},
-			},
-		}
-		acc = accounts[1].addr
-		ctx = context.Background()
-	)
-	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
-	srv := rpc.NewServer()
-	if err := srv.RegisterName("qrl", NewBlockChainAPI(backend)); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.RegisterName("qrl", NewTransactionAPI(backend, new(AddrLocker))); err != nil {
-		t.Fatal(err)
-	}
-	client := rpc.DialInProc(srv)
-	defer client.Close()
-
-	// call invokes method twice: once omitting the block param and once passing
-	// "latest" explicitly. Both must succeed and return identical results.
-	call := func(name string, dst func() any, explicit []any, omitted []any) {
-		t.Helper()
-		gotOmitted := dst()
-		if err := client.CallContext(ctx, gotOmitted, name, omitted...); err != nil {
-			t.Fatalf("%s with omitted block: unexpected error: %v", name, err)
-		}
-		gotLatest := dst()
-		if err := client.CallContext(ctx, gotLatest, name, explicit...); err != nil {
-			t.Fatalf("%s with explicit latest: unexpected error: %v", name, err)
-		}
-		o, _ := json.Marshal(gotOmitted)
-		l, _ := json.Marshal(gotLatest)
-		if !bytes.Equal(o, l) {
-			t.Errorf("%s: omitted-block result %s != latest result %s", name, o, l)
-		}
-	}
-
-	call("qrl_getBalance",
-		func() any { return new(hexutil.Big) },
-		[]any{acc, "latest"}, []any{acc})
-	call("qrl_getCode",
-		func() any { return new(hexutil.Bytes) },
-		[]any{acc, "latest"}, []any{acc})
-	call("qrl_getTransactionCount",
-		func() any { return new(hexutil.Uint64) },
-		[]any{acc, "latest"}, []any{acc})
-	call("qrl_getStorageAt",
-		func() any { return new(hexutil.Bytes) },
-		[]any{acc, slot, "latest"}, []any{acc, slot})
-	call("qrl_getProof",
-		func() any { return new(AccountResult) },
-		[]any{acc, []string{slot.Hex()}, "latest"}, []any{acc, []string{slot.Hex()}})
-	call("qrl_getStorageValues",
-		func() any { return new(map[common.Address][]hexutil.Bytes) },
-		[]any{map[common.Address][]common.Hash512{acc: {slot}}, "latest"},
-		[]any{map[common.Address][]common.Hash512{acc: {slot}}})
 }
