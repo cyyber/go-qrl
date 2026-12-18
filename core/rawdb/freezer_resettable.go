@@ -221,10 +221,11 @@ func cleanup(path string) error {
 		return err
 	}
 	names, err := dir.Readdirnames(0)
+	cerr := dir.Close()
 	if err != nil {
 		return err
 	}
-	if cerr := dir.Close(); cerr != nil {
+	if cerr != nil {
 		return cerr
 	}
 	for _, name := range names {
