@@ -232,6 +232,8 @@ func (b *nodebuffer) flush(db qrldb.KeyValueStore, freezer *rawdb.ResettableFree
 	if err := batch.Write(); err != nil {
 		return err
 	}
+	batch.Close()
+
 	commitBytesMeter.Mark(int64(size))
 	commitNodesMeter.Mark(int64(nodes))
 	commitTimeTimer.UpdateSince(start)
