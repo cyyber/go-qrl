@@ -38,6 +38,7 @@ import (
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/qrldb/pebble"
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/urfave/cli/v2"
 )
@@ -69,6 +70,7 @@ Remove blockchain and state databases`,
 			dbExportCmd,
 			dbMetadataCmd,
 			dbCheckStateContentCmd,
+			dbPebbleUpgradeCmd,
 		},
 	}
 	dbInspectCmd = &cli.Command{
@@ -192,6 +194,17 @@ WARNING: This is a low-level operation which may cause database corruption!`,
 			utils.SyncModeFlag,
 		}, utils.NetworkFlags, utils.DatabaseFlags),
 		Description: "Shows metadata about the chain status.",
+	}
+	dbPebbleUpgradeCmd = &cli.Command{
+		Action: dbPebbleUpgrade,
+		Name:   "pebble-upgrade",
+		Usage:  "Upgrade a legacy pebble v1 database to pebble v2 format",
+		Flags:  slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
+		Description: `This command upgrades a legacy Pebble v1 database so 
+that it becomes compatible with Pebble v2. The upgrade process converts the
+database format to the oldest format supported by Pebble v2. It's not the
+one-way operation, instead, the database can still be opened by older versions
+of gqrl that use the pebble v1 library.`,
 	}
 )
 
@@ -392,6 +405,21 @@ func dbCompact(ctx *cli.Context) error {
 	log.Info("Stats after compaction")
 	showDBStats(db)
 	return nil
+}
+
+func dbPebbleUpgrade(ctx *cli.Context) error {
+	stack, _ := makeConfigNode(ctx)
+	defer stack.Close()
+
+	path := stack.ResolvePath("chaindata")
+	dbType := rawdb.PreexistingDatabase(path)
+	if dbType == "" {
+		return fmt.Errorf("no database found at %s", path)
+	}
+	if dbType != rawdb.DBPebble {
+		return fmt.Errorf("database at %s is %s, not pebble", path, dbType)
+	}
+	return pebble.Upgrade(path)
 }
 
 // dbGet shows the value of a given database key
