@@ -100,7 +100,7 @@ func checkLimitTestRequest(t *testing.T, srv *Server, wantCode int) {
 		if msg.Error != nil || string(msg.Result) != `"ok"` {
 			t.Fatalf("expected successful request, got %s", w.Body)
 		}
-	} else if msg.Error == nil || msg.Error.Code != wantCode {
+	} else if msg.Error == nil || msg.decodeError().Code != wantCode {
 		t.Fatalf("expected error %d, got %s", wantCode, w.Body)
 	}
 }
