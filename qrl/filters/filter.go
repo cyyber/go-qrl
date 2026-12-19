@@ -227,11 +227,14 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 	if f.end, err = resolveSpecial(f.end); err != nil {
 		return nil, err
 	}
+	if f.begin > f.end {
+		return nil, errInvalidBlockRange
+	}
 	if f.rangeLimit != 0 && uint64(f.end-f.begin) > f.rangeLimit {
 		return nil, invalidParamsErr("exceed maximum block range %d", f.rangeLimit)
 	}
 	if reserveScan != nil {
-		if f.begin < 0 || f.end < f.begin {
+		if f.begin < 0 {
 			return nil, invalidParamsErr("invalid block range")
 		}
 		// Convert before adding one so an inclusive range ending at MaxInt64
