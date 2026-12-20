@@ -9,6 +9,7 @@
 package uint512
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math/big"
 	"math/bits"
@@ -206,6 +207,13 @@ func (z *Int) SetBytes(buf []byte) *Int {
 			uint64(tmp[off+4])<<24 | uint64(tmp[off+5])<<16 |
 			uint64(tmp[off+6])<<8 | uint64(tmp[off+7])
 	}
+	return z
+}
+
+func (z *Int) SetBytes2(in []byte) *Int {
+	_ = in[1] // bounds check hint to compiler; see golang.org/issue/14808
+	z[7], z[6], z[5], z[4], z[3], z[2], z[1] = 0, 0, 0, 0, 0, 0, 0
+	z[0] = uint64(binary.BigEndian.Uint16(in[0:2]))
 	return z
 }
 
