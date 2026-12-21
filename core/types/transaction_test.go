@@ -122,6 +122,46 @@ func TestDecodeOversizedChainID(t *testing.T) {
 	}
 }
 
+// TestEffectiveGasTipIntCmp checks the comparison of a transaction's effective
+// tip with a given tip, including a fee cap below the base fee: the effective
+// tip is then negative, below any tip, and must not wrap around.
+func TestEffectiveGasTipIntCmp(t *testing.T) {
+	intPtr := func(i int64) *int64 { return &i }
+	testCases := []struct {
+		tipCap  int64
+		feeCap  int64
+		baseFee *int64
+		other   uint64
+		want    int
+	}{
+		{tipCap: 10, feeCap: 100, baseFee: intPtr(50), other: 5, want: 1},
+		{tipCap: 10, feeCap: 100, baseFee: intPtr(50), other: 10, want: 0},
+		{tipCap: 10, feeCap: 100, baseFee: intPtr(95), other: 5, want: 0},  // fee cap minus base fee binds
+		{tipCap: 10, feeCap: 100, baseFee: intPtr(100), other: 0, want: 0}, // effective tip zero
+		{tipCap: 10, feeCap: 100, baseFee: intPtr(101), other: 0, want: -1},
+		{tipCap: 10, feeCap: 100, baseFee: intPtr(101), other: 1, want: -1},
+		{tipCap: 10, feeCap: 20, baseFee: intPtr(50), other: 5, want: -1}, // fee cap far below the base fee
+		{tipCap: 10, feeCap: 100, baseFee: nil, other: 5, want: 1},
+	}
+	for i, tc := range testCases {
+		tx := NewTx(&DynamicFeeTx{
+			ChainID:   big.NewInt(1),
+			GasTipCap: big.NewInt(tc.tipCap),
+			GasFeeCap: big.NewInt(tc.feeCap),
+			Gas:       21000,
+			To:        &common.Address{},
+			Value:     big.NewInt(0),
+		})
+		var baseFee *big.Int
+		if tc.baseFee != nil {
+			baseFee = big.NewInt(*tc.baseFee)
+		}
+		if have := tx.EffectiveGasTipIntCmp(new(big.Int).SetUint64(tc.other), baseFee); have != tc.want {
+			t.Errorf("case %d: have %d, want %d", i, have, tc.want)
+		}
+	}
+}
+
 func TestEIP2718TransactionSigHash(t *testing.T) {
 	extraParams := []byte{}
 	s := NewZondSigner(big.NewInt(1))
