@@ -23,7 +23,6 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/trie/triestate"
 	"github.com/theQRL/go-qrl/triedb/database"
@@ -111,7 +110,7 @@ func NewDatabase(diskdb qrldb.Database, config *Config) *Database {
 	if config.PathDB != nil {
 		db.backend = pathdb.New(diskdb, config.PathDB)
 	} else {
-		db.backend = hashdb.New(diskdb, config.HashDB, trie.MerkleResolver{})
+		db.backend = hashdb.New(diskdb, config.HashDB)
 	}
 	return db
 }
