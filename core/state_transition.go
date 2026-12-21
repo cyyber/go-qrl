@@ -375,10 +375,7 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 
 	// After EIP-3529: refunds are capped to gasUsed / 5
 	st.refundGas(params.RefundQuotientEIP3529)
-	effectiveTip := new(big.Int).Sub(msg.GasFeeCap, st.qrvm.Context.BaseFee)
-	if effectiveTip.Cmp(msg.GasTipCap) > 0 {
-		effectiveTip = msg.GasTipCap
-	}
+	effectiveTip := new(big.Int).Sub(msg.GasPrice, st.qrvm.Context.BaseFee)
 
 	if st.qrvm.Config.NoBaseFee && msg.GasFeeCap.Sign() == 0 && msg.GasTipCap.Sign() == 0 {
 		// Skip fee payment when NoBaseFee is set and the fee fields
