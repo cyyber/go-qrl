@@ -13,7 +13,7 @@ type HistogramSnapshot interface {
 	Variance() float64
 }
 
-// Histograms calculate distribution statistics from a series of int64 values.
+// Histogram calculates distribution statistics from a series of int64 values.
 type Histogram interface {
 	Clear()
 	Update(int64)
