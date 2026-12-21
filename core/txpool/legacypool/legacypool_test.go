@@ -323,7 +323,8 @@ func TestReorgResetWithDirtyAccount(t *testing.T) {
 	// state passed to runReorg when a reset and dirty-account request are coalesced.
 	tx := transaction(3, 100000, key)
 	pool.mu.Lock()
-	errs, dirty := pool.addTxsLocked([]*types.Transaction{tx}, false)
+	errs := make([]error, 1)
+	dirty := pool.addTxsLocked([]*types.Transaction{tx}, errs, false)
 	pool.mu.Unlock()
 	if errs[0] != nil {
 		t.Fatalf("failed to add transaction %d: %v", tx.Nonce(), errs[0])
