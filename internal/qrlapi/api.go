@@ -123,6 +123,11 @@ func (s *QRLAPI) FeeHistory(ctx context.Context, blockCount math.HexOrDecimal64,
 	return results, nil
 }
 
+// BaseFee returns the base fee for the next block.
+func (s *QRLAPI) BaseFee(ctx context.Context) *hexutil.Big {
+	return (*hexutil.Big)(s.b.BaseFee(ctx))
+}
+
 // Syncing returns false in case the node is currently not syncing with the network. It can be up-to-date or has not
 // yet received the latest block headers from its peers. In case it is synchronizing:
 // - startingBlock: block number this node started to synchronize from
