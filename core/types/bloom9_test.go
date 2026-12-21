@@ -54,6 +54,20 @@ func TestBloom(t *testing.T) {
 	}
 }
 
+func TestMergeBloom(t *testing.T) {
+	receipts := Receipts{
+		{Logs: []*Log{{Address: common.Address{1}}}},
+		{},
+		{Logs: []*Log{{Topics: []common.LogTopic{{2}}}}},
+	}
+	for _, receipt := range receipts {
+		receipt.Bloom = CreateBloom(Receipts{receipt})
+	}
+	if got, want := MergeBloom(receipts), CreateBloom(receipts); got != want {
+		t.Errorf("merged bloom %x, want %x", got, want)
+	}
+}
+
 // TestBloomExtensively does some more thorough tests
 func TestBloomExtensively(t *testing.T) {
 	var exp = common.HexToHash("36dc45254e10fd57a8cddb1d520adf6116b91e5167fada69e326e1bec6845e9d")
