@@ -824,15 +824,24 @@ func TestEstimateGasHighLimit(t *testing.T) {
 
 func TestCall(t *testing.T) {
 	t.Parallel()
+
 	// Initialize test accounts
 	var (
 		accounts = newAccounts(3)
+		dad      = common.BytesToAddress(common.FromHex("0x0dad"))
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
 			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
+				dad: {
+					Balance: big.NewInt(params.Quanta),
+					Nonce:   1,
+					Storage: map[common.StorageKey]common.StorageValue64{
+						common.StorageKey{}: common.BytesToStorageValue64([]byte{1}),
+					},
+				},
 			},
 		}
 		genBlocks = 10
@@ -846,6 +855,8 @@ func TestCall(t *testing.T) {
 		b.AddTx(tx)
 	}))
 	randomAccounts := newAccounts(3)
+	var clearStorage override.OverrideAccount
+	require.NoError(t, json.Unmarshal([]byte(`{"state":{}}`), &clearStorage))
 	var testSuite = []struct {
 		blockNumber    rpc.BlockNumber
 		overrides      override.StateOverride
@@ -978,6 +989,30 @@ func TestCall(t *testing.T) {
 			},
 			blockOverrides: override.BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
 			want:           "0x00000000000000000000000000000000000000000000000000000000000003e9",
+		},
+		// Clear the entire storage set
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From: &accounts[1].addr,
+				// Yul:
+				// object "Test" {
+				//    code {
+				//        let dad := 0x0000000000000000000000000000000000000dad
+				//        if eq(balance(dad), 0) {
+				//            revert(0, 0)
+				//        }
+				//        let slot := sload(0)
+				//        mstore(0, slot)
+				//        return(32, 32)
+				//    }
+				// }
+				Input: hex2Bytes("610dad6000a13103600f576000a0fd5b600054a060005260206020f3"),
+			},
+			overrides: override.StateOverride{
+				dad: clearStorage,
+			},
+			want: "0x0000000000000000000000000000000000000000000000000000000000000000",
 		},
 	}
 	for i, tc := range testSuite {
