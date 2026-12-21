@@ -609,12 +609,12 @@ func DefaultTestnetGenesisBlock() *Genesis {
 }
 
 // DeveloperGenesisBlock returns the 'gqrl --dev' genesis block.
-func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
+func DeveloperGenesisBlock(gasLimit uint64, faucet *common.Address) *Genesis {
 	// Override the default period to the user requested one
 	config := *params.AllDevChainProtocolChanges
 
 	// Assemble and return the genesis with the precompiles and faucet pre-funded
-	return &Genesis{
+	genesis := &Genesis{
 		Config:   &config,
 		GasLimit: gasLimit,
 		BaseFee:  big.NewInt(params.InitialBaseFee),
@@ -626,9 +626,12 @@ func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
 			common.BytesToAddress([]byte{5}): {Balance: big.NewInt(1)}, // ModExp
 			common.BytesToAddress([]byte{6}): {Balance: big.NewInt(1)}, // SHAKE256
 			common.BytesToAddress([]byte{7}): {Balance: big.NewInt(1)}, // XMSSVerify
-			faucet:                           {Balance: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(9))},
 		},
 	}
+	if faucet != nil {
+		genesis.Alloc[*faucet] = GenesisAccount{Balance: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(9))}
+	}
+	return genesis
 }
 
 func decodePrealloc(data string) GenesisAlloc {
