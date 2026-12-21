@@ -227,6 +227,40 @@ func TestStorageRangeAt(t *testing.T) {
 	}
 }
 
+func TestGetModifiedAccounts(t *testing.T) {
+	t.Parallel()
+
+	engine := beacon.NewFaker()
+	genesis := &core.Genesis{Config: params.TestChainConfig, BaseFee: big.NewInt(params.InitialBaseFee)}
+	account := common.Address{0x01}
+	_, blocks, _ := core.GenerateChainWithGenesis(genesis, engine, 1, func(_ int, b *core.BlockGen) {
+		b.AddWithdrawal(&types.Withdrawal{Address: account, Amount: 1})
+	})
+	config := core.DefaultCacheConfigWithScheme(rawdb.HashScheme)
+	config.Preimages = true
+	config.TrieDirtyDisabled = true
+	chain, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), config, genesis, engine, vm.Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer chain.Stop()
+	if _, err := chain.InsertChain(blocks); err != nil {
+		t.Fatal(err)
+	}
+	api := NewDebugAPI(&QRL{blockchain: chain})
+	check := func(addrs []common.Address, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(addrs) != 1 || addrs[0] != account {
+			t.Fatalf("modified accounts %v, want [%v]", addrs, account)
+		}
+	}
+	check(api.GetModifiedAccountsByNumber(1, nil))
+	check(api.GetModifiedAccountsByHash(blocks[0].Hash(), nil))
+}
+
 func TestDebugAPI_ClearTxpool(t *testing.T) {
 	// Create test key and genesis
 	testKey := testutil.LoadAccount(t, "alice").Wallet(t)
