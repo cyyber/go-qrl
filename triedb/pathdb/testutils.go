@@ -82,6 +82,10 @@ func (h *testHasher) Delete(key []byte) error {
 // Commit computes the new hash of the states and returns the set with all
 // state changes.
 func (h *testHasher) Commit(collectLeaf bool) (common.Hash512, *trienode.NodeSet, error) {
+	// Like trie.Trie, return no node set for an unchanged trie.
+	if len(h.dirties) == 0 {
+		return h.root, nil, nil
+	}
 	var (
 		nodes = make(map[common.Hash512][]byte)
 		set   = trienode.NewNodeSet(h.owner)
