@@ -104,9 +104,9 @@ type (
 		prev    uint64
 	}
 	storageChange struct {
-		account  *common.Address
-		key      common.Hash512
-		prevalue common.StorageValue64
+		account   *common.Address
+		key       common.Hash512
+		prevvalue *common.StorageValue64
 	}
 	codeChange struct {
 		account            *common.Address
@@ -206,7 +206,7 @@ func (ch codeChange) dirtied() *common.Address {
 }
 
 func (ch storageChange) revert(s *StateDB) {
-	s.getStateObject(*ch.account).setState(ch.key, ch.prevalue)
+	s.getStateObject(*ch.account).setState(ch.key, ch.prevvalue)
 }
 
 func (ch storageChange) dirtied() *common.Address {
