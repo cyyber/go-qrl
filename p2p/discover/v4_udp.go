@@ -45,6 +45,7 @@ var (
 	errClockWarp        = errors.New("reply deadline too far in the future")
 	errClosed           = errors.New("socket closed")
 	errLowPort          = errors.New("low port")
+	errNoUDPEndpoint    = errors.New("node has no UDP endpoint")
 )
 
 const (
@@ -337,6 +338,9 @@ func (t *UDPv4) findnode(toid qnode.ID, toaddr *net.UDPAddr, target v4wire.Pubke
 // RequestQNR sends QNRRequest to the given node and waits for a response.
 func (t *UDPv4) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 	addr := &net.UDPAddr{IP: n.IP(), Port: n.UDP()}
+	if addr.IP == nil || addr.IP.IsUnspecified() || addr.Port == 0 {
+		return nil, errNoUDPEndpoint
+	}
 	t.ensureBond(n.ID(), addr)
 
 	req := &v4wire.QNRRequest{
