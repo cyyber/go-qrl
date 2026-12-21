@@ -156,11 +156,10 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 
 // flush is very similar with deriveHash, but the main difference is
 // all the generated states will be persisted into the given database.
-// Also, the genesis state specification will be flushed as well.
-func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
+func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database) (common.Hash512, error) {
 	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseWithNodeDB(db, triedb), nil)
 	if err != nil {
-		return err
+		return common.Hash512{}, err
 	}
 	for addr, account := range *ga {
 		if account.Balance != nil {
@@ -174,14 +173,18 @@ func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database, blockh
 	}
 	root, err := statedb.Commit(0, false)
 	if err != nil {
-		return err
+		return common.Hash512{}, err
 	}
 	// Commit newly generated states into disk if it's not empty.
 	if root != types.EmptyRootHash {
 		if err := triedb.Commit(root, true); err != nil {
-			return err
+			return common.Hash512{}, err
 		}
 	}
+	return root, nil
+}
+
+func (ga *GenesisAlloc) writeSpec(db qrldb.Database, blockhash common.Hash512) error {
 	// Marshal the genesis state specification and persist.
 	blob, err := json.Marshal(ga)
 	if err != nil {
@@ -238,7 +241,10 @@ func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash co
 			return errors.New("not found")
 		}
 	}
-	return alloc.flush(db, triedb, blockhash)
+	if _, err := alloc.flush(db, triedb); err != nil {
+		return err
+	}
+	return alloc.writeSpec(db, blockhash)
 }
 
 // GenesisAccount is an account in the state of the genesis block.
@@ -493,6 +499,11 @@ func (g *Genesis) ToBlock() *types.Block {
 			panic(err)
 		}
 	}
+	return g.toBlockWithRoot(root)
+}
+
+// toBlockWithRoot constructs the genesis block with the given genesis state root.
+func (g *Genesis) toBlockWithRoot(root common.Hash512) *types.Block {
 	head := &types.Header{
 		Number:     new(big.Int).SetUint64(g.Number),
 		Time:       g.Timestamp,
@@ -526,8 +537,7 @@ func (g *Genesis) ToBlock() *types.Block {
 // Commit writes the block and state of a genesis specification to the database.
 // The block is committed as the canonical head block.
 func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Block, error) {
-	block := g.ToBlock()
-	if block.Number().Sign() != 0 {
+	if g.Number != 0 {
 		return nil, errors.New("can't commit genesis block with number > 0")
 	}
 	config := g.Config
@@ -537,15 +547,20 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Blo
 	if err := config.CheckConfigForkOrder(); err != nil {
 		return nil, err
 	}
-	// All the checks has passed, flush the states derived from the genesis
-	// specification as well as the specification itself into the provided
-	// database.
+	var block *types.Block
 	if g.stream != nil {
+		block = g.ToBlock()
 		if err := g.stream.flush(db, triedb, block.Hash()); err != nil {
 			return nil, err
 		}
 	} else {
-		if err := g.Alloc.flush(db, triedb, block.Hash()); err != nil {
+		// flush the data to disk and compute the state root
+		root, err := g.Alloc.flush(db, triedb)
+		if err != nil {
+			return nil, err
+		}
+		block = g.toBlockWithRoot(root)
+		if err := g.Alloc.writeSpec(db, block.Hash()); err != nil {
 			return nil, err
 		}
 	}
