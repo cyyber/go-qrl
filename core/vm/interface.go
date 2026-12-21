@@ -43,7 +43,7 @@ type StateDB interface {
 	SubRefund(uint64)
 	GetRefund() uint64
 
-	GetCommittedState(common.Address, common.Hash512) common.StorageValue64
+	GetStateAndCommittedState(common.Address, common.Hash512) (common.StorageValue64, common.StorageValue64)
 	GetState(common.Address, common.Hash512) common.StorageValue64
 	SetState(common.Address, common.Hash512, common.StorageValue64)
 

@@ -59,6 +59,10 @@ func (*dummyStatedb) GetState(_ common.Address, _ common.Hash512) common.Storage
 }
 func (*dummyStatedb) SetState(_ common.Address, _ common.Hash512, _ common.StorageValue64) {}
 
+func (*dummyStatedb) GetStateAndCommittedState(common.Address, common.Hash512) (common.StorageValue64, common.StorageValue64) {
+	return common.StorageValue64{}, common.StorageValue64{}
+}
+
 func TestStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)

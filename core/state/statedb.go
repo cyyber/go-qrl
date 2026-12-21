@@ -349,6 +349,20 @@ func (s *StateDB) GetCommittedState(addr common.Address, hash common.Hash512) co
 	return common.StorageValue64{}
 }
 
+// GetStateAndCommittedState returns the current value and the original value.
+func (s *StateDB) GetStateAndCommittedState(addr common.Address, hash common.Hash512) (common.StorageValue64, common.StorageValue64) {
+	stateObject := s.getStateObject(addr)
+	if stateObject == nil {
+		return common.StorageValue64{}, common.StorageValue64{}
+	}
+	origin := stateObject.GetCommittedState(hash)
+	value, dirty := stateObject.dirtyStorage[hash]
+	if dirty {
+		return value, origin
+	}
+	return origin, origin
+}
+
 // Database retrieves the low level database supporting the lower level trie ops.
 func (s *StateDB) Database() Database {
 	return s.db
