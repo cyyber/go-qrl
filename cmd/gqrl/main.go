@@ -292,7 +292,7 @@ func gqrl(ctx *cli.Context) error {
 	}
 
 	prepare(ctx)
-	stack, _ := makeFullNode(ctx)
+	stack := makeFullNode(ctx)
 	defer stack.Close()
 
 	startNode(ctx, stack, false)
