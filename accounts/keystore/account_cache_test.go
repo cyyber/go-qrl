@@ -82,7 +82,7 @@ func waitForAccounts(wantAccounts []accounts.Account, ks *KeyStore) error {
 	var list []accounts.Account
 	haveAccounts := false
 	haveChange := false
-	for t0 := time.Now(); time.Since(t0) < 5*time.Second; time.Sleep(200 * time.Millisecond) {
+	for t0 := time.Now(); time.Since(t0) < 5*time.Second; time.Sleep(100 * time.Millisecond) {
 		if !haveAccounts {
 			list = ks.Accounts()
 			haveAccounts = reflect.DeepEqual(list, wantAccounts)
