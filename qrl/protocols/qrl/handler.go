@@ -22,6 +22,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/p2p"
@@ -99,6 +100,10 @@ type Backend interface {
 type TxPool interface {
 	// Get retrieves the transaction from the local txpool with the given hash.
 	Get(hash common.Hash512) *types.Transaction
+
+	// GetMetadata returns the transaction type and transaction size with the
+	// given transaction hash.
+	GetMetadata(hash common.Hash512) *txpool.TxMetadata
 }
 
 // MakeProtocols constructs the P2P protocol definitions for `qrl`.
