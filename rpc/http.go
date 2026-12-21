@@ -243,29 +243,34 @@ func (s *Server) newHTTPServerConn(r *http.Request, w http.ResponseWriter) Serve
 	conn := &httpServerConn{Reader: body, Writer: w, r: r}
 
 	encoder := func(v any, isErrorResponse bool) error {
+		encdata, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
 		if !isErrorResponse {
-			return json.NewEncoder(conn).Encode(v)
+			encdata = append(encdata, '\n')
+		}
+		w.Header().Set("content-length", strconv.Itoa(len(encdata)))
+
+		if !isErrorResponse {
+			// Normal path, just send the response and let the HTTP server decide
+			// when to flush.
+			_, err := w.Write(encdata)
+			return err
 		}
 
 		// It's an error response and requires special treatment.
 		//
 		// In case of a timeout error, the response must be written before the HTTP
-		// server's write timeout occurs. So we need to flush the response. The
-		// Content-Length header also needs to be set to ensure the client knows
-		// when it has the full response.
-		encdata, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		w.Header().Set("content-length", strconv.Itoa(len(encdata)))
-
+		// server's write timeout occurs. So we need to flush the response.
+		//
 		// If this request is wrapped in a handler that might remove Content-Length (such
 		// as the automatic gzip we do in package node), we need to ensure the HTTP server
 		// doesn't perform chunked encoding. In case WriteTimeout is reached, the chunked
 		// encoding might not be finished correctly, and some clients do not like it when
-		// the final chunk is missing.
+		// the final chunk is missing. To do this, we set TE = identity, which is a signal
+		// recognized by outer handlers to avoid compression.
 		w.Header().Set("transfer-encoding", "identity")
-
 		_, err = w.Write(encdata)
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
