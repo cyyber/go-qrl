@@ -28,6 +28,7 @@ import (
 	"sync"
 
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/p2p/discover/v4wire"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 )
@@ -245,7 +246,7 @@ func hexEncPrivkey(h string) *ecdsa.PrivateKey {
 }
 
 // hexEncPubkey decodes h as a public key.
-func hexEncPubkey(h string) (ret encPubkey) {
+func hexEncPubkey(h string) (ret v4wire.Pubkey) {
 	b, err := hex.DecodeString(h)
 	if err != nil {
 		panic(err)
