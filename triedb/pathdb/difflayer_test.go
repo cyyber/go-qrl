@@ -24,6 +24,7 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/trie/testutil"
 	"github.com/theQRL/go-qrl/trie/trienode"
+	"github.com/theQRL/go-qrl/trie/triestate"
 )
 
 func emptyLayer() *diskLayer {
@@ -74,7 +75,7 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 				nblob = common.CopyBytes(node.Blob)
 			}
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, triestate.New(nil, nil))
 	}
 	var layer layer
 	layer = emptyLayer()
@@ -114,7 +115,7 @@ func BenchmarkPersist(b *testing.B) {
 			)
 			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, triestate.New(nil, nil))
 	}
 	for b.Loop() {
 		b.StopTimer()
@@ -151,8 +152,7 @@ func BenchmarkJournal(b *testing.B) {
 			)
 			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
 		}
-		// TODO(rjl493456442) a non-nil state set is expected.
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, new(triestate.Set))
 	}
 	var layer layer
 	layer = emptyLayer()
