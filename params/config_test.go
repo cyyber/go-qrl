@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/theQRL/go-qrl/common"
 )
 
@@ -128,4 +129,28 @@ func TestCheckCompatible(t *testing.T) {
 			t.Errorf("error mismatch:\nstored: %v\nnew: %v\nheadBlock: %v\nheadTimestamp: %v\nerr: %v\nwant: %v", test.stored, test.new, test.headBlock, test.headTimestamp, err, test.wantErr)
 		}
 	}
+}
+
+func TestTimestampCompatError(t *testing.T) {
+	require.Equal(t, new(ConfigCompatError).Error(), "")
+
+	errWhat := "Shanghai fork timestamp"
+	zero, earlier, later := uint64(0), uint64(600624000), uint64(1681338455)
+	require.Equal(t, (&ConfigCompatError{What: errWhat, NewTime: &later, RewindToTime: 1681338454}).Error(),
+		"mismatching Shanghai fork timestamp in database (have timestamp nil, want timestamp 1681338455, rewindto timestamp 1681338454)")
+
+	require.Equal(t, (&ConfigCompatError{What: errWhat, StoredTime: &later, RewindToTime: 1681338454}).Error(),
+		"mismatching Shanghai fork timestamp in database (have timestamp 1681338455, want timestamp nil, rewindto timestamp 1681338454)")
+
+	require.Equal(t, (&ConfigCompatError{What: errWhat, StoredTime: &later, NewTime: &earlier, RewindToTime: 600623999}).Error(),
+		"mismatching Shanghai fork timestamp in database (have timestamp 1681338455, want timestamp 600624000, rewindto timestamp 600623999)")
+
+	require.Equal(t, (&ConfigCompatError{What: errWhat, StoredTime: &zero, NewTime: &later}).Error(),
+		"mismatching Shanghai fork timestamp in database (have timestamp 0, want timestamp 1681338455, rewindto timestamp 0)")
+}
+
+func TestMissingChainIDCompatError(t *testing.T) {
+	err := new(ChainConfig).CheckCompatible(&ChainConfig{ChainID: common.Big1}, 0, 0)
+	require.NotNil(t, err)
+	require.Contains(t, err.Error(), "want block 1")
 }
