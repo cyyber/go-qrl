@@ -36,7 +36,6 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
-	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/urfave/cli/v2"
 )
@@ -342,11 +341,10 @@ func exportChain(ctx *cli.Context) error {
 	return nil
 }
 
-func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrldb.Database, common.Hash512, error) {
-	db := utils.MakeChainDatabase(ctx, stack, true)
+func parseDumpConfig(ctx *cli.Context, db qrldb.Database) (*state.DumpConfig, common.Hash512, error) {
 	var header *types.Header
 	if ctx.NArg() > 1 {
-		return nil, nil, common.Hash512{}, fmt.Errorf("expected 1 argument (number or hash), got %d", ctx.NArg())
+		return nil, common.Hash512{}, fmt.Errorf("expected 1 argument (number or hash), got %d", ctx.NArg())
 	}
 	if ctx.NArg() == 1 {
 		arg := ctx.Args().First()
@@ -355,17 +353,17 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 			if number := rawdb.ReadHeaderNumber(db, hash); number != nil {
 				header = rawdb.ReadHeader(db, hash, *number)
 			} else {
-				return nil, nil, common.Hash512{}, fmt.Errorf("block %x not found", hash)
+				return nil, common.Hash512{}, fmt.Errorf("block %x not found", hash)
 			}
 		} else {
 			number, err := strconv.ParseUint(arg, 10, 64)
 			if err != nil {
-				return nil, nil, common.Hash512{}, err
+				return nil, common.Hash512{}, err
 			}
 			if hash := rawdb.ReadCanonicalHash(db, number); hash != (common.Hash512{}) {
 				header = rawdb.ReadHeader(db, hash, number)
 			} else {
-				return nil, nil, common.Hash512{}, fmt.Errorf("header for block %d not found", number)
+				return nil, common.Hash512{}, fmt.Errorf("header for block %d not found", number)
 			}
 		}
 	} else {
@@ -373,7 +371,7 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 		header = rawdb.ReadHeadHeader(db)
 	}
 	if header == nil {
-		return nil, nil, common.Hash512{}, errors.New("no head block found")
+		return nil, common.Hash512{}, errors.New("no head block found")
 	}
 	startArg := ctx.String(utils.StartKeyFlag.Name)
 	var start common.Hash512
@@ -384,12 +382,12 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 	case common.IsAddress(startArg):
 		addr, err := common.NewAddressFromString(startArg)
 		if err != nil {
-			return nil, nil, common.Hash512{}, err
+			return nil, common.Hash512{}, err
 		}
 		start = crypto.Keccak512Hash(addr.Bytes())
 		log.Info("Converting start-address to hash", "address", addr, "hash", start.Hex())
 	default:
-		return nil, nil, common.Hash512{}, fmt.Errorf("invalid start argument %q: Q-prefixed hex-encoded %d-byte address or hex-encoded %d-byte hash required", startArg, common.AddressLength, common.Hash512Length)
+		return nil, common.Hash512{}, fmt.Errorf("invalid start argument %q: Q-prefixed hex-encoded %d-byte address or hex-encoded %d-byte hash required", startArg, common.AddressLength, common.Hash512Length)
 	}
 	var conf = &state.DumpConfig{
 		SkipCode:          ctx.Bool(utils.ExcludeCodeFlag.Name),
@@ -401,14 +399,17 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 	log.Info("State dump configured", "block", header.Number, "hash", header.Hash().Hex(),
 		"skipcode", conf.SkipCode, "skipstorage", conf.SkipStorage,
 		"start", hexutil.Encode(conf.Start), "limit", conf.Max)
-	return conf, db, header.Root, nil
+	return conf, header.Root, nil
 }
 
 func dump(ctx *cli.Context) error {
 	stack, _ := makeConfigNode(ctx)
 	defer stack.Close()
 
-	conf, db, root, err := parseDumpConfig(ctx, stack)
+	db := utils.MakeChainDatabase(ctx, stack, true)
+	defer db.Close()
+
+	conf, root, err := parseDumpConfig(ctx, db)
 	if err != nil {
 		return err
 	}
