@@ -18,6 +18,7 @@ package types
 
 import (
 	"errors"
+	"fmt"
 	"math/big"
 	"strings"
 	"testing"
@@ -353,4 +354,35 @@ func TestZondSigner_Sender(t *testing.T) {
 			})
 		}
 	})
+}
+
+type nilSigner struct {
+	signature, publicKey, descriptor []byte
+	Signer
+}
+
+func (ns *nilSigner) AuthValues(tx *Transaction, sig, pk, desc, extraParams []byte) ([]byte, []byte, []byte, []byte, error) {
+	return ns.signature, ns.publicKey, ns.descriptor, extraParams, nil
+}
+
+// TestNilSigner ensures a faulty Signer implementation does not result in nil signature values or panics.
+func TestNilSigner(t *testing.T) {
+	key, err := wallet.Generate(wallet.ML_DSA_87)
+	if err != nil {
+		t.Fatal(err)
+	}
+	innerSigner := NewZondSigner(big.NewInt(1))
+	for i, signer := range []Signer{
+		&nilSigner{Signer: innerSigner},
+		&nilSigner{signature: []byte{1}, publicKey: []byte{1}, Signer: innerSigner},
+		&nilSigner{signature: []byte{1}, descriptor: []byte{1}, Signer: innerSigner},
+		&nilSigner{publicKey: []byte{1}, descriptor: []byte{1}, Signer: innerSigner},
+	} {
+		t.Run(fmt.Sprintf("signer_%d", i), func(t *testing.T) {
+			_, err := SignNewTx(key, signer, &DynamicFeeTx{})
+			if !errors.Is(err, pqcrypto.ErrBadSignature) {
+				t.Fatal("expected signature values error, no nil result or panic")
+			}
+		})
+	}
 }
