@@ -69,7 +69,7 @@ var Defaults = Config{
 
 //go:generate go run github.com/fjl/gencodec -type Config -formats toml -out gen_config.go
 
-// Config contains configuration options for of the QRL protocol.
+// Config contains configuration options for the QRL protocol.
 type Config struct {
 	// The genesis block, which is inserted if the database is empty.
 	// If nil, the QRL main net block is used.
@@ -141,9 +141,6 @@ type Config struct {
 
 	// Enables tracking of SHA3 preimages in the VM
 	EnablePreimageRecording bool
-
-	// Miscellaneous options
-	DocRoot string `toml:"-"`
 
 	// RPCGasCap is the global gas cap for qrl-call variants.
 	RPCGasCap uint64

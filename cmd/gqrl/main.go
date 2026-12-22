@@ -76,7 +76,6 @@ var (
 		utils.StateHistoryFlag,
 		utils.LightKDFFlag,
 		utils.QRLRequiredBlocksFlag,
-		utils.BloomFilterSizeFlag,
 		utils.CacheFlag,
 		utils.CacheDatabaseFlag,
 		utils.CacheTrieFlag,
@@ -97,8 +96,8 @@ var (
 		utils.MinerPendingFeeRecipientFlag,
 		utils.NATFlag,
 		utils.NoDiscoverFlag,
-		utils.DiscoveryV4Flag,
-		utils.DiscoveryV5Flag,
+		utils.DiscoveryV4Flag, // deprecated
+		utils.DiscoveryV5Flag, // deprecated
 		utils.NetrestrictFlag,
 		utils.NodeKeyFileFlag,
 		utils.NodeKeyHexFlag,
@@ -179,7 +178,6 @@ var app = flags.NewApp("the go-qrl command line interface")
 func init() {
 	// Initialize the CLI app and start Gqrl
 	app.Action = gqrl
-	app.Copyright = "Copyright 2013-2023 The go-qrl Authors"
 	app.Commands = []*cli.Command{
 		// See chaincmd.go:
 		initCommand,
@@ -292,7 +290,7 @@ func gqrl(ctx *cli.Context) error {
 	}
 
 	prepare(ctx)
-	stack, _ := makeFullNode(ctx)
+	stack := makeFullNode(ctx)
 	defer stack.Close()
 
 	startNode(ctx, stack, false)
