@@ -206,7 +206,7 @@ func TestGenesisHashes(t *testing.T) {
 
 func TestDeveloperGenesisFundsPrecompiles(t *testing.T) {
 	faucet := common.BytesToAddress([]byte{0xff})
-	genesis := DeveloperGenesisBlock(30_000_000, faucet)
+	genesis := DeveloperGenesisBlock(30_000_000, &faucet)
 	for slot := byte(1); slot <= 7; slot++ {
 		address := common.BytesToAddress([]byte{slot})
 		account, ok := genesis.Alloc[address]
