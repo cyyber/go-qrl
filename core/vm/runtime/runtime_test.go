@@ -100,6 +100,24 @@ func TestExecute(t *testing.T) {
 	}
 }
 
+func TestManyLargeStacks(t *testing.T) {
+	// Leave items on the stack in each recursive call.
+	code := make([]byte, 10)
+	for i := range code {
+		code[i] = byte(vm.PUSH0)
+	}
+	code = append(code, []byte{
+		byte(vm.ADDRESS), // address to call
+		byte(vm.GAS),
+		byte(vm.CALL),
+	}...)
+
+	_, _, err := Execute(code, nil, &Config{GasLimit: 10_000_000})
+	if err != nil {
+		t.Fatal("didn't expect error", err)
+	}
+}
+
 func TestCall(t *testing.T) {
 	state, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
 	address := common.MustParseAddress("Q0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a")
