@@ -119,11 +119,11 @@ func TestUDPv5_requestRecordE2E(t *testing.T) {
 	if _, err := nodeA.ping(unsignedB); err != nil {
 		t.Fatalf("ping to node without record failed: %v", err)
 	}
-	if known := nodeA.getNode(selfB.ID()); known == nil || known.Seq() != selfB.Seq() {
+	if known := nodeA.GetNode(selfB.ID()); known == nil || known.Seq() != selfB.Seq() {
 		t.Fatalf("record of B not known to A after handshake: %v", known)
 	}
 	// B has received the record of A in the handshake.
-	if known := nodeB.getNode(nodeA.Self().ID()); known == nil || known.Seq() != nodeA.Self().Seq() {
+	if known := nodeB.GetNode(nodeA.Self().ID()); known == nil || known.Seq() != nodeA.Self().Seq() {
 		t.Fatalf("record of A not known to B after handshake: %v", known)
 	}
 
@@ -641,7 +641,7 @@ func TestUDPv5_findnodeCall(t *testing.T) {
 
 	go func() {
 		var err error
-		response, err = test.udp.findnode(remote, distances)
+		response, err = test.udp.Findnode(remote, distances)
 		done <- err
 	}()
 
@@ -796,7 +796,7 @@ func TestUDPv5_findnodeCall_InvalidNodes(t *testing.T) {
 			)
 			go func() {
 				var err error
-				got, err = test.udp.findnode(remote, []uint{uint(distance)})
+				got, err = test.udp.Findnode(remote, []uint{uint(distance)})
 				done <- err
 			}()
 
@@ -915,10 +915,10 @@ func TestUDPv5_callNodeWithoutRecord(t *testing.T) {
 	}
 
 	// The record which was accepted is known now.
-	if known := test.udp.getNode(remote.ID()); known == nil || known.Seq() != remote.Seq() {
+	if known := test.udp.GetNode(remote.ID()); known == nil || known.Seq() != remote.Seq() {
 		t.Errorf("wrong record of the node after the call: %v", known)
 	}
-	if known := test.udp.getNode(other.ID()); known != nil {
+	if known := test.udp.GetNode(other.ID()); known != nil {
 		t.Errorf("record of another node was kept: %v", known)
 	}
 
@@ -965,7 +965,7 @@ func TestUDPv5_callNodeWithoutRecordTimeout(t *testing.T) {
 	if err := <-done; err != errTimeout {
 		t.Fatalf("want errTimeout, got %q", err)
 	}
-	if known := test.udp.getNode(remote.ID()); known != nil {
+	if known := test.udp.GetNode(remote.ID()); known != nil {
 		t.Errorf("record known after failed call: %v", known)
 	}
 }
@@ -1020,7 +1020,7 @@ func TestUDPv5_requestQNR(t *testing.T) {
 	if res.n.ID() != remote.ID() || res.n.Seq() != later.Seq() {
 		t.Fatalf("RequestQNR returned seq %d, want %d", res.n.Seq(), later.Seq())
 	}
-	if known := test.udp.getNode(remote.ID()); known == nil || known.Seq() != later.Seq() {
+	if known := test.udp.GetNode(remote.ID()); known == nil || known.Seq() != later.Seq() {
 		t.Errorf("wrong record of the node after the request: %v", known)
 	}
 
@@ -1433,7 +1433,7 @@ func TestUDPv5_callTimeoutReset(t *testing.T) {
 		done     = make(chan error, 1)
 	)
 	go func() {
-		_, err := test.udp.findnode(remote, []uint{distance})
+		_, err := test.udp.Findnode(remote, []uint{distance})
 		done <- err
 	}()
 

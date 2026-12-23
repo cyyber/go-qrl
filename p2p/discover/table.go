@@ -504,12 +504,13 @@ func (tab *Table) bucketAtDistance(d int) *bucket {
 
 // addSeenNode adds a node which may or may not be live to the end of a bucket. If the
 // bucket has space available, adding the node succeeds immediately. Otherwise, the node is
-// added to the replacements list.
+// added to the replacements list. The return value reports whether the node was added to
+// the bucket.
 //
 // The caller must not hold tab.mutex.
-func (tab *Table) addSeenNode(n *node) {
+func (tab *Table) addSeenNode(n *node) bool {
 	if n.ID() == tab.self().ID() {
-		return
+		return false
 	}
 
 	tab.mutex.Lock()
@@ -517,16 +518,16 @@ func (tab *Table) addSeenNode(n *node) {
 	b := tab.bucket(n.ID())
 	if contains(b.entries, n.ID()) {
 		// Already in bucket, don't add.
-		return
+		return false
 	}
 	if len(b.entries) >= bucketSize {
 		// Bucket full, maybe add as replacement.
 		tab.addReplacement(b, n)
-		return
+		return false
 	}
 	if !tab.addIP(b, n.IP()) {
 		// Can't add: IP limit reached.
-		return
+		return false
 	}
 
 	// Add to end of bucket:
@@ -537,6 +538,7 @@ func (tab *Table) addSeenNode(n *node) {
 	if tab.nodeAddedHook != nil {
 		tab.nodeAddedHook(b, n)
 	}
+	return true
 }
 
 // addVerifiedNode adds a node whose existence has been verified recently to the front of a
@@ -741,5 +743,18 @@ func (h *nodesByDistance) push(n *node, maxElems int) {
 		// This will overwrite the entry we just appended.
 		copy(h.entries[ix+1:], h.entries[ix:])
 		h.entries[ix] = n
+	}
+}
+
+// deleteNode removes a node from the table.
+func (tab *Table) deleteNode(n *qnode.Node) {
+	tab.mutex.Lock()
+	defer tab.mutex.Unlock()
+	b := tab.bucket(n.ID())
+	for _, e := range b.entries {
+		if e.ID() == n.ID() {
+			tab.deleteInBucket(b, e)
+			return
+		}
 	}
 }
