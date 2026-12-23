@@ -46,7 +46,8 @@ func TestShake256Hash(t *testing.T) {
 }
 
 func TestShake256Gas(t *testing.T) {
-	precompile := PrecompiledContractsZond[common.BytesToAddress([]byte{6})]
+	address := common.BytesToAddress([]byte{6})
+	precompile := PrecompiledContractsZond[address]
 	tests := []struct {
 		length int
 		gas    uint64
@@ -63,7 +64,7 @@ func TestShake256Gas(t *testing.T) {
 		}
 	}
 
-	if _, _, err := RunPrecompiledContract(precompile, nil, params.Shake256BaseGas-1); err != ErrOutOfGas {
+	if _, _, err := RunPrecompiledContract(precompile, address, nil, params.Shake256BaseGas-1, nil); err != ErrOutOfGas {
 		t.Fatalf("got %v, want %v", err, ErrOutOfGas)
 	}
 	// With 48 gas per 64-byte word the largest input cannot overflow uint64:
@@ -104,7 +105,8 @@ func TestSha512Hash(t *testing.T) {
 }
 
 func TestSha512Gas(t *testing.T) {
-	precompile := PrecompiledContractsZond[common.BytesToAddress([]byte{8})]
+	address := common.BytesToAddress([]byte{8})
+	precompile := PrecompiledContractsZond[address]
 	tests := []struct {
 		length int
 		gas    uint64
@@ -121,7 +123,7 @@ func TestSha512Gas(t *testing.T) {
 		}
 	}
 
-	if _, _, err := RunPrecompiledContract(precompile, nil, params.Sha512BaseGas-1); err != ErrOutOfGas {
+	if _, _, err := RunPrecompiledContract(precompile, address, nil, params.Sha512BaseGas-1, nil); err != ErrOutOfGas {
 		t.Fatalf("got %v, want %v", err, ErrOutOfGas)
 	}
 	// The largest input is 2^58 words of 64 bytes, so the cost is
@@ -270,11 +272,12 @@ func TestMLDSA87VerifyVectorProvenance(t *testing.T) {
 
 func BenchmarkPrecompiledShake256(b *testing.B) {
 	input := make([]byte, 64)
-	precompile := PrecompiledContractsZond[common.BytesToAddress([]byte{6})]
+	address := common.BytesToAddress([]byte{6})
+	precompile := PrecompiledContractsZond[address]
 	gas := precompile.RequiredGas(input)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, _, err := RunPrecompiledContract(precompile, input, gas); err != nil {
+		if _, _, err := RunPrecompiledContract(precompile, address, input, gas, nil); err != nil {
 			b.Fatal(err)
 		}
 	}

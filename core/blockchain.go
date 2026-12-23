@@ -194,15 +194,17 @@ type BlockChain struct {
 	chainConfig *params.ChainConfig // Chain & network configuration
 	cacheConfig *CacheConfig        // Cache configuration for pruning
 
-	db            qrldb.Database                      // Low level persistent database to store final content in
-	snaps         *snapshot.Tree                      // Snapshot tree for fast trie leaf access
-	triegc        *prque.Prque[int64, common.Hash512] // Priority queue mapping block numbers to tries to gc
-	gcproc        time.Duration                       // Accumulates canonical block processing for trie dumping
-	lastWrite     uint64                              // Last block when the state was flushed
-	flushInterval atomic.Int64                        // Time interval (processing time) after which to flush a state
-	triedb        *triedb.Database                    // The database handler for maintaining trie nodes.
-	stateCache    state.Database                      // State database to reuse between imports (contains state cache)
-	txIndexer     *txIndexer                          // Transaction indexer, might be nil if not enabled
+	db              qrldb.Database                      // Low level persistent database to store final content in
+	snaps           *snapshot.Tree                      // Snapshot tree for fast trie leaf access
+	triegc          *prque.Prque[int64, common.Hash512] // Priority queue mapping block numbers to tries to gc
+	gcproc          time.Duration                       // Accumulates canonical block processing for trie dumping
+	lastWrite       uint64                              // Last block when the state was flushed
+	flushInterval   atomic.Int64                        // Time interval (processing time) after which to flush a state
+	triedb          *triedb.Database                    // The database handler for maintaining trie nodes.
+	stateCache      state.Database                      // State database to reuse between imports (contains state cache)
+	jumpDestCache   vm.JumpDestCache                    // Shared JUMPDEST analysis cache for block processing
+	precompileCache *vm.PrecompileCache                 // Shared precompile result cache for block processing
+	txIndexer       *txIndexer                          // Transaction indexer, might be nil if not enabled
 
 	hc               *HeaderChain
 	rmLogsFeed       event.Feed
@@ -271,19 +273,21 @@ func NewBlockChain(db qrldb.Database, cacheConfig *CacheConfig, genesis *Genesis
 	log.Info("")
 
 	bc := &BlockChain{
-		chainConfig:   chainConfig,
-		cacheConfig:   cacheConfig,
-		db:            db,
-		triedb:        triedb,
-		triegc:        prque.New[int64, common.Hash512](nil),
-		chainmu:       syncx.NewClosableMutex(),
-		bodyCache:     lru.NewWeightedCache[common.Hash512, *types.Body](bodyCacheLimit, bodyCacheMaxBytes, bodyCacheWeight),
-		bodyRLPCache:  lru.NewWeightedCache[common.Hash512, rlp.RawValue](bodyCacheLimit, bodyRLPCacheMaxBytes, rawRLPWeight),
-		receiptsCache: lru.NewCache[common.Hash512, []*types.Receipt](receiptsCacheLimit),
-		blockCache:    lru.NewWeightedCache[common.Hash512, *types.Block](blockCacheLimit, blockCacheMaxBytes, blockCacheWeight),
-		txLookupCache: lru.NewCache[common.Hash512, txLookup](txLookupCacheLimit),
-		engine:        engine,
-		vmConfig:      vmConfig,
+		chainConfig:     chainConfig,
+		cacheConfig:     cacheConfig,
+		db:              db,
+		triedb:          triedb,
+		jumpDestCache:   NewJumpDestCache(),
+		precompileCache: vm.NewPrecompileCache(),
+		triegc:          prque.New[int64, common.Hash512](nil),
+		chainmu:         syncx.NewClosableMutex(),
+		bodyCache:       lru.NewWeightedCache[common.Hash512, *types.Body](bodyCacheLimit, bodyCacheMaxBytes, bodyCacheWeight),
+		bodyRLPCache:    lru.NewWeightedCache[common.Hash512, rlp.RawValue](bodyCacheLimit, bodyRLPCacheMaxBytes, rawRLPWeight),
+		receiptsCache:   lru.NewCache[common.Hash512, []*types.Receipt](receiptsCacheLimit),
+		blockCache:      lru.NewWeightedCache[common.Hash512, *types.Block](blockCacheLimit, blockCacheMaxBytes, blockCacheWeight),
+		txLookupCache:   lru.NewCache[common.Hash512, txLookup](txLookupCacheLimit),
+		engine:          engine,
+		vmConfig:        vmConfig,
 	}
 	bc.flushInterval.Store(int64(cacheConfig.TrieTimeLimit))
 	bc.stateCache = state.NewDatabaseWithNodeDB(bc.db, bc.triedb)
@@ -1741,7 +1745,7 @@ func (bc *BlockChain) insertChain(chain types.Blocks, setHead bool) (int, error)
 					go func(start time.Time, followup *types.Block, throwaway *state.StateDB) {
 						defer bc.prefetchWg.Done()
 
-						bc.prefetcher.Prefetch(followup, throwaway, bc.vmConfig, &followupInterrupt)
+						bc.prefetcher.Prefetch(followup, throwaway, bc.jumpDestCache, bc.precompileCache.PrefetchView(), bc.vmConfig, &followupInterrupt)
 
 						blockPrefetchExecuteTimer.Update(time.Since(start))
 						if followupInterrupt.Load() {
@@ -1754,7 +1758,7 @@ func (bc *BlockChain) insertChain(chain types.Blocks, setHead bool) (int, error)
 
 		// Process block using the parent state as reference point
 		pstart := time.Now()
-		receipts, logs, usedGas, err := bc.processor.Process(block, statedb, bc.vmConfig)
+		receipts, logs, usedGas, err := bc.processor.Process(block, statedb, bc.jumpDestCache, bc.precompileCache, bc.vmConfig)
 		if err != nil {
 			bc.reportBlock(block, receipts, err)
 			followupInterrupt.Store(true)
