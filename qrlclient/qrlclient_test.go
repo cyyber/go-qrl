@@ -632,6 +632,11 @@ func testCallContract(t *testing.T, client *rpc.Client) {
 func testAtFunctions(t *testing.T, client *rpc.Client) {
 	zc := NewClient(client)
 
+	block, err := zc.HeaderByNumber(t.Context(), big.NewInt(1))
+	if err != nil {
+		t.Fatalf("HeaderByNumber error: %v", err)
+	}
+
 	// send a transaction for some interesting pending status
 	// and wait for the transaction to be included in the pending block
 	if err := sendTransaction(zc); err != nil {
@@ -656,6 +661,13 @@ func testAtFunctions(t *testing.T, client *rpc.Client) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	hashBalance, err := zc.BalanceAtHash(t.Context(), testAddr, block.Hash())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if balance.Cmp(hashBalance) == 0 {
+		t.Fatalf("unexpected balance at hash: %v %v", balance, hashBalance)
+	}
 	penBalance, err := zc.PendingBalanceAt(t.Context(), testAddr)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -667,6 +679,13 @@ func testAtFunctions(t *testing.T, client *rpc.Client) {
 	nonce, err := zc.NonceAt(t.Context(), testAddr, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	hashNonce, err := zc.NonceAtHash(t.Context(), testAddr, block.Hash())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if hashNonce == nonce {
+		t.Fatalf("unexpected nonce at hash: %v %v", nonce, hashNonce)
 	}
 	penNonce, err := zc.PendingNonceAt(t.Context(), testAddr)
 	if err != nil {
@@ -680,6 +699,13 @@ func testAtFunctions(t *testing.T, client *rpc.Client) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	hashStorage, err := zc.StorageAtHash(t.Context(), testAddr, common.StorageKey{}, block.Hash())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !bytes.Equal(storage, hashStorage) {
+		t.Fatalf("unexpected storage at hash: %v %v", storage, hashStorage)
+	}
 	penStorage, err := zc.PendingStorageAt(t.Context(), testAddr, common.StorageKey{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -691,6 +717,13 @@ func testAtFunctions(t *testing.T, client *rpc.Client) {
 	code, err := zc.CodeAt(t.Context(), testAddr, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	hashCode, err := zc.CodeAtHash(t.Context(), testAddr, block.Hash())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !bytes.Equal(code, hashCode) {
+		t.Fatalf("unexpected code at hash: %v %v", code, hashCode)
 	}
 	penCode, err := zc.PendingCodeAt(t.Context(), testAddr)
 	if err != nil {
