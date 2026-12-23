@@ -71,6 +71,7 @@ type QRL struct {
 	handler            *handler
 	qrlDialCandidates  qnode.Iterator
 	snapDialCandidates qnode.Iterator
+	dropper            *dropper
 
 	// DB interfaces
 	chainDb qrldb.Database // Block chain database
@@ -236,6 +237,8 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		return nil, err
 	}
 
+	qrl.dropper = newDropper(qrl.p2pServer.MaxDialedConns(), qrl.p2pServer.MaxInboundConns())
+
 	qrl.miner = miner.New(qrl, config.Miner, qrl.engine)
 	qrl.miner.SetExtra(makeExtraData(config.Miner.ExtraData))
 	qrl.miner.SetPrioAddresses(config.TxPool.Locals)
@@ -359,6 +362,10 @@ func (s *QRL) Start() error {
 
 	// Start the networking layer if requested
 	s.handler.Start(maxPeers)
+
+	// Start the connection manager
+	s.dropper.Start(s.p2pServer, func() bool { return !s.Synced() })
+
 	return nil
 }
 
@@ -368,6 +375,7 @@ func (s *QRL) Stop() error {
 	// Stop all the peer-related stuff first.
 	s.qrlDialCandidates.Close()
 	s.snapDialCandidates.Close()
+	s.dropper.Stop()
 	s.handler.Stop()
 
 	// Then stop everything else.
