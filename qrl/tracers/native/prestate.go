@@ -19,6 +19,7 @@ package native
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"sync/atomic"
 
@@ -43,6 +44,8 @@ type account struct {
 	Code    []byte                                   `json:"code,omitempty"`
 	Nonce   uint64                                   `json:"nonce,omitempty"`
 	Storage map[common.Hash512]common.StorageValue64 `json:"storage,omitempty"`
+
+	empty bool
 }
 
 func (a *account) exists() bool {
@@ -72,6 +75,7 @@ type prestateTracerConfig struct {
 	DiffMode       bool `json:"diffMode"`       // If true, this tracer will return state modifications
 	DisableCode    bool `json:"disableCode"`    // If true, this tracer will not return the contract code
 	DisableStorage bool `json:"disableStorage"` // If true, this tracer will not return the contract storage
+	IncludeEmpty   bool `json:"includeEmpty"`   // If true, this tracer will return empty state objects
 }
 
 func newPrestateTracer(ctx *tracers.Context, cfg json.RawMessage) (tracers.Tracer, error) {
@@ -80,6 +84,11 @@ func newPrestateTracer(ctx *tracers.Context, cfg json.RawMessage) (tracers.Trace
 		if err := json.Unmarshal(cfg, &config); err != nil {
 			return nil, err
 		}
+	}
+	// Diff mode has special semantics around account creating and deletion which
+	// requires it to include empty accounts and storage.
+	if config.DiffMode && config.IncludeEmpty {
+		return nil, errors.New("cannot use diffMode with includeEmpty")
 	}
 	return &prestateTracer{
 		pre:     state{},
@@ -115,6 +124,12 @@ func (t *prestateTracer) CaptureStart(env *vm.QRVM, from common.Address, to comm
 	t.pre[from].Balance = fromBal
 	t.pre[from].Nonce--
 
+	// The lookups above ran after the gas purchase, the value transfer and the
+	// nonce changes, so redo the emptiness check on the corrected accounts.
+	for _, addr := range []common.Address{from, to} {
+		t.pre[addr].empty = !t.pre[addr].exists() && len(env.StateDB.GetCode(addr)) == 0
+	}
+
 	if create && t.config.DiffMode {
 		t.created[to] = true
 	}
@@ -126,9 +141,9 @@ func (t *prestateTracer) CaptureEnd(output []byte, gasUsed uint64, err error) {
 		return
 	}
 
-	if t.create {
+	if t.create && !t.config.IncludeEmpty {
 		// Keep existing account prior to contract creation at that address
-		if s := t.pre[t.to]; s != nil && !s.exists() {
+		if s := t.pre[t.to]; s != nil && s.empty {
 			// Exclude newly created contract.
 			delete(t.pre, t.to)
 		}
@@ -242,7 +257,7 @@ func (t *prestateTracer) CaptureTxEnd(restGas uint64) {
 	// the new created contracts' prestate were empty, so delete them
 	for a := range t.created {
 		// the created contract maybe exists in statedb before the creating tx
-		if s := t.pre[a]; s != nil && !s.exists() {
+		if s := t.pre[a]; s != nil && s.empty {
 			delete(t.pre, a)
 		}
 	}
@@ -286,9 +301,14 @@ func (t *prestateTracer) lookupAccount(addr common.Address) {
 	acc := &account{
 		Balance: t.env.StateDB.GetBalance(addr),
 		Nonce:   t.env.StateDB.GetNonce(addr),
+		Code:    t.env.StateDB.GetCode(addr),
 	}
-	if !t.config.DisableCode {
-		acc.Code = t.env.StateDB.GetCode(addr)
+	if !acc.exists() {
+		acc.empty = true
+	}
+	// The code must be fetched first for the emptiness check.
+	if t.config.DisableCode {
+		acc.Code = nil
 	}
 	if !t.config.DisableStorage {
 		acc.Storage = make(map[common.StorageKey]common.StorageValue64)
