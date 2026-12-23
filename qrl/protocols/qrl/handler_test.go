@@ -24,6 +24,7 @@ import (
 	"math/rand"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/theQRL/go-qrl/common"
@@ -120,10 +121,12 @@ func (b *testBackend) RunPeer(peer *Peer, handler Handler) error {
 func (b *testBackend) PeerInfo(qnode.ID) any { panic("not implemented") }
 
 func (b *testBackend) AcceptTxs() bool {
-	panic("data processing tests should be done in the handler package")
+	return true
+	//panic("data processing tests should be done in the handler package")
 }
 func (b *testBackend) Handle(*Peer, Packet) error {
-	panic("data processing tests should be done in the handler package")
+	return nil
+	//panic("data processing tests should be done in the handler package")
 }
 
 // Tests that block headers can be retrieved from a remote chain based on user queries.
@@ -788,6 +791,79 @@ func testGetBlockReceipts(t *testing.T, protocol uint) {
 	}); err != nil {
 		t.Errorf("receipts mismatch: %v", err)
 	}
+}
+
+type decoder struct {
+	msg []byte
+}
+
+func (d decoder) Decode(val any) error {
+	buffer := bytes.NewBuffer(d.msg)
+	s := rlp.NewStream(buffer, uint64(len(d.msg)))
+	return s.Decode(val)
+}
+
+func (d decoder) Time() time.Time {
+	return time.Now()
+}
+
+func setup() (*testBackend, *testPeer) {
+	// Generate some transactions etc.
+	acc1Wallet := testutil.MustLoadAccount("bob").MustWallet()
+	acc2Wallet := testutil.MustLoadAccount("carol").MustWallet()
+	acc1Addr := common.Address(acc1Wallet.GetAddress())
+	acc2Addr := common.Address(acc2Wallet.GetAddress())
+	signer := types.ZondSigner{ChainId: big.NewInt(1)}
+	gen := func(n int, block *core.BlockGen) {
+		if n%2 == 0 {
+			w := &types.Withdrawal{
+				Address: common.Address{0xaa},
+				Amount:  42,
+			}
+			block.AddWithdrawal(w)
+		}
+		switch n {
+		case 0:
+			// In block 1, the test bank sends account #1 some quanta.
+			tx, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: block.TxNonce(testAddr), To: &acc1Addr, Value: big.NewInt(10_000_000_000_000_000), Gas: params.TxGas, GasFeeCap: block.BaseFee()}), signer, testWallet)
+			block.AddTx(tx)
+		case 1:
+			// In block 2, the test bank sends some more quanta to account #1.
+			// acc1Addr passes it on to account #2.
+			tx1, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: block.TxNonce(testAddr), To: &acc1Addr, Value: big.NewInt(1_000_000_000_000_000), Gas: params.TxGas, GasFeeCap: block.BaseFee()}), signer, testWallet)
+			tx2, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: block.TxNonce(acc1Addr), To: &acc2Addr, Value: big.NewInt(1_000_000_000_000_000), Gas: params.TxGas, GasFeeCap: block.BaseFee()}), signer, acc1Wallet)
+			block.AddTx(tx1)
+			block.AddTx(tx2)
+		case 2:
+			// Block 3 is empty but was mined by account #2.
+			block.SetCoinbase(acc2Addr)
+			block.SetExtra([]byte("yeehaw"))
+		}
+	}
+	backend := newTestBackendWithGenerator(maxBodiesServe+15, gen)
+	peer, _ := newTestPeer("peer", QRL1, backend)
+	// Discard all messages
+	go func() {
+		for {
+			msg, err := peer.app.ReadMsg()
+			if err == nil {
+				msg.Discard()
+			}
+		}
+	}()
+	return backend, peer
+}
+
+func FuzzQRLProtocolHandlers(f *testing.F) {
+	handlers := qrl1
+	backend, peer := setup()
+	f.Fuzz(func(t *testing.T, code byte, msg []byte) {
+		handler := handlers[uint64(code)%protocolLengths[QRL1]]
+		if handler == nil {
+			return
+		}
+		handler(backend, decoder{msg: msg}, peer.Peer)
+	})
 }
 
 // Tests that pooled transaction retrievals stop after maxPooledTxServe lookups,

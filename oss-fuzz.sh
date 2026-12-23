@@ -144,3 +144,7 @@ compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/txfetcher \
 compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/secp256k1 \
   Fuzz fuzzSecp256k1\
   $repo/tests/fuzzers/secp256k1/secp_test.go
+
+compile_fuzzer github.com/theQRL/go-qrl/qrl/protocols/qrl \
+  FuzzQRLProtocolHandlers fuzz_qrl_protocol_handlers \
+  $repo/qrl/protocols/qrl/handler_test.go,$repo/qrl/protocols/qrl/peer_test.go
