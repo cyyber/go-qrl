@@ -1663,7 +1663,7 @@ func TestAccessListIterationLimit(t *testing.T) {
 		To:   &contractAddr,
 		Gas:  &gasLimit,
 	}
-	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args)
+	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args, nil)
 	if err == nil {
 		t.Fatal("expected iteration limit error, got nil")
 	}
@@ -1709,7 +1709,7 @@ func TestCreateAccessListFeeDefaults(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := api.CreateAccessList(t.Context(), tt.args, &latest)
+			result, err := api.CreateAccessList(t.Context(), tt.args, &latest, nil)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("expected error, got result %+v", result)
@@ -1758,7 +1758,7 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 
 	t.Run("AccessList", func(t *testing.T) {
-		_, _, _, err := AccessList(t.Context(), backend, latest, args)
+		_, _, _, err := AccessList(t.Context(), backend, latest, args, nil)
 		if err == nil {
 			t.Fatal("expected timeout error from AccessList, got nil")
 		}
@@ -1998,4 +1998,70 @@ func TestGetStorageValues(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for exceeding slot limit")
 	}
+}
+
+func TestCreateAccessListWithStateOverrides(t *testing.T) {
+	// Initialize test backend
+	account := newAccounts(1)[0]
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: core.GenesisAlloc{
+			account.addr: {Balance: big.NewInt(1000000000000000000)},
+		},
+	}
+	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), nil)
+
+	// Create a new BlockChainAPI instance
+	api := NewBlockChainAPI(backend)
+
+	// Create test contract code - a simple storage contract
+	//
+	// It returns the value stored in slot 0:
+	// PUSH1 0, SLOAD, PUSH1 0, MSTORE, PUSH1 64, PUSH1 0, RETURN
+	var (
+		contractCode = hex2Bytes("60005460005260406000f3")
+		// Create state overrides with more complete state
+		contractAddr = common.BytesToAddress(common.Hex2Bytes("1234567890123456789012345678901234567890"))
+		nonce        = hexutil.Uint64(1)
+		overrides    = &StateOverride{
+			contractAddr: OverrideAccount{
+				Code:    contractCode,
+				Balance: newRPCBalance(big.NewInt(1000000000000000000)),
+				Nonce:   &nonce,
+				State: &map[common.StorageKey]common.StorageValue64{
+					{}: common.BytesToStorageValue64([]byte{0x2a}),
+				},
+			},
+		}
+	)
+
+	// Create transaction arguments with gas and value
+	var (
+		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+		data   = hexutil.Bytes(common.Hex2Bytes("2e64cec1")) // retrieve()
+		gas    = hexutil.Uint64(100000)
+		args   = TransactionArgs{
+			From:  &account.addr,
+			To:    &contractAddr,
+			Data:  &data,
+			Gas:   &gas,
+			Value: new(hexutil.Big),
+		}
+	)
+	// Call CreateAccessList
+	result, err := api.CreateAccessList(context.Background(), args, &latest, overrides)
+	if err != nil {
+		t.Fatalf("Failed to create access list: %v", err)
+	}
+	if err != nil || result == nil {
+		t.Fatalf("Failed to create access list: %v", err)
+	}
+	require.NotNil(t, result.Accesslist)
+
+	// Verify access list contains the contract address and storage slot
+	expected := &types.AccessList{{
+		Address:     contractAddr,
+		StorageKeys: []common.StorageKey{{}},
+	}}
+	require.Equal(t, expected, result.Accesslist)
 }
