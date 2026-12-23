@@ -84,7 +84,6 @@ func BenchmarkTransactionTrace(b *testing.B) {
 
 	// Create the tracer, the QRVM environment and run it
 	tracer := logger.NewStructLogger(&logger.Config{
-		Debug: false,
 		//DisableStorage: true,
 		//EnableMemory: false,
 		//EnableReturnData: false,
