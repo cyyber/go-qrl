@@ -101,6 +101,9 @@ func Execute(code, input []byte, cfg *Config) ([]byte, *state.StateDB, error) {
 		vmenv   = NewEnv(cfg)
 		sender  = vm.AccountRef(cfg.Origin)
 	)
+	if cfg.QRVMConfig.Tracer != nil {
+		cfg.QRVMConfig.Tracer.CaptureTxStart(cfg.GasLimit)
+	}
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
 	// - reset transient storage(eip 1153)
@@ -109,13 +112,16 @@ func Execute(code, input []byte, cfg *Config) ([]byte, *state.StateDB, error) {
 	// set the receiver's (the executing contract) code for execution.
 	cfg.State.SetCode(address, code)
 	// Call the code with the given configuration.
-	ret, _, err := vmenv.Call(
+	ret, leftOverGas, err := vmenv.Call(
 		sender,
 		common.BytesToAddress([]byte("contract")),
 		input,
 		cfg.GasLimit,
 		cfg.Value,
 	)
+	if cfg.QRVMConfig.Tracer != nil {
+		cfg.QRVMConfig.Tracer.CaptureTxEnd(leftOverGas)
+	}
 	return ret, cfg.State, err
 }
 
@@ -133,6 +139,9 @@ func Create(input []byte, cfg *Config) ([]byte, common.Address, uint64, error) {
 		vmenv  = NewEnv(cfg)
 		sender = vm.AccountRef(cfg.Origin)
 	)
+	if cfg.QRVMConfig.Tracer != nil {
+		cfg.QRVMConfig.Tracer.CaptureTxStart(cfg.GasLimit)
+	}
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
 	// - reset transient storage(eip 1153)
@@ -144,6 +153,9 @@ func Create(input []byte, cfg *Config) ([]byte, common.Address, uint64, error) {
 		cfg.GasLimit,
 		cfg.Value,
 	)
+	if cfg.QRVMConfig.Tracer != nil {
+		cfg.QRVMConfig.Tracer.CaptureTxEnd(leftOverGas)
+	}
 	return code, address, leftOverGas, err
 }
 
@@ -160,6 +172,9 @@ func Call(address common.Address, input []byte, cfg *Config) ([]byte, uint64, er
 		sender  = cfg.State.GetOrNewStateObject(cfg.Origin)
 		statedb = cfg.State
 	)
+	if cfg.QRVMConfig.Tracer != nil {
+		cfg.QRVMConfig.Tracer.CaptureTxStart(cfg.GasLimit)
+	}
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
 	// - reset transient storage(eip 1153)
@@ -173,5 +188,8 @@ func Call(address common.Address, input []byte, cfg *Config) ([]byte, uint64, er
 		cfg.GasLimit,
 		cfg.Value,
 	)
+	if cfg.QRVMConfig.Tracer != nil {
+		cfg.QRVMConfig.Tracer.CaptureTxEnd(leftOverGas)
+	}
 	return ret, leftOverGas, err
 }
