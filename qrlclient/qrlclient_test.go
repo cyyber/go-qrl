@@ -20,12 +20,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"reflect"
 	"testing"
 	"time"
 
 	qrl "github.com/theQRL/go-qrl"
+	"github.com/theQRL/go-qrl/accounts/abi"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
@@ -826,4 +828,43 @@ func sendTransaction(zc *Client) error {
 		return err
 	}
 	return zc.SendTransaction(context.Background(), tx)
+}
+
+// Here we show how to get the error message of a reverted contract call.
+func ExampleRevertErrorData() {
+	// Start a local node with a contract that reverts with Error("user error").
+	contract := common.Address{0x29}
+	g := *genesis
+	g.Alloc = core.GenesisAlloc{contract: {Code: common.FromHex("60c4600a5f3960c45ffd2b24bd42000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a75736572206572726f72000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")}}
+	backend, err := node.New(&node.Config{})
+	if err != nil {
+		panic(err)
+	}
+	defer backend.Close()
+	if _, err := qrlsvc.New(backend, &qrlconfig.Config{Genesis: &g}); err != nil {
+		panic(err)
+	}
+	if err := backend.Start(); err != nil {
+		panic(err)
+	}
+	qc := NewClient(backend.Attach())
+	defer qc.Close()
+
+	// Call the contract and extract the low-level revert data from the error.
+	call := qrl.CallMsg{To: &contract, Gas: 30000}
+	_, err = qc.CallContract(context.Background(), call, nil)
+	revertData, ok := RevertErrorData(err)
+	if !ok {
+		panic("unpacking revert failed")
+	}
+
+	// Parse the revert data to obtain the error message.
+	message, err := abi.UnpackRevert(revertData)
+	if err != nil {
+		panic("parsing ABI error failed: " + err.Error())
+	}
+	fmt.Println("message:", message)
+
+	// Output:
+	// message: user error
 }
