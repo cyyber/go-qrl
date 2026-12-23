@@ -51,6 +51,7 @@ type session struct {
 	writeKey     []byte
 	readKey      []byte
 	nonceCounter uint32
+	node         *qnode.Node
 
 	// prevReadKey is the read key of the session which this session replaced.
 	//
@@ -64,7 +65,7 @@ type session struct {
 
 // keysFlipped returns a copy of s with the read and write keys flipped.
 func (s *session) keysFlipped() *session {
-	return &session{writeKey: s.readKey, readKey: s.writeKey, nonceCounter: s.nonceCounter}
+	return &session{writeKey: s.readKey, readKey: s.writeKey, nonceCounter: s.nonceCounter, node: s.node}
 }
 
 func NewSessionCache(maxItems int, clock mclock.Clock) *SessionCache {
@@ -108,6 +109,13 @@ func (sc *SessionCache) readKey(id qnode.ID, addr string) []byte {
 	return nil
 }
 
+func (sc *SessionCache) readNode(id qnode.ID, addr string) *qnode.Node {
+	if s := sc.session(id, addr); s != nil {
+		return s.node
+	}
+	return nil
+}
+
 // prevReadKey returns the read key of the session which the current session of
 // the given node replaced, if any.
 func (sc *SessionCache) prevReadKey(id qnode.ID, addr string) []byte {
@@ -119,7 +127,11 @@ func (sc *SessionCache) prevReadKey(id qnode.ID, addr string) []byte {
 
 // storeNewSession stores new encryption keys in the cache. The read key of the
 // session which they replace is kept with them.
-func (sc *SessionCache) storeNewSession(id qnode.ID, addr string, s *session) {
+func (sc *SessionCache) storeNewSession(id qnode.ID, addr string, s *session, n *qnode.Node) {
+	if n == nil {
+		panic("nil node in storeNewSession")
+	}
+	s.node = n
 	sid := sessionID{id, addr}
 	if old, ok := sc.sessions.Get(sid); ok && old != s {
 		s.prevReadKey = old.readKey
