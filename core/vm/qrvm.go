@@ -103,6 +103,8 @@ type QRVM struct {
 	// available gas is calculated in gasCall* according to the 63/64 rule and later
 	// applied in opCall*.
 	callGasTemp uint64
+	// jumpDests stores results of JUMPDEST analysis.
+	jumpDests JumpDestCache
 }
 
 // NewQRVM returns a new QRVM. The returned QRVM is not thread safe and should
@@ -122,9 +124,15 @@ func NewQRVM(blockCtx BlockContext, txCtx TxContext, statedb StateDB, chainConfi
 		StateDB:     statedb,
 		Config:      config,
 		chainConfig: chainConfig,
+		jumpDests:   newMapJumpDests(),
 	}
 	qrvm.interpreter = NewQRVMInterpreter(qrvm)
 	return qrvm
+}
+
+// SetJumpDestCache configures the analysis cache.
+func (qrvm *QRVM) SetJumpDestCache(jumpDests JumpDestCache) {
+	qrvm.jumpDests = jumpDests
 }
 
 // Reset resets the QRVM with a new transaction context.Reset
@@ -218,7 +226,7 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 			addrCopy := addr
 			// If the account has no code, we can abort here
 			// The depth-check is already done, and precompiles handled above
-			contract := NewContract(caller, AccountRef(addrCopy), value, gas)
+			contract := NewContract(caller, AccountRef(addrCopy), value, gas, qrvm.jumpDests)
 			contract.SetCallCode(&addrCopy, qrvm.StateDB.GetCodeHash(addrCopy), code)
 			ret, err = qrvm.interpreter.Run(contract, input, false)
 			gas = contract.Gas
@@ -269,7 +277,7 @@ func (qrvm *QRVM) DelegateCall(caller ContractRef, addr common.Address, input []
 	} else {
 		addrCopy := addr
 		// Initialise a new contract and make initialise the delegate values
-		contract := NewContract(caller, AccountRef(caller.Address()), nil, gas).AsDelegate()
+		contract := NewContract(caller, AccountRef(caller.Address()), nil, gas, qrvm.jumpDests).AsDelegate()
 		contract.SetCallCode(&addrCopy, qrvm.StateDB.GetCodeHash(addrCopy), qrvm.StateDB.GetCode(addrCopy))
 		ret, err = qrvm.interpreter.Run(contract, input, false)
 		gas = contract.Gas
@@ -316,7 +324,7 @@ func (qrvm *QRVM) StaticCall(caller ContractRef, addr common.Address, input []by
 		addrCopy := addr
 		// Initialise a new contract and set the code that is to be used by the QRVM.
 		// The contract is a scoped environment for this execution context only.
-		contract := NewContract(caller, AccountRef(addrCopy), new(big.Int), gas)
+		contract := NewContract(caller, AccountRef(addrCopy), new(big.Int), gas, qrvm.jumpDests)
 		contract.SetCallCode(&addrCopy, qrvm.StateDB.GetCodeHash(addrCopy), qrvm.StateDB.GetCode(addrCopy))
 		// When an error was returned by the QRVM or when setting the creation code
 		// above we revert to the snapshot and consume any gas remaining. This also
@@ -376,8 +384,11 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 
 	// Initialise a new contract and set the code that is to be used by the QRVM.
 	// The contract is a scoped environment for this execution context only.
-	contract := NewContract(caller, AccountRef(address), value, gas)
-	contract.SetCodeOptionalHash(&address, codeAndHash)
+	contract := NewContract(caller, AccountRef(address), value, gas, qrvm.jumpDests)
+
+	// Explicitly set the code to a null hash to prevent caching of jump analysis
+	// for the initialization code.
+	contract.SetCallCode(&address, common.Hash512{}, codeAndHash.code)
 
 	if qrvm.Config.Tracer != nil {
 		if qrvm.depth == 0 {
