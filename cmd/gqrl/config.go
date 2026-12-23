@@ -162,6 +162,46 @@ func makeConfigNode(ctx *cli.Context) (*node.Node, gqrlConfig) {
 	return stack, cfg
 }
 
+// constructs the disclaimer text block which will be printed in the logs upon
+// startup when Gqrl is running in dev mode.
+func constructDevModeBanner(ctx *cli.Context, cfg gqrlConfig) string {
+	devModeBanner := `You are running Gqrl in --dev mode. Please note the following:
+
+  1. This mode is only intended for fast, iterative development without assumptions on
+     security or persistence.
+  2. The database is created in memory unless specified otherwise. Therefore, shutting down
+     your computer or losing power will wipe your entire block data and chain state for
+     your dev environment.
+  3. A pre-allocated developer account will be available and unlocked as
+     qrl.accounts[0], which can be used for testing. Unless the keystore already holds an
+     account, it is a well-known account whose seed is public. Never use it outside of
+     dev mode.
+  4. Mining is enabled by default. However, the client will only seal blocks if transactions
+     are pending in the mempool. The miner's minimum accepted gas price is 1.
+  5. Networking is disabled; there is no listen-address, the maximum number of peers is set
+     to 0, and discovery is disabled.
+`
+	if !ctx.IsSet(utils.DataDirFlag.Name) {
+		devModeBanner += fmt.Sprintf(`
+
+ Running in ephemeral mode.  The following account has been prefunded in the genesis:
+
+       Account
+       ------------------
+       %s (10^59 Quanta)
+`, cfg.QRL.Miner.PendingFeeRecipient.Hex())
+		if cfg.QRL.Miner.PendingFeeRecipient == utils.DeveloperAddr {
+			devModeBanner += fmt.Sprintf(`
+       Seed
+       ------------------
+       %s
+`, utils.DeveloperSeed)
+		}
+	}
+
+	return devModeBanner
+}
+
 // makeFullNode loads gqrl configuration and creates the QRL backend.
 func makeFullNode(ctx *cli.Context) *node.Node {
 	stack, cfg := makeConfigNode(ctx)
@@ -216,6 +256,11 @@ func makeFullNode(ctx *cli.Context) *node.Node {
 		}
 		catalyst.RegisterSimulatedBeaconAPIs(stack, simBeacon)
 		stack.RegisterLifecycle(simBeacon)
+
+		banner := constructDevModeBanner(ctx, cfg)
+		for line := range strings.SplitSeq(banner, "\n") {
+			log.Warn(line)
+		}
 	} else {
 		err := catalyst.Register(stack, qrl)
 		if err != nil {
