@@ -652,8 +652,8 @@ func (t *Trie) hashRoot() (node, node) {
 	return hashed, cached
 }
 
-// Reset drops the referenced root node and cleans all internal state.
-func (t *Trie) Reset() {
+// reset drops the referenced root node and cleans all internal state.
+func (t *Trie) reset() {
 	t.root = nil
 	t.owner = common.Hash512{}
 	t.unhashed = 0
