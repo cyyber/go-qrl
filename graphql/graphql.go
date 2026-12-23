@@ -29,7 +29,6 @@ import (
 	qrl "github.com/theQRL/go-qrl"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/consensus/misc/eip1559"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
@@ -306,7 +305,11 @@ func (t *Transaction) EffectiveGasPrice(ctx context.Context) (*hexutil.Big, erro
 	if header.BaseFee == nil {
 		return responseBigPtr(ctx, tx.GasPrice())
 	}
-	return responseBigPtr(ctx, math.BigMin(new(big.Int).Add(tx.GasTipCap(), header.BaseFee), tx.GasFeeCap()))
+	gasFeeCap, effectivePrice := tx.GasFeeCap(), new(big.Int).Add(tx.GasTipCap(), header.BaseFee)
+	if effectivePrice.Cmp(gasFeeCap) < 0 {
+		return responseBigPtr(ctx, effectivePrice)
+	}
+	return responseBigPtr(ctx, gasFeeCap)
 }
 
 func (t *Transaction) MaxFeePerGas(ctx context.Context) (hexutil.Big, error) {
