@@ -1100,10 +1100,7 @@ func (s *StateDB) Commit(block uint64, deleteEmptyObjects bool) (common.Hash512,
 	// code didn't anticipate for.
 	workers.Go(func() error {
 		// Write the account trie changes, measuring the amount of wasted time
-		newroot, set, err := s.trie.Commit(true)
-		if err != nil {
-			return err
-		}
+		newroot, set := s.trie.Commit(true)
 		root = newroot
 
 		// Merge the dirty nodes of account trie into global set
@@ -1111,7 +1108,7 @@ func (s *StateDB) Commit(block uint64, deleteEmptyObjects bool) (common.Hash512,
 		defer lock.Unlock()
 
 		if set != nil {
-			if err = nodes.Merge(set); err != nil {
+			if err := nodes.Merge(set); err != nil {
 				return err
 			}
 			accountTrieNodesUpdated, accountTrieNodesDeleted = set.Size()
