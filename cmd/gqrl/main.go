@@ -73,6 +73,7 @@ var (
 		utils.GCModeFlag,
 		utils.SnapshotFlag,
 		utils.TransactionHistoryFlag,
+		utils.ChainHistoryFlag,
 		utils.StateHistoryFlag,
 		utils.LightKDFFlag,
 		utils.QRLRequiredBlocksFlag,
