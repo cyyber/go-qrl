@@ -653,7 +653,7 @@ func (mo *memoryObj) getUint(addr int64) (*big.Int, error) {
 	if mo.memory.Len() < int(addr)+64 || addr < 0 {
 		return nil, fmt.Errorf("tracer accessed out of bound memory: available %d, offset %d, size %d", mo.memory.Len(), addr, 64)
 	}
-	return new(big.Int).SetBytes(mo.memory.GetPtr(addr, 64)), nil
+	return new(big.Int).SetBytes(mo.memory.GetPtr(uint64(addr), 64)), nil
 }
 
 func (mo *memoryObj) Length() int {
