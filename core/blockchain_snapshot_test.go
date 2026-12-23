@@ -715,3 +715,28 @@ func TestRecoverSnapshotFromWipingCrash(t *testing.T) {
 		test.teardown()
 	}
 }
+
+// TestSnapSyncCompleteRebuildsSnapshot verifies that completing a snap sync
+// re-enables the legacy snapshot tree on the hash scheme. SnapSyncStart
+// persistently disables the tree, and only the rebuild on completion clears
+// the marker again.
+func TestSnapSyncCompleteRebuildsSnapshot(t *testing.T) {
+	_, _, chain, err := newCanonical(beacon.NewFaker(), 8, true, rawdb.HashScheme)
+	if err != nil {
+		t.Fatalf("failed to create chain: %v", err)
+	}
+	defer chain.Stop()
+	if err := chain.SnapSyncStart(); err != nil {
+		t.Fatalf("failed to start snap sync: %v", err)
+	}
+	if !rawdb.ReadSnapshotDisabled(chain.db) {
+		t.Fatal("snapshot should be disabled during snap sync")
+	}
+	head := chain.CurrentBlock()
+	if err := chain.SnapSyncComplete(head.Hash()); err != nil {
+		t.Fatalf("failed to complete snap sync: %v", err)
+	}
+	if rawdb.ReadSnapshotDisabled(chain.db) {
+		t.Fatal("snapshot should be re-enabled after snap sync completion")
+	}
+}
