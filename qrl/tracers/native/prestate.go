@@ -62,13 +62,10 @@ type prestateTracer struct {
 	env       *vm.QRVM
 	pre       state
 	post      state
-	create    bool
-	to        common.Address
 	gasLimit  uint64 // Amount of gas bought for the whole tx
 	config    prestateTracerConfig
 	interrupt atomic.Bool           // Atomic flag to signal execution interruption
 	reason    atomic.Pointer[error] // Reason for the interruption, populated by Stop
-	created   map[common.Address]bool
 }
 
 type prestateTracerConfig struct {
@@ -91,18 +88,15 @@ func newPrestateTracer(ctx *tracers.Context, cfg json.RawMessage) (tracers.Trace
 		return nil, errors.New("cannot use diffMode with includeEmpty")
 	}
 	return &prestateTracer{
-		pre:     state{},
-		post:    state{},
-		config:  config,
-		created: make(map[common.Address]bool),
+		pre:    state{},
+		post:   state{},
+		config: config,
 	}, nil
 }
 
 // CaptureStart implements the QRVMLogger interface to initialize the tracing operation.
 func (t *prestateTracer) CaptureStart(env *vm.QRVM, from common.Address, to common.Address, create bool, input []byte, gas uint64, value *big.Int) {
 	t.env = env
-	t.create = create
-	t.to = to
 
 	t.lookupAccount(from)
 	t.lookupAccount(to)
@@ -128,25 +122,6 @@ func (t *prestateTracer) CaptureStart(env *vm.QRVM, from common.Address, to comm
 	// nonce changes, so redo the emptiness check on the corrected accounts.
 	for _, addr := range []common.Address{from, to} {
 		t.pre[addr].empty = !t.pre[addr].exists() && len(env.StateDB.GetCode(addr)) == 0
-	}
-
-	if create && t.config.DiffMode {
-		t.created[to] = true
-	}
-}
-
-// CaptureEnd is called after the call finishes to finalize the tracing.
-func (t *prestateTracer) CaptureEnd(output []byte, gasUsed uint64, err error) {
-	if t.config.DiffMode {
-		return
-	}
-
-	if t.create && !t.config.IncludeEmpty {
-		// Keep existing account prior to contract creation at that address
-		if s := t.pre[t.to]; s != nil && s.empty {
-			// Exclude newly created contract.
-			delete(t.pre, t.to)
-		}
 	}
 }
 
@@ -179,7 +154,6 @@ func (t *prestateTracer) CaptureState(pc uint64, op vm.OpCode, gas, cost uint64,
 		nonce := t.env.StateDB.GetNonce(caller)
 		addr := crypto.CreateAddress(caller, nonce)
 		t.lookupAccount(addr)
-		t.created[addr] = true
 	case stackLen >= 4 && op == vm.CREATE2:
 		offset := stackData[stackLen-2]
 		size := stackData[stackLen-3]
@@ -192,7 +166,6 @@ func (t *prestateTracer) CaptureState(pc uint64, op vm.OpCode, gas, cost uint64,
 		salt := stackData[stackLen-4]
 		addr := crypto.CreateAddress2(caller, salt.Bytes64(), inithash)
 		t.lookupAccount(addr)
-		t.created[addr] = true
 	}
 }
 
@@ -201,10 +174,22 @@ func (t *prestateTracer) CaptureTxStart(gasLimit uint64) {
 }
 
 func (t *prestateTracer) CaptureTxEnd(restGas uint64) {
-	if !t.config.DiffMode {
+	if t.config.DiffMode {
+		t.processDiffState()
+	}
+	// Remove accounts that were empty prior to execution. Unless
+	// user requested to include empty accounts.
+	if t.config.IncludeEmpty {
 		return
 	}
+	for addr, s := range t.pre {
+		if s.empty {
+			delete(t.pre, addr)
+		}
+	}
+}
 
+func (t *prestateTracer) processDiffState() {
 	for addr, state := range t.pre {
 		modified := false
 		postAccount := &account{Storage: make(map[common.StorageKey]common.StorageValue64)}
@@ -252,13 +237,6 @@ func (t *prestateTracer) CaptureTxEnd(restGas uint64) {
 		} else {
 			// if state is not modified, then no need to include into the pre state
 			delete(t.pre, addr)
-		}
-	}
-	// the new created contracts' prestate were empty, so delete them
-	for a := range t.created {
-		// the created contract maybe exists in statedb before the creating tx
-		if s := t.pre[a]; s != nil && s.empty {
-			delete(t.pre, a)
 		}
 	}
 }
