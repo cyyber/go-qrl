@@ -97,7 +97,7 @@ func BenchmarkJumpdestOpAnalysis(bench *testing.B) {
 		for i := range code {
 			code[i] = byte(op)
 		}
-		bits := make(bitvec, len(code)/8+1+8)
+		bits := make(BitVec, len(code)/8+1+8)
 		for b.Loop() {
 			clear(bits)
 			codeBitmapInternal(code, bits)
