@@ -260,14 +260,28 @@ func (b *Block) BaseFee() *big.Int {
 	return new(big.Int).Set(b.header.BaseFee)
 }
 
+// encodedSize counts the block's encoding using the sizes the transactions
+// already know, instead of encoding them again.
+func (b *Block) encodedSize() writeCounter {
+	var txs uint64
+	for _, tx := range b.transactions {
+		// Typed transactions are wrapped in a byte string, whose header
+		// has the same length as a list header.
+		txs += rlp.ListSize(tx.Size())
+	}
+	// Encode the rest with an empty transaction list, then swap in the real one
+	enc, _ := rlp.EncodeToBytes(&extblock{Header: b.header, Withdrawals: b.withdrawals})
+	_, content, _, _ := rlp.Split(enc)
+	return writeCounter(rlp.ListSize(uint64(len(content)) - 1 + rlp.ListSize(txs)))
+}
+
 // Size returns the true RLP encoded storage size of the block, either by encoding
 // and returning it, or returning a previously cached value.
 func (b *Block) Size() uint64 {
 	if size := b.size.Load(); size > 0 {
 		return size
 	}
-	c := writeCounter(0)
-	rlp.Encode(&c, b)
+	c := b.encodedSize()
 	b.size.Store(uint64(c))
 	return uint64(c)
 }
