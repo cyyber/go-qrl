@@ -422,15 +422,7 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 		t.Fatalf("recover sender for %s: %v", scenario, err)
 	}
 	txCtx := vm.TxContext{Origin: origin, GasPrice: tx.GasPrice()}
-	blockCtx := vm.BlockContext{
-		CanTransfer: core.CanTransfer,
-		Transfer:    core.Transfer,
-		Coinbase:    ctx.Miner,
-		BlockNumber: new(big.Int).SetUint64(uint64(ctx.Number)),
-		Time:        uint64(ctx.Time),
-		GasLimit:    uint64(ctx.GasLimit),
-		BaseFee:     genesis.BaseFee,
-	}
+	blockCtx := ctx.toBlockContext(genesis)
 
 	triedb, _, statedb := tests.MakePreState(rawdb.NewMemoryDatabase(), genesis.Alloc, false, rawdb.HashScheme)
 	defer triedb.Close()

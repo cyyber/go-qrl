@@ -3,7 +3,6 @@ package tracetest
 import (
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -61,8 +60,8 @@ type flatCallTraceResult struct {
 
 // flatCallTracerTest defines a single test to check the call tracer against.
 type flatCallTracerTest struct {
-	Genesis      core.Genesis    `json:"genesis"`
-	Context      callContext     `json:"context"`
+	Genesis      *core.Genesis   `json:"genesis"`
+	Context      *callContext    `json:"context"`
 	Input        string          `json:"input"`
 	TracerConfig json.RawMessage `json:"tracerConfig"`
 	Result       []flatCallTrace `json:"result"`
@@ -89,19 +88,7 @@ func flatCallTracerTestRunner(tracerName string, filename string, dirPath string
 		Origin:   origin,
 		GasPrice: tx.GasPrice(),
 	}
-	baseFee := test.Genesis.BaseFee
-	if baseFee == nil {
-		baseFee = tx.GasPrice()
-	}
-	context := vm.BlockContext{
-		CanTransfer: core.CanTransfer,
-		Transfer:    core.Transfer,
-		Coinbase:    test.Context.Miner,
-		BlockNumber: new(big.Int).SetUint64(uint64(test.Context.Number)),
-		Time:        uint64(test.Context.Time),
-		GasLimit:    uint64(test.Context.GasLimit),
-		BaseFee:     baseFee,
-	}
+	context := test.Context.toBlockContext(test.Genesis)
 	triedb, _, statedb := tests.MakePreState(rawdb.NewMemoryDatabase(), test.Genesis.Alloc, false, rawdb.HashScheme)
 	defer triedb.Close()
 
