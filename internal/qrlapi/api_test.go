@@ -789,6 +789,38 @@ func TestEstimateGasHighLimit(t *testing.T) {
 	}
 }
 
+// TestEstimateGasOutOfGas checks that an out of gas error with a reason attached
+// is still reported as a missing allowance.
+func TestEstimateGasOutOfGas(t *testing.T) {
+	t.Parallel()
+	var (
+		accounts = newAccounts(2)
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: core.GenesisAlloc{
+				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+				accounts[1].addr: {
+					Balance: new(big.Int),
+					// create(0, 0, 0xc001), one byte above the init code limit
+					Code: []byte{byte(vm.PUSH2), 0xc0, 0x01, byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.CREATE)},
+				},
+			},
+		}
+		backend = newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+		gas     = hexutil.Uint64(100_000)
+		latest  = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+	)
+	args := TransactionArgs{
+		From: &accounts[0].addr,
+		To:   &accounts[1].addr,
+		Gas:  &gas,
+	}
+	_, err := DoEstimateGas(t.Context(), backend, args, latest, nil, 0)
+	if want := "gas required exceeds allowance (100000)"; err == nil || err.Error() != want {
+		t.Fatalf("error mismatch, have %v, want %s", err, want)
+	}
+}
+
 func TestCall(t *testing.T) {
 	t.Parallel()
 	// Initialize test accounts
