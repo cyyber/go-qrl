@@ -93,5 +93,8 @@ func (c *callContext) toBlockContext(genesis *core.Genesis) vm.BlockContext {
 		GasLimit:    uint64(c.GasLimit),
 		BaseFee:     (*big.Int)(c.BaseFee),
 	}
+
+	context.Random = &genesis.Mixhash
+
 	return context
 }
