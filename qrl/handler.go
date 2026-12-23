@@ -210,7 +210,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 		return nil
 	}
 
-	h.txFetcher = fetcher.NewTxFetcher(validateMeta, addTxs, fetchTx, h.removePeer)
+	h.txFetcher = fetcher.NewTxFetcher(h.chain, validateMeta, addTxs, fetchTx, h.removePeer)
 	return h, nil
 }
 
