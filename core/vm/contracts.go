@@ -109,7 +109,7 @@ func RunPrecompiledContract(p PrecompiledContract, address common.Address, input
 			return output, suppliedGas, nil
 		}
 		output, err := p.Run(input)
-		if err == nil && len(output) <= maxCacheablePrecompileOutput {
+		if err == nil && len(output) <= maxCacheablePrecompileOutput && gasCost >= minCacheablePrecompileGas {
 			cache.store(set, address, key, output)
 		}
 		return output, suppliedGas, err
@@ -180,6 +180,10 @@ func (c *depositroot) Run(input []byte) ([]byte, error) {
 
 	return h[:], nil
 }
+
+// Cacheable opts out of result caching, the gas cost is below the minimum for
+// storing a result.
+func (c *depositroot) Cacheable() bool { return false }
 
 const (
 	// mldsa87VerifyDigestLength is the width of the message representative:

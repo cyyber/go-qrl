@@ -111,7 +111,7 @@ func TestPrecompileCacheEquivalence(t *testing.T) {
 // its input, and it has to be much slower than hashing the input for the key.
 func TestPrecompileCacheable(t *testing.T) {
 	want := map[common.Address]bool{
-		common.BytesToAddress([]byte{1}): true,  // depositroot
+		common.BytesToAddress([]byte{1}): false, // depositroot
 		common.BytesToAddress([]byte{2}): false, // sha256hash
 		common.BytesToAddress([]byte{3}): true,  // mldsa87Verify
 		common.BytesToAddress([]byte{4}): false, // dataCopy
@@ -138,7 +138,7 @@ func TestPrecompileCacheable(t *testing.T) {
 // input is empty.
 type countingPrecompile struct{ runs byte }
 
-func (p *countingPrecompile) RequiredGas([]byte) uint64 { return 1 }
+func (p *countingPrecompile) RequiredGas([]byte) uint64 { return minCacheablePrecompileGas }
 func (p *countingPrecompile) Run(input []byte) ([]byte, error) {
 	p.runs++
 	if len(input) == 0 {
@@ -159,7 +159,7 @@ func TestPrecompileCacheKey(t *testing.T) {
 	run := func(addr common.Address, input []byte, want byte) {
 		t.Helper()
 		for _, c := range []*PrecompileCache{cache, cache.PrefetchView()} {
-			output, gas, err := RunPrecompiledContract(p, addr, input, 10, c)
+			output, gas, err := RunPrecompiledContract(p, addr, input, minCacheablePrecompileGas+9, c)
 			if err != nil || gas != 9 || !bytes.Equal(output, []byte{want}) {
 				t.Fatalf("output %x, gas %d, error %v, want output %x", output, gas, err, want)
 			}
@@ -182,7 +182,7 @@ func TestPrecompileCacheKey(t *testing.T) {
 	// Errors are returned again by running the precompile again.
 	runs := p.runs
 	for range 2 {
-		if _, gas, err := RunPrecompiledContract(p, addrA, nil, 10, cache); err != errModExpInputTooLong || gas != 9 {
+		if _, gas, err := RunPrecompiledContract(p, addrA, nil, minCacheablePrecompileGas+9, cache); err != errModExpInputTooLong || gas != 9 {
 			t.Fatalf("gas %d, error %v", gas, err)
 		}
 	}
@@ -254,13 +254,14 @@ func TestPrecompileCacheQRVM(t *testing.T) {
 			}
 		}
 	}
-	// The results did come from the cache.
+	// The expensive results did come from the cache, the cheap ones are not in it.
 	for addr, name := range fixtures {
 		tests, _ := loadJson(name)
 		address := common.BytesToAddress([]byte{addr})
 		key := precompileCacheKey(address, common.Hex2Bytes(tests[0].Input))
-		if _, ok := cache.load(activePrecompiledContracts(), address, key); !ok {
-			t.Errorf("result of %s was not cached", name)
+		want := tests[0].Gas >= minCacheablePrecompileGas
+		if _, ok := cache.load(activePrecompiledContracts(), address, key); ok != want {
+			t.Errorf("result of %s cached: %v, want %v", name, ok, want)
 		}
 	}
 }
