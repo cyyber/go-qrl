@@ -20,13 +20,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"math/big"
+	"reflect"
 	"testing"
+	"time"
 
 	qrl "github.com/theQRL/go-qrl"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/node"
@@ -34,6 +37,8 @@ import (
 	qrlsvc "github.com/theQRL/go-qrl/qrl"
 	"github.com/theQRL/go-qrl/qrl/filters"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
+	"github.com/theQRL/go-qrl/qrl/tracers"
+	_ "github.com/theQRL/go-qrl/qrl/tracers/native"
 	"github.com/theQRL/go-qrl/qrlclient"
 	"github.com/theQRL/go-qrl/rpc"
 )
@@ -49,9 +54,9 @@ var (
 	testBalance  = big.NewInt(2e18)
 )
 
-func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
+func newTestBackend(t *testing.T) (*node.Node, []*types.Block, []common.Hash512) {
 	// Generate test chain.
-	genesis, blocks := generateTestChain()
+	genesis, blocks, txHashes := generateTestChain()
 	// Create node
 	n, err := node.New(&node.Config{})
 	if err != nil {
@@ -63,6 +68,8 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 	if err != nil {
 		t.Fatalf("can't create new qrl service: %v", err)
 	}
+	n.RegisterAPIs(tracers.APIs(qrlservice.APIBackend))
+
 	filterSystem := filters.NewFilterSystem(qrlservice.APIBackend, filters.Config{})
 	n.RegisterAPIs([]rpc.API{{
 		Namespace: "qrl",
@@ -76,10 +83,10 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 	if _, err := qrlservice.BlockChain().InsertChain(blocks[1:]); err != nil {
 		t.Fatalf("can't import test blocks: %v", err)
 	}
-	return n, blocks
+	return n, blocks, txHashes
 }
 
-func generateTestChain() (*core.Genesis, []*types.Block) {
+func generateTestChain() (*core.Genesis, []*types.Block, []common.Hash512) {
 	genesis := &core.Genesis{
 		Config: params.AllBeaconProtocolChanges,
 		Alloc: core.GenesisAlloc{
@@ -90,17 +97,31 @@ func generateTestChain() (*core.Genesis, []*types.Block) {
 		ExtraData: []byte("test genesis"),
 		Timestamp: 9000,
 	}
+	txHashes := make([]common.Hash512, 0)
 	generate := func(i int, g *core.BlockGen) {
 		g.OffsetTime(5)
 		g.SetExtra([]byte("test"))
+
+		to := common.BytesToAddress([]byte{byte(i + 1)})
+		tx := types.NewTx(&types.DynamicFeeTx{
+			Nonce:     uint64(i),
+			To:        &to,
+			Value:     big.NewInt(int64(2*i + 1)),
+			Gas:       params.TxGas,
+			GasFeeCap: big.NewInt(params.InitialBaseFee),
+			Data:      nil,
+		})
+		tx, _ = types.SignTx(tx, types.NewZondSigner(genesis.Config.ChainID), testWallet)
+		g.AddTx(tx)
+		txHashes = append(txHashes, tx.Hash())
 	}
 	_, blocks, _ := core.GenerateChainWithGenesis(genesis, beacon.NewFaker(), 1, generate)
 	blocks = append([]*types.Block{genesis.ToBlock()}, blocks...)
-	return genesis, blocks
+	return genesis, blocks, txHashes
 }
 
 func TestGqrlClient(t *testing.T) {
-	backend, _ := newTestBackend(t)
+	backend, _, txHashes := newTestBackend(t)
 	client := backend.Attach()
 	defer backend.Close()
 	defer client.Close()
@@ -156,6 +177,14 @@ func TestGqrlClient(t *testing.T) {
 		{
 			"TestCallContractWithBlockOverrides",
 			func(t *testing.T) { testCallContractWithBlockOverrides(t, client) },
+		},
+		{
+			"TestTraceTransactionWithCallTracer",
+			func(t *testing.T) { testTraceTransactionWithCallTracer(t, client, txHashes) },
+		},
+		{
+			"TestTraceCallWithCallTracer",
+			func(t *testing.T) { testTraceCallWithCallTracer(t, client) },
 		},
 		// The testaccesslist is a bit time-sensitive: the newTestBackend imports
 		// one block. The `testAccessList` fails if the miner has not yet created a
@@ -385,7 +414,7 @@ func testSubscribePendingTransactions(t *testing.T, client *rpc.Client) {
 	}
 	// Create transaction
 	tx := types.NewTx(&types.DynamicFeeTx{
-		Nonce:     0,
+		Nonce:     1,
 		To:        &common.Address{1},
 		Value:     big.NewInt(1),
 		Gas:       22000,
@@ -422,7 +451,7 @@ func testSubscribeFullPendingTransactions(t *testing.T, client *rpc.Client) {
 	}
 	// Create transaction
 	tx := types.NewTx(&types.DynamicFeeTx{
-		Nonce:     1,
+		Nonce:     2,
 		To:        &common.Address{1},
 		Value:     big.NewInt(1),
 		Gas:       22000,
@@ -610,5 +639,86 @@ func testCallContractWithBlockOverrides(t *testing.T, client *rpc.Client) {
 	}
 	if !bytes.Equal(res, coinbase[:]) {
 		t.Fatalf("unexpected result: %x", res)
+	}
+}
+
+func testTraceTransactionWithCallTracer(t *testing.T, client *rpc.Client, txHashes []common.Hash512) {
+	zc := New(client)
+	for _, txHash := range txHashes {
+		// With nil config (defaults).
+		result, err := zc.TraceTransactionWithCallTracer(t.Context(), txHash, nil)
+		if err != nil {
+			t.Fatalf("nil config: %v", err)
+		}
+		if result.Type != "CALL" {
+			t.Fatalf("unexpected type: %s", result.Type)
+		}
+		if result.From == (common.Address{}) {
+			t.Fatal("from is zero")
+		}
+		if result.Gas == 0 {
+			t.Fatal("gas is zero")
+		}
+
+		// With explicit config.
+		result, err = zc.TraceTransactionWithCallTracer(t.Context(), txHash,
+			&CallTracerConfig{},
+		)
+		if err != nil {
+			t.Fatalf("explicit config: %v", err)
+		}
+		if result.Type != "CALL" {
+			t.Fatalf("unexpected type: %s", result.Type)
+		}
+	}
+}
+
+func testTraceCallWithCallTracer(t *testing.T, client *rpc.Client) {
+	zc := New(client)
+	msg := qrl.CallMsg{
+		From:      testAddr,
+		To:        &common.Address{},
+		Gas:       21000,
+		GasFeeCap: big.NewInt(100000000000),
+		Value:     big.NewInt(1),
+	}
+	result, err := zc.TraceCallWithCallTracer(t.Context(), msg,
+		rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), nil, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Type != "CALL" {
+		t.Fatalf("unexpected type: %s", result.Type)
+	}
+	if result.From == (common.Address{}) {
+		t.Fatal("from is zero")
+	}
+	if result.Gas == 0 {
+		t.Fatal("gas is zero")
+	}
+
+	// With logs, and with the contract code overridden to emit one.
+	msg.To = &testContract
+	msg.Gas = 100000
+	overrides := map[common.Address]OverrideAccount{
+		testContract: {Code: []byte{
+			byte(vm.PUSH1), 0xaa, byte(vm.PUSH0), byte(vm.MSTORE8),
+			byte(vm.PUSH1), 0x42, byte(vm.PUSH1), 0x01, byte(vm.PUSH0), byte(vm.LOG1),
+		}},
+	}
+	result, err = zc.TraceCallWithCallTracer(t.Context(), msg,
+		rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), overrides, nil, &CallTracerConfig{WithLog: true, Timeout: time.Second},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []CallLog{{
+		Address: testContract,
+		Topics:  []common.LogTopic{common.BytesToRightAlignedLogTopic([]byte{0x42})},
+		Data:    []byte{0xaa},
+	}}
+	if !reflect.DeepEqual(result.Logs, want) {
+		t.Fatalf("unexpected logs: have %v, want %v", result.Logs, want)
 	}
 }
