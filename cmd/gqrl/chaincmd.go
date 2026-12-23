@@ -160,7 +160,7 @@ func initGenesis(ctx *cli.Context) error {
 	}
 	defer file.Close()
 
-	// Open and initialise both full node database
+	// Open and initialise the full node database.
 	stack, _ := makeConfigNode(ctx)
 	defer stack.Close()
 	workDir := ctx.String("work-dir")
@@ -168,22 +168,20 @@ func initGenesis(ctx *cli.Context) error {
 		workDir = stack.DataDir()
 	}
 
-	for _, name := range []string{"chaindata"} {
-		chaindb, err := stack.OpenDatabaseWithFreezer(name, 0, 0, ctx.String(utils.AncientFlag.Name), "", false)
-		if err != nil {
-			utils.Fatalf("Failed to open database: %v", err)
-		}
-		defer chaindb.Close()
-
-		triedb := utils.MakeTrieDatabase(ctx, chaindb, ctx.Bool(utils.CachePreimagesFlag.Name), false)
-		defer triedb.Close()
-
-		_, hash, err := core.SetupGenesisBlockFromJSON(chaindb, triedb, file, workDir)
-		if err != nil {
-			return fmt.Errorf("failed to write genesis block: %w", err)
-		}
-		log.Info("Successfully wrote genesis state", "database", name, "hash", hash)
+	chaindb, err := stack.OpenDatabaseWithFreezer("chaindata", 0, 0, ctx.String(utils.AncientFlag.Name), "", false)
+	if err != nil {
+		utils.Fatalf("Failed to open database: %v", err)
 	}
+	defer chaindb.Close()
+
+	triedb := utils.MakeTrieDatabase(ctx, chaindb, ctx.Bool(utils.CachePreimagesFlag.Name), false)
+	defer triedb.Close()
+
+	_, hash, err := core.SetupGenesisBlockFromJSON(chaindb, triedb, file, workDir)
+	if err != nil {
+		return fmt.Errorf("failed to write genesis block: %w", err)
+	}
+	log.Info("Successfully wrote genesis state", "database", "chaindata", "hash", hash)
 	return nil
 }
 
@@ -198,24 +196,20 @@ func dumpGenesis(ctx *cli.Context) error {
 	}
 	// dump whatever already exists in the datadir
 	stack, _ := makeConfigNode(ctx)
-	for _, name := range []string{"chaindata"} {
-		db, err := stack.OpenDatabase(name, 0, 0, "", true)
-		if err != nil {
-			if !os.IsNotExist(err) {
-				return err
-			}
-			continue
-		}
+	db, err := stack.OpenDatabase("chaindata", 0, 0, "", true)
+	if err == nil {
+		defer db.Close()
 		genesis, err := core.ReadGenesis(db)
 		if err != nil {
 			utils.Fatalf("failed to read genesis: %s", err)
 		}
-		db.Close()
-
 		if err := json.NewEncoder(os.Stdout).Encode(*genesis); err != nil {
 			utils.Fatalf("could not encode stored genesis: %s", err)
 		}
 		return nil
+	}
+	if !os.IsNotExist(err) {
+		return err
 	}
 	if ctx.IsSet(utils.DataDirFlag.Name) {
 		utils.Fatalf("no existing datadir at %s", stack.Config().DataDir)
