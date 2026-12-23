@@ -27,6 +27,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/lru"
 	"github.com/theQRL/go-qrl/common/mclock"
+	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
@@ -72,6 +73,11 @@ const (
 
 	// addTxsBatchSize it the max number of transactions to add in a single batch from a peer.
 	addTxsBatchSize = 128
+
+	// txOnChainCacheLimit is number of on-chain transactions to keep in a cache to avoid
+	// re-fetching them soon after they are mined.
+	// Approx 2MB for 30 minutes of transactions at 18 tps
+	txOnChainCacheLimit = 32768
 )
 
 var (
@@ -84,6 +90,7 @@ var (
 	txAnnounceInMeter          = metrics.NewRegisteredMeter("qrl/fetcher/transaction/announces/in", nil)
 	txAnnounceKnownMeter       = metrics.NewRegisteredMeter("qrl/fetcher/transaction/announces/known", nil)
 	txAnnounceUnderpricedMeter = metrics.NewRegisteredMeter("qrl/fetcher/transaction/announces/underpriced", nil)
+	txAnnounceOnchainMeter     = metrics.NewRegisteredMeter("qrl/fetcher/transaction/announces/onchain", nil)
 	txAnnounceDOSMeter         = metrics.NewRegisteredMeter("qrl/fetcher/transaction/announces/dos", nil)
 
 	txBroadcastInMeter          = metrics.NewRegisteredMeter("qrl/fetcher/transaction/broadcasts/in", nil)
@@ -181,6 +188,9 @@ type TxFetcher struct {
 	txSeq       uint64                                // Unique transaction sequence number
 	underpriced *lru.Cache[common.Hash512, time.Time] // Transactions discarded as too cheap (don't re-fetch)
 
+	chain          *core.BlockChain                     // Blockchain interface for on-chain checks
+	txOnChainCache *lru.Cache[common.Hash512, struct{}] // Cache to avoid fetching once the tx gets on chain
+
 	// Stage 1: Waiting lists for newly discovered transactions that might be
 	// broadcast without needing explicit request/reply round trips.
 	waitlist  map[common.Hash512]map[string]struct{}           // Transactions waiting for an potential broadcast
@@ -213,36 +223,40 @@ type TxFetcher struct {
 
 // NewTxFetcher creates a transaction fetcher to retrieve transaction
 // based on hash announcements.
-func NewTxFetcher(validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string)) *TxFetcher {
-	return NewTxFetcherForTests(validateMeta, addTxs, fetchTxs, dropPeer, mclock.System{}, time.Now, nil)
+// Chain can be nil to disable on-chain checks.
+func NewTxFetcher(chain *core.BlockChain, validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string)) *TxFetcher {
+	return NewTxFetcherForTests(chain, validateMeta, addTxs, fetchTxs, dropPeer, mclock.System{}, time.Now, nil)
 }
 
 // NewTxFetcherForTests is a testing method to mock out the realtime clock with
 // a simulated version and the internal randomness with a deterministic one.
+// Chain can be nil to disable on-chain checks.
 func NewTxFetcherForTests(
-	validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string),
+	chain *core.BlockChain, validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string),
 	clock mclock.Clock, realTime func() time.Time, rand *mrand.Rand) *TxFetcher {
 	return &TxFetcher{
-		notify:       make(chan *txAnnounce),
-		cleanup:      make(chan *txDelivery),
-		drop:         make(chan *txDrop),
-		quit:         make(chan struct{}),
-		waitlist:     make(map[common.Hash512]map[string]struct{}),
-		waittime:     make(map[common.Hash512]mclock.AbsTime),
-		waitslots:    make(map[string]map[common.Hash512]*txMetadataWithSeq),
-		announces:    make(map[string]map[common.Hash512]*txMetadataWithSeq),
-		announced:    make(map[common.Hash512]map[string]struct{}),
-		fetching:     make(map[common.Hash512]string),
-		requests:     make(map[string]*txRequest),
-		alternates:   make(map[common.Hash512]map[string]struct{}),
-		underpriced:  lru.NewCache[common.Hash512, time.Time](maxTxUnderpricedSetSize),
-		validateMeta: validateMeta,
-		addTxs:       addTxs,
-		fetchTxs:     fetchTxs,
-		dropPeer:     dropPeer,
-		clock:        clock,
-		realTime:     realTime,
-		rand:         rand,
+		notify:         make(chan *txAnnounce),
+		cleanup:        make(chan *txDelivery),
+		drop:           make(chan *txDrop),
+		quit:           make(chan struct{}),
+		waitlist:       make(map[common.Hash512]map[string]struct{}),
+		waittime:       make(map[common.Hash512]mclock.AbsTime),
+		waitslots:      make(map[string]map[common.Hash512]*txMetadataWithSeq),
+		announces:      make(map[string]map[common.Hash512]*txMetadataWithSeq),
+		announced:      make(map[common.Hash512]map[string]struct{}),
+		fetching:       make(map[common.Hash512]string),
+		requests:       make(map[string]*txRequest),
+		alternates:     make(map[common.Hash512]map[string]struct{}),
+		underpriced:    lru.NewCache[common.Hash512, time.Time](maxTxUnderpricedSetSize),
+		txOnChainCache: lru.NewCache[common.Hash512, struct{}](txOnChainCacheLimit),
+		chain:          chain,
+		validateMeta:   validateMeta,
+		addTxs:         addTxs,
+		fetchTxs:       fetchTxs,
+		dropPeer:       dropPeer,
+		clock:          clock,
+		realTime:       realTime,
+		rand:           rand,
 	}
 }
 
@@ -262,6 +276,7 @@ func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []c
 		unknownMetas  = make([]txMetadata, 0, len(hashes))
 
 		duplicate   int64
+		onchain     int64
 		underpriced int64
 	)
 	for i, hash := range hashes {
@@ -271,6 +286,12 @@ func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []c
 			continue
 		}
 		if err != nil {
+			continue
+		}
+
+		// check on chain as well
+		if _, exist := f.txOnChainCache.Get(hash); exist {
+			onchain++
 			continue
 		}
 
@@ -287,6 +308,7 @@ func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []c
 	}
 	txAnnounceKnownMeter.Mark(duplicate)
 	txAnnounceUnderpricedMeter.Mark(underpriced)
+	txAnnounceOnchainMeter.Mark(onchain)
 
 	// If anything's left to announce, push it into the internal loop
 	if len(unknownHashes) == 0 {
@@ -421,7 +443,20 @@ func (f *TxFetcher) loop() {
 
 		waitTrigger    = make(chan struct{}, 1)
 		timeoutTrigger = make(chan struct{}, 1)
+
+		oldHead *types.Header
 	)
+
+	// Subscribe to chain events to know when transactions are added to chain
+	var headEventCh chan core.ChainEvent
+	if f.chain != nil {
+		headEventCh = make(chan core.ChainEvent, 10)
+		sub := f.chain.SubscribeChainEvent(headEventCh)
+		if sub != nil {
+			defer sub.Unsubscribe()
+		}
+	}
+
 	for {
 		select {
 		case ann := <-f.notify:
@@ -825,6 +860,21 @@ func (f *TxFetcher) loop() {
 			if request != nil {
 				f.scheduleFetches(timeoutTimer, timeoutTrigger, nil)
 				f.rescheduleTimeout(timeoutTimer, timeoutTrigger)
+			}
+
+		case ev := <-headEventCh:
+			// New head(s) added
+			newHead := ev.Block.Header()
+			if oldHead != nil && newHead.ParentHash != oldHead.Hash() {
+				// Reorg or setHead detected, clear the cache. We could be smarter here and
+				// only remove/add the diff, but this is simpler and not being exact here
+				// only results in a few more fetches.
+				f.txOnChainCache.Purge()
+			}
+			oldHead = newHead
+			// Add all transactions from the new block to the on-chain cache
+			for _, tx := range ev.Transactions {
+				f.txOnChainCache.Add(tx.Hash(), struct{}{})
 			}
 
 		case <-f.quit:
