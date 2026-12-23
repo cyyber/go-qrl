@@ -44,6 +44,10 @@ const (
 	// cache, keeping the worst case memory use of an entry small.
 	maxCacheablePrecompileOutput = 1024
 
+	// minCacheablePrecompileGas specifies how much gas a precompile call has
+	// to cost to be considered worth caching.
+	minCacheablePrecompileGas = 25000
+
 	// precompileCacheEntries is the maximum number of cached results. With
 	// outputs capped by maxCacheablePrecompileOutput, the worst case memory
 	// use stays at a few megabytes.

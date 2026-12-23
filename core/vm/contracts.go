@@ -112,7 +112,7 @@ func RunPrecompiledContract(p PrecompiledContract, address common.Address, input
 			return output, suppliedGas, nil
 		}
 		output, err := p.Run(input)
-		if err == nil && len(output) <= maxCacheablePrecompileOutput {
+		if err == nil && len(output) <= maxCacheablePrecompileOutput && gasCost >= minCacheablePrecompileGas {
 			cache.store(set, address, key, output)
 		}
 		return output, suppliedGas, err
