@@ -469,7 +469,10 @@ func (api *ConsensusAPI) newPayload(params engine.ExecutableData) (engine.Payloa
 		return engine.PayloadStatusV1{Status: engine.ACCEPTED}, nil
 	}
 	log.Trace("Inserting block without sethead", "hash", block.Hash(), "number", block.Number())
-	if err := api.qrl.BlockChain().InsertBlockWithoutSetHead(block); err != nil {
+	start := time.Now()
+	err = api.qrl.BlockChain().InsertBlockWithoutSetHead(block)
+	processingTime := time.Since(start)
+	if err != nil {
 		log.Warn("NewPayloadV1: inserting block failed", "error", err)
 
 		api.invalidLock.Lock()
@@ -480,6 +483,13 @@ func (api *ConsensusAPI) newPayload(params engine.ExecutableData) (engine.Payloa
 		return api.invalid(err, parent.Header()), nil
 	}
 	hash := block.Hash()
+
+	// Emit NewPayloadEvent for qrlstats reporting
+	api.qrl.BlockChain().SendNewPayloadEvent(core.NewPayloadEvent{
+		Hash:           hash,
+		Number:         block.NumberU64(),
+		ProcessingTime: processingTime,
+	})
 	return engine.PayloadStatusV1{Status: engine.VALID, LatestValidHash: &hash}, nil
 }
 
