@@ -36,31 +36,39 @@ type syncReq struct {
 	errc chan error
 }
 
+type Config struct {
+	TargetBlock    common.Hash512 // if set, sync is triggered at startup
+	ExitWhenSynced bool           // if true, the node shuts down after sync has finished
+}
+
 // Syncer is an auxiliary service that allows Gqrl to perform full sync
 // alone without consensus-layer attached. Users must specify a valid block hash
 // as the sync target.
 //
+// Additionally, the syncer can be used to monitor state synchronization.
+// It will exit once the specified target has been reached or when the
+// most recent chain head is caught up.
+//
 // This tool can only be applied for full-sync.
 type Syncer struct {
-	stack          *node.Node
-	backend        *qrl.QRL
-	target         common.Hash512
-	request        chan *syncReq
-	closed         chan struct{}
-	wg             sync.WaitGroup
-	exitWhenSynced bool
+	stack   *node.Node
+	backend *qrl.QRL
+	request chan *syncReq
+	closed  chan struct{}
+	wg      sync.WaitGroup
+
+	config Config
 }
 
 // Register registers the synchronization override service into the node
 // stack for launching and stopping the service controlled by node.
-func Register(stack *node.Node, backend *qrl.QRL, target common.Hash512, exitWhenSynced bool) (*Syncer, error) {
+func Register(stack *node.Node, backend *qrl.QRL, cfg Config) (*Syncer, error) {
 	s := &Syncer{
-		stack:          stack,
-		backend:        backend,
-		target:         target,
-		request:        make(chan *syncReq),
-		closed:         make(chan struct{}),
-		exitWhenSynced: exitWhenSynced,
+		stack:   stack,
+		backend: backend,
+		request: make(chan *syncReq),
+		closed:  make(chan struct{}),
+		config:  cfg,
 	}
 	stack.RegisterAPIs(s.APIs())
 	stack.RegisterLifecycle(s)
@@ -86,8 +94,11 @@ func (s *Syncer) run() {
 
 	var (
 		target *types.Header
-		ticker = time.NewTicker(time.Second * 5)
+		syncCh = make(chan downloader.SyncEvent, 10)
 	)
+	sub := s.backend.Downloader().SubscribeSyncEvents(syncCh)
+	defer sub.Unsubscribe()
+
 	for {
 		select {
 		case req := <-s.request:
@@ -130,14 +141,35 @@ func (s *Syncer) run() {
 				req.errc <- s.backend.Downloader().BeaconDevSync(downloader.FullSync, target)
 			}
 
-		case <-ticker.C:
-			if target == nil || !s.exitWhenSynced {
+		case ev := <-syncCh:
+			if ev.Type == downloader.SyncStarted {
+				log.Debug("Synchronization started")
 				continue
 			}
-			if block := s.backend.BlockChain().GetBlockByHash(target.Hash()); block != nil {
-				log.Info("Sync target reached", "number", block.NumberU64(), "hash", block.Hash())
-				go s.stack.Close() // async since we need to close ourselves
-				return
+			if ev.Type == downloader.SyncFailed {
+				log.Debug("Synchronization failed", "err", ev.Err)
+				continue
+			}
+
+			// Terminate the node if the target has been reached
+			if s.config.ExitWhenSynced {
+				var synced bool
+				var block *types.Header
+				if target != nil {
+					if tb := s.backend.BlockChain().GetBlockByHash(target.Hash()); tb != nil {
+						synced = true
+						block = tb.Header()
+					}
+				} else {
+					timestamp := time.Unix(int64(ev.Latest.Time), 0)
+					synced = time.Since(timestamp) < 10*time.Minute
+					block = ev.Latest
+				}
+
+				if synced {
+					log.Info("Sync target reached", "number", block.Number.Uint64(), "hash", block.Hash())
+					go s.stack.Close() // async since we need to close ourselves
+				}
 			}
 
 		case <-s.closed:
@@ -150,10 +182,10 @@ func (s *Syncer) run() {
 func (s *Syncer) Start() error {
 	s.wg.Add(1)
 	go s.run()
-	if s.target == (common.Hash512{}) {
+	if s.config.TargetBlock == (common.Hash512{}) {
 		return nil
 	}
-	return s.Sync(s.target)
+	return s.Sync(s.config.TargetBlock)
 }
 
 // Stop terminates the synchronization service and stop all background activities.

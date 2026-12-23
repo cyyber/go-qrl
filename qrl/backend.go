@@ -35,7 +35,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
-	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/internal/shutdowncheck"
 	"github.com/theQRL/go-qrl/internal/version"
@@ -72,7 +71,6 @@ type QRL struct {
 	// DB interfaces
 	chainDb qrldb.Database // Block chain database
 
-	eventMux       *event.TypeMux
 	engine         consensus.Engine
 	accountManager *accounts.Manager
 
@@ -150,7 +148,6 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	qrl := &QRL{
 		config:            config,
 		chainDb:           chainDb,
-		eventMux:          stack.EventMux(),
 		accountManager:    stack.AccountManager(),
 		engine:            engine,
 		closeBloomHandler: make(chan struct{}),
@@ -217,7 +214,6 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		Network:        networkID,
 		Sync:           config.SyncMode,
 		BloomCache:     uint64(cacheLimit),
-		EventMux:       qrl.eventMux,
 		RequiredBlocks: config.RequiredBlocks,
 	}); err != nil {
 		return nil, err
@@ -287,7 +283,7 @@ func (s *QRL) APIs() []rpc.API {
 			Service:   NewMinerAPI(s),
 		}, {
 			Namespace: "qrl",
-			Service:   downloader.NewDownloaderAPI(s.handler.downloader, s.blockchain, s.eventMux),
+			Service:   downloader.NewDownloaderAPI(s.handler.downloader, s.blockchain),
 		}, {
 			Namespace: "admin",
 			Service:   NewAdminAPI(s),
@@ -367,7 +363,6 @@ func (s *QRL) Stop() error {
 	s.shutdownTracker.Stop()
 
 	s.chainDb.Close()
-	s.eventMux.Stop()
 
 	return nil
 }
