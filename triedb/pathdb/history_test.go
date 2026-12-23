@@ -103,7 +103,7 @@ func TestEncodeDecodeHistory(t *testing.T) {
 	}
 }
 
-func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, id uint64, root common.Hash512, exist bool) {
+func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer qrldb.AncientReader, id uint64, root common.Hash512, exist bool) {
 	blob := rawdb.ReadStateHistoryMeta(freezer, id)
 	if exist && len(blob) == 0 {
 		t.Fatalf("Failed to load trie history, %d", id)
@@ -119,7 +119,7 @@ func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.Resettab
 	}
 }
 
-func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, from, to uint64, roots []common.Hash512, exist bool) {
+func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer qrldb.AncientReader, from, to uint64, roots []common.Hash512, exist bool) {
 	for i, j := from, 0; i <= to; i, j = i+1, j+1 {
 		checkHistory(t, db, freezer, i, roots[j], exist)
 	}
@@ -130,7 +130,7 @@ func TestTruncateHeadHistory(t *testing.T) {
 		roots      []common.Hash512
 		hs         = makeHistories(10)
 		db         = rawdb.NewMemoryDatabase()
-		freezer, _ = openFreezer(t.TempDir(), false)
+		freezer, _ = rawdb.NewStateFreezer(t.TempDir(), false)
 	)
 	defer freezer.Close()
 
@@ -158,7 +158,7 @@ func TestTruncateTailHistory(t *testing.T) {
 		roots      []common.Hash512
 		hs         = makeHistories(10)
 		db         = rawdb.NewMemoryDatabase()
-		freezer, _ = openFreezer(t.TempDir(), false)
+		freezer, _ = rawdb.NewStateFreezer(t.TempDir(), false)
 	)
 	defer freezer.Close()
 
@@ -201,7 +201,7 @@ func TestTruncateTailHistories(t *testing.T) {
 			roots      []common.Hash512
 			hs         = makeHistories(10)
 			db         = rawdb.NewMemoryDatabase()
-			freezer, _ = openFreezer(t.TempDir()+fmt.Sprintf("%d", i), false)
+			freezer, _ = rawdb.NewStateFreezer(t.TempDir()+fmt.Sprintf("%d", i), false)
 		)
 		defer freezer.Close()
 
@@ -229,7 +229,7 @@ func TestTruncateOutOfRange(t *testing.T) {
 	var (
 		hs         = makeHistories(10)
 		db         = rawdb.NewMemoryDatabase()
-		freezer, _ = openFreezer(t.TempDir(), false)
+		freezer, _ = rawdb.NewStateFreezer(t.TempDir(), false)
 	)
 	defer freezer.Close()
 
@@ -267,11 +267,6 @@ func TestTruncateOutOfRange(t *testing.T) {
 			t.Errorf("Unexpected error, want: %v, got: %v", c.expErr, gotErr)
 		}
 	}
-}
-
-// openFreezer initializes the freezer instance for storing state histories.
-func openFreezer(datadir string, readOnly bool) (*rawdb.ResettableFreezer, error) {
-	return rawdb.NewStateFreezer(datadir, readOnly)
 }
 
 func compareSet[k comparable](a, b map[k][]byte) bool {
