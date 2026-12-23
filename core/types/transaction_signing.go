@@ -202,21 +202,7 @@ func (s ZondSigner) AuthValues(tx *Transaction, sig, pk, desc, extraParams []byt
 func (s ZondSigner) Hash(tx *Transaction, descriptor []byte, extraParams []byte) common.Hash512 {
 	switch tx.Type() {
 	case DynamicFeeTxType:
-		return prefixedRlpHash(
-			tx.Type(),
-			[]any{
-				s.ChainId,
-				tx.Nonce(),
-				tx.GasTipCap(),
-				tx.GasFeeCap(),
-				tx.Gas(),
-				tx.To(),
-				tx.Value(),
-				tx.Data(),
-				tx.AccessList(),
-				descriptor,
-				extraParams,
-			})
+		return tx.inner.sigHash(s.ChainId, descriptor, extraParams)
 	default:
 		// This _should_ not happen, but in case someone sends in a bad
 		// json struct via RPC, it's probably more prudent to return an
