@@ -18,6 +18,7 @@ package vm
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"math/big"
 	"sort"
@@ -114,6 +115,48 @@ func TestCreateGas(t *testing.T) {
 				t.Errorf("test %d: gas used mismatch: have %v, want %v", i, gasUsed, tt.gasUsed)
 			}
 		}
+	}
+}
+
+// TestDynamicGasErrors checks that a failing dynamic gas calculation keeps its
+// reason, still counts as out of gas and still consumes all gas.
+func TestDynamicGasErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		code string
+		gas  uint64
+		want string
+	}{
+		{"sstore below the sentry", "0x6001600055", params.SstoreSentryGasEIP2200 + 6, "out of gas: not enough gas for reentrancy sentry"},
+		{"create, init code too large", "0x61C00160006000f0", 100_000, "out of gas: max initcode size exceeded: size 49153"},
+		{"create2, init code too large", "0x600061C00160006000f5", 100_000, "out of gas: max initcode size exceeded: size 49153"},
+		{"plain out of gas", "0x6001600055", 5_000, "out of gas"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			address := common.BytesToAddress([]byte("contract"))
+			statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+			statedb.CreateAccount(address)
+			statedb.SetCode(address, hexutil.MustDecode(tt.code))
+			statedb.Finalise(true)
+			statedb.AddAddressToAccessList(address)
+			vmctx := BlockContext{
+				CanTransfer: func(StateDB, common.Address, *big.Int) bool { return true },
+				Transfer:    func(StateDB, common.Address, common.Address, *big.Int) {},
+				BlockNumber: big.NewInt(0),
+			}
+			qrvm := NewQRVM(vmctx, TxContext{}, statedb, params.AllBeaconProtocolChanges, Config{})
+			_, gas, err := qrvm.Call(AccountRef(common.Address{}), address, nil, tt.gas, new(big.Int))
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("error mismatch: have %v, want %s", err, tt.want)
+			}
+			if !errors.Is(err, ErrOutOfGas) {
+				t.Errorf("error %v is not ErrOutOfGas", err)
+			}
+			if gas != 0 {
+				t.Errorf("gas left: have %d, want 0", gas)
+			}
+		})
 	}
 }
 

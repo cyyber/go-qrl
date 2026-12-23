@@ -17,6 +17,8 @@
 package vm
 
 import (
+	"fmt"
+
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/crypto"
@@ -195,7 +197,10 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 			var dynamicCost uint64
 			dynamicCost, err = operation.dynamicGas(in.qrvm, contract, stack, mem, memorySize)
 			cost += dynamicCost // for tracing
-			if err != nil || !contract.UseGas(dynamicCost) {
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrOutOfGas, err)
+			}
+			if !contract.UseGas(dynamicCost) {
 				return nil, ErrOutOfGas
 			}
 		}
