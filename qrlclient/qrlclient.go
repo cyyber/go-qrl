@@ -604,6 +604,28 @@ func (qc *Client) EstimateGas(ctx context.Context, msg qrl.CallMsg) (uint64, err
 	return uint64(hex), nil
 }
 
+// EstimateGasAtBlock is almost the same as EstimateGas except that it selects the block height
+// instead of using the remote RPC's default state for gas estimation.
+func (qc *Client) EstimateGasAtBlock(ctx context.Context, msg qrl.CallMsg, blockNumber *big.Int) (uint64, error) {
+	var hex hexutil.Uint64
+	err := qc.c.CallContext(ctx, &hex, "qrl_estimateGas", toCallArg(msg), toBlockNumArg(blockNumber))
+	if err != nil {
+		return 0, err
+	}
+	return uint64(hex), nil
+}
+
+// EstimateGasAtBlockHash is almost the same as EstimateGas except that it selects the block
+// hash instead of using the remote RPC's default state for gas estimation.
+func (qc *Client) EstimateGasAtBlockHash(ctx context.Context, msg qrl.CallMsg, blockHash common.Hash512) (uint64, error) {
+	var hex hexutil.Uint64
+	err := qc.c.CallContext(ctx, &hex, "qrl_estimateGas", toCallArg(msg), rpc.BlockNumberOrHashWithHash(blockHash, false))
+	if err != nil {
+		return 0, err
+	}
+	return uint64(hex), nil
+}
+
 // SendTransaction injects a signed transaction into the pending pool for execution.
 //
 // If the transaction was a contract creation use the TransactionReceipt method to get the
