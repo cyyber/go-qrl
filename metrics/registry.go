@@ -10,18 +10,18 @@ import (
 )
 
 // ErrDuplicateMetric is the error returned by Registry.Register when a metric
-// already exists.  If you mean to Register that metric you must first
+// already exists. If you mean to Register that metric you must first
 // Unregister the existing metric.
 var ErrDuplicateMetric = errors.New("duplicate metric")
 
 // A Registry holds references to a set of metrics by name and can iterate
 // over them, calling callback functions provided by the user.
 //
-// This is an interface so as to encourage other structs to implement
+// This is an interface to encourage other structs to implement
 // the Registry API as appropriate.
 type Registry interface {
 
-	// Call the given function for each registered metric.
+	// Each calls the given function for each registered metric.
 	Each(func(string, any))
 
 	// Get the metric by the given name or nil if none is registered.
@@ -30,7 +30,7 @@ type Registry interface {
 	// GetAll metrics in the Registry.
 	GetAll() map[string]map[string]any
 
-	// Gets an existing metric or registers the given one.
+	// GetOrRegister gets an existing metric or registers the given one.
 	// The interface can be the metric to register if not found in registry,
 	// or a function returning the metric for lazy instantiation.
 	GetOrRegister(string, any) any
@@ -38,7 +38,7 @@ type Registry interface {
 	// Register the given metric under the given name.
 	Register(string, any) error
 
-	// Run all registered healthchecks.
+	// RunHealthchecks runs all registered healthchecks.
 	RunHealthchecks()
 
 	// Unregister the metric with the given name.
@@ -49,7 +49,7 @@ type orderedRegistry struct {
 	StandardRegistry
 }
 
-// Call the given function for each registered metric.
+// Each calls the given function for each registered metric.
 func (r *orderedRegistry) Each(f func(string, any)) {
 	var names []string
 	reg := r.registered()
@@ -72,13 +72,13 @@ func NewOrderedRegistry() Registry {
 	return new(orderedRegistry)
 }
 
-// The standard implementation of a Registry uses sync.map
+// StandardRegistry is the standard implementation of a Registry. It uses a sync.Map
 // of names to metrics.
 type StandardRegistry struct {
 	metrics sync.Map
 }
 
-// Call the given function for each registered metric.
+// Each calls the given function for each registered metric.
 func (r *StandardRegistry) Each(f func(string, any)) {
 	for name, i := range r.registered() {
 		f(name, i)
@@ -91,8 +91,8 @@ func (r *StandardRegistry) Get(name string) any {
 	return item
 }
 
-// Gets an existing metric or creates and registers a new one. Threadsafe
-// alternative to calling Get and Register on failure.
+// GetOrRegister gets an existing metric or creates and registers a new one.
+// It is a thread-safe alternative to calling Get and Register on failure.
 // The interface can be the metric to register if not found in registry,
 // or a function returning the metric for lazy instantiation.
 func (r *StandardRegistry) GetOrRegister(name string, i any) any {
@@ -111,7 +111,7 @@ func (r *StandardRegistry) GetOrRegister(name string, i any) any {
 	return item
 }
 
-// Register the given metric under the given name.  Returns a ErrDuplicateMetric
+// Register the given metric under the given name. Returns ErrDuplicateMetric
 // if a metric by the given name is already registered.
 func (r *StandardRegistry) Register(name string, i any) error {
 	// fast path
@@ -130,7 +130,7 @@ func (r *StandardRegistry) Register(name string, i any) error {
 	return nil
 }
 
-// Run all registered healthchecks.
+// RunHealthchecks runs all registered healthchecks.
 func (r *StandardRegistry) RunHealthchecks() {
 	r.metrics.Range(func(key, value any) bool {
 		if h, ok := value.(*Healthcheck); ok {
@@ -274,7 +274,7 @@ func NewPrefixedChildRegistry(parent Registry, prefix string) Registry {
 	}
 }
 
-// Call the given function for each registered metric.
+// Each calls the given function for each registered metric.
 func (r *PrefixedRegistry) Each(fn func(string, any)) {
 	wrappedFn := func(prefix string) func(string, any) {
 		return func(name string, iface any) {
@@ -306,7 +306,7 @@ func (r *PrefixedRegistry) Get(name string) any {
 	return r.underlying.Get(realName)
 }
 
-// Gets an existing metric or registers the given one.
+// GetOrRegister gets an existing metric or registers the given one.
 // The interface can be the metric to register if not found in registry,
 // or a function returning the metric for lazy instantiation.
 func (r *PrefixedRegistry) GetOrRegister(name string, metric any) any {
@@ -320,7 +320,7 @@ func (r *PrefixedRegistry) Register(name string, metric any) error {
 	return r.underlying.Register(realName, metric)
 }
 
-// Run all registered healthchecks.
+// RunHealthchecks runs all registered healthchecks.
 func (r *PrefixedRegistry) RunHealthchecks() {
 	r.underlying.RunHealthchecks()
 }
@@ -340,7 +340,7 @@ var (
 	DefaultRegistry = NewRegistry()
 )
 
-// Call the given function for each registered metric.
+// Each calls the given function for each registered metric.
 func Each(f func(string, any)) {
 	DefaultRegistry.Each(f)
 }
@@ -350,19 +350,19 @@ func Get(name string) any {
 	return DefaultRegistry.Get(name)
 }
 
-// Gets an existing metric or creates and registers a new one. Threadsafe
-// alternative to calling Get and Register on failure.
+// GetOrRegister gets an existing metric or creates and registers a new one.
+// It is a thread-safe alternative to calling Get and Register on failure.
 func GetOrRegister(name string, i any) any {
 	return DefaultRegistry.GetOrRegister(name, i)
 }
 
-// Register the given metric under the given name.  Returns a ErrDuplicateMetric
+// Register the given metric under the given name. Returns ErrDuplicateMetric
 // if a metric by the given name is already registered.
 func Register(name string, i any) error {
 	return DefaultRegistry.Register(name, i)
 }
 
-// Register the given metric under the given name.  Panics if a metric by the
+// MustRegister registers the given metric under the given name. It panics if a metric by the
 // given name is already registered.
 func MustRegister(name string, i any) {
 	if err := Register(name, i); err != nil {
@@ -370,7 +370,7 @@ func MustRegister(name string, i any) {
 	}
 }
 
-// Run all registered healthchecks.
+// RunHealthchecks runs all registered healthchecks.
 func RunHealthchecks() {
 	DefaultRegistry.RunHealthchecks()
 }
