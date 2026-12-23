@@ -192,6 +192,10 @@ var (
 		Usage: "Max number of elements (0 = no limit)",
 		Value: 0,
 	}
+	AccountFlag = &cli.StringFlag{
+		Name:  "account",
+		Usage: "Specifies the account address or hash to traverse a single storage trie",
+	}
 
 	defaultSyncMode = qrlconfig.Defaults.SyncMode
 	SnapshotFlag    = &cli.BoolFlag{
