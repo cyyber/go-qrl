@@ -174,7 +174,7 @@ func TestUDPv5_talkRequestToIDE2E(t *testing.T) {
 	defer nodeA.Close()
 	nodeB := startLocalhostV5(t, Config{})
 	defer nodeB.Close()
-	nodeB.RegisterTalkHandler("test", func(id qnode.ID, addr *net.UDPAddr, message []byte) []byte {
+	nodeB.RegisterTalkHandler("test", func(n *qnode.Node, addr *net.UDPAddr, message []byte) []byte {
 		return append([]byte("re: "), message...)
 	})
 
@@ -1465,7 +1465,7 @@ func TestUDPv5_talkHandling(t *testing.T) {
 	defer test.close()
 
 	var recvMessage []byte
-	test.udp.RegisterTalkHandler("test", func(id qnode.ID, addr *net.UDPAddr, message []byte) []byte {
+	test.udp.RegisterTalkHandler("test", func(n *qnode.Node, addr *net.UDPAddr, message []byte) []byte {
 		recvMessage = message
 		return []byte("test response")
 	})
@@ -1935,6 +1935,10 @@ func (c *testCodec) Decode(input []byte, addr string) (qnode.ID, *qnode.Node, v5
 		return qnode.ID{}, nil, nil, err
 	}
 	return frame.NodeID, nil, p, nil
+}
+
+func (c *testCodec) SessionNode(id qnode.ID, addr string) *qnode.Node {
+	return c.test.nodesByID[id].Node()
 }
 
 func (c *testCodec) decodeFrame(input []byte) (frame testCodecFrame, p v5wire.Packet, err error) {
