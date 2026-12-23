@@ -428,7 +428,9 @@ func (qrvm *QRVM) initNewContract(contract *Contract, address common.Address) ([
 		return ret, ErrCodeStoreOutOfGas
 	}
 
-	qrvm.StateDB.SetCode(address, ret)
+	if len(ret) > 0 {
+		qrvm.StateDB.SetCode(address, ret)
+	}
 	return ret, nil
 }
 
