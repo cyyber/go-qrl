@@ -23,12 +23,11 @@ import (
 	"crypto/sha512"
 	"encoding/binary"
 	"errors"
-	gomath "math"
+	"math"
 	"math/big"
 
 	pkgerrors "github.com/pkg/errors"
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto"
 	"github.com/theQRL/go-qrl/params"
 	cryptomldsa87 "github.com/theQRL/go-qrllib/crypto/ml_dsa_87"
@@ -454,8 +453,8 @@ func (*shake256hash) RequiredGas(input []byte) uint64 {
 
 func shake256Gas(inputLength uint64) uint64 {
 	words := toWordSize(inputLength)
-	if words > (gomath.MaxUint64-params.Shake256BaseGas)/params.Shake256PerWordGas {
-		return gomath.MaxUint64
+	if words > (math.MaxUint64-params.Shake256BaseGas)/params.Shake256PerWordGas {
+		return math.MaxUint64
 	}
 	return words*params.Shake256PerWordGas + params.Shake256BaseGas
 }
@@ -474,8 +473,8 @@ func (*sha512hash) RequiredGas(input []byte) uint64 {
 
 func sha512Gas(inputLength uint64) uint64 {
 	words := toWordSize(inputLength)
-	if words > (gomath.MaxUint64-params.Sha512BaseGas)/params.Sha512PerWordGas {
-		return gomath.MaxUint64
+	if words > (math.MaxUint64-params.Sha512BaseGas)/params.Sha512PerWordGas {
+		return math.MaxUint64
 	}
 	return words*params.Sha512PerWordGas + params.Sha512BaseGas
 }
@@ -551,7 +550,12 @@ func (c *bigModExp) RequiredGas(input []byte) uint64 {
 	}
 	adjExpLen.Add(adjExpLen, big.NewInt(int64(msb)))
 	// Calculate the gas cost of the operation
-	gas := new(big.Int).Set(math.BigMax(modLen, baseLen))
+	gas := new(big.Int)
+	if modLen.Cmp(baseLen) < 0 {
+		gas.Set(baseLen)
+	} else {
+		gas.Set(modLen)
+	}
 
 	// EIP-7883 has four changes over EIP-2565
 	// 1. Different multComplexity (inlined here)
@@ -572,10 +576,12 @@ func (c *bigModExp) RequiredGas(input []byte) uint64 {
 	}
 	// 2. Different multiplier (16) for exponents longer than 32 bytes
 	// (applied to the adjusted exponent length above)
-	gas.Mul(gas, math.BigMax(adjExpLen, big1))
+	if adjExpLen.Cmp(big1) > 0 {
+		gas.Mul(gas, adjExpLen)
+	}
 	// 3. No divisor (`GQUADDIVISOR`)
 	if gas.BitLen() > 64 {
-		return gomath.MaxUint64
+		return math.MaxUint64
 	}
 	// 4. Minimum price of 500 gas
 	if gas.Uint64() < 500 {
