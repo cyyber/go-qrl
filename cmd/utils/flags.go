@@ -1672,7 +1672,7 @@ func SetDNSDiscoveryDefaults(cfg *qrlconfig.Config, genesis common.Hash512) {
 }
 
 // RegisterQRLService adds a QRL client to the stack.
-func RegisterQRLService(stack *node.Node, cfg *qrlconfig.Config) (qrlapi.Backend, *qrl.QRL) {
+func RegisterQRLService(stack *node.Node, cfg *qrlconfig.Config) (*qrl.QRLAPIBackend, *qrl.QRL) {
 	backend, err := qrl.New(stack, cfg)
 	if err != nil {
 		Fatalf("Failed to register the QRL service: %v", err)
@@ -1682,7 +1682,7 @@ func RegisterQRLService(stack *node.Node, cfg *qrlconfig.Config) (qrlapi.Backend
 }
 
 // RegisterQRLStatsService configures the QRL Stats daemon and adds it to the node.
-func RegisterQRLStatsService(stack *node.Node, backend qrlapi.Backend, url string) {
+func RegisterQRLStatsService(stack *node.Node, backend *qrl.QRLAPIBackend, url string) {
 	if err := qrlstats.New(stack, backend, backend.Engine(), url); err != nil {
 		Fatalf("Failed to register the QRL Stats service: %v", err)
 	}
