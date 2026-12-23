@@ -628,11 +628,11 @@ func (api *BlockChainAPI) GetBlockReceipts(ctx context.Context, blockNrOrHash rp
 // if statDiff is set, all diff will be applied first and then execute the call
 // message.
 type OverrideAccount struct {
-	Nonce     *hexutil.Uint64                              `json:"nonce"`
-	Code      *hexutil.Bytes                               `json:"code"`
-	Balance   **hexutil.Big                                `json:"balance"`
-	State     *map[common.StorageKey]common.StorageValue64 `json:"state"`
-	StateDiff *map[common.StorageKey]common.StorageValue64 `json:"stateDiff"`
+	Nonce     *hexutil.Uint64                             `json:"nonce"`
+	Code      *hexutil.Bytes                              `json:"code"`
+	Balance   *hexutil.Big                                `json:"balance"`
+	State     map[common.StorageKey]common.StorageValue64 `json:"state"`
+	StateDiff map[common.StorageKey]common.StorageValue64 `json:"stateDiff"`
 }
 
 // StateOverride is the collection of overridden accounts.
@@ -654,18 +654,18 @@ func (diff *StateOverride) Apply(state *state.StateDB) error {
 		}
 		// Override account balance.
 		if account.Balance != nil {
-			state.SetBalance(addr, (*big.Int)(*account.Balance))
+			state.SetBalance(addr, (*big.Int)(account.Balance))
 		}
 		if account.State != nil && account.StateDiff != nil {
 			return &invalidParamsError{fmt.Sprintf("account %s has both 'state' and 'stateDiff'", addr.Hex())}
 		}
 		// Replace entire state if caller requires.
 		if account.State != nil {
-			state.SetStorage(addr, *account.State)
+			state.SetStorage(addr, account.State)
 		}
 		// Apply state diff into specified accounts.
 		if account.StateDiff != nil {
-			for key, value := range *account.StateDiff {
+			for key, value := range account.StateDiff {
 				state.SetState(addr, key, value)
 			}
 		}

@@ -785,7 +785,7 @@ func TestTracingWithOverrides(t *testing.T) {
 							byte(vm.PUSH1), 32,
 							byte(vm.RETURN),
 						}),
-						StateDiff: &map[common.StorageKey]common.StorageValue64{
+						StateDiff: map[common.StorageKey]common.StorageValue64{
 							common.HexToHash512("0x03"): common.HexToStorageValue64("0x11"),
 						},
 					},
@@ -839,9 +839,9 @@ func newAccounts(n int) (accounts []Account) {
 	return accounts
 }
 
-func newRPCBalance(balance *big.Int) **hexutil.Big {
+func newRPCBalance(balance *big.Int) *hexutil.Big {
 	rpcBalance := (*hexutil.Big)(balance)
-	return &rpcBalance
+	return rpcBalance
 }
 
 func newRPCBytes(bytes []byte) *hexutil.Bytes {
@@ -849,7 +849,7 @@ func newRPCBytes(bytes []byte) *hexutil.Bytes {
 	return &rpcBytes
 }
 
-func newStates(keys []common.Hash, vals []common.Hash) *map[common.StorageKey]common.StorageValue64 {
+func newStates(keys []common.Hash, vals []common.Hash) map[common.StorageKey]common.StorageValue64 {
 	if len(keys) != len(vals) {
 		panic("invalid input")
 	}
@@ -857,7 +857,7 @@ func newStates(keys []common.Hash, vals []common.Hash) *map[common.StorageKey]co
 	for i := range keys {
 		m[common.BytesToHash512(keys[i][:])] = common.BytesToStorageValue64(vals[i].Bytes())
 	}
-	return &m
+	return m
 }
 
 func TestTraceChain(t *testing.T) {
