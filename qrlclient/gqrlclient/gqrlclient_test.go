@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math/big"
+	"strings"
 	"testing"
 
 	qrl "github.com/theQRL/go-qrl"
@@ -185,18 +186,30 @@ func testAccessList(t *testing.T, client *rpc.Client) {
 		GasFeeCap: big.NewInt(100000000000),
 		Value:     big.NewInt(1),
 	}
-	al, gas, vmErr, err := zc.CreateAccessList(t.Context(), msg)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if vmErr != "" {
-		t.Fatalf("unexpected vm error: %v", vmErr)
-	}
-	if gas != 21000 {
-		t.Fatalf("unexpected gas used: %v", gas)
-	}
-	if len(*al) != 0 {
-		t.Fatalf("unexpected length of accesslist: %v", len(*al))
+	lowFee, noFee := msg, msg
+	lowFee.GasFeeCap, lowFee.GasTipCap = big.NewInt(1), new(big.Int)
+	noFee.GasFeeCap = nil
+	for i, tc := range []struct {
+		msg     qrl.CallMsg
+		wantErr string
+	}{
+		{msg: msg},
+		{msg: lowFee, wantErr: "max fee per gas less than block base fee"},
+		{msg: noFee},
+	} {
+		al, gas, vmErr, err := zc.CreateAccessList(t.Context(), tc.msg)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("test %d: wrong error: %v", i, err)
+			}
+			continue
+		}
+		if err != nil || vmErr != "" {
+			t.Fatalf("test %d: unexpected error: %v, vm error: %s", i, err, vmErr)
+		}
+		if gas != 21000 || len(*al) != 0 {
+			t.Fatalf("test %d: wrong gas or access list: %v, %v", i, gas, *al)
+		}
 	}
 	// Test reverting transaction
 	msg = qrl.CallMsg{
@@ -207,14 +220,14 @@ func testAccessList(t *testing.T, client *rpc.Client) {
 		Value:     big.NewInt(1),
 		Data:      common.FromHex("0x608060806080608155fd"),
 	}
-	al, gas, vmErr, err = zc.CreateAccessList(t.Context(), msg)
+	al, gas, vmErr, err := zc.CreateAccessList(t.Context(), msg)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if vmErr == "" {
-		t.Fatalf("wanted vmErr, got none")
+	if vmErr != "execution reverted" {
+		t.Fatalf("unexpected vm error: %v", vmErr)
 	}
-	if gas == 21000 {
+	if gas != 77486 {
 		t.Fatalf("unexpected gas used: %v", gas)
 	}
 	if len(*al) != 1 || al.StorageKeys() != 1 {
