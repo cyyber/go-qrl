@@ -27,7 +27,6 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
@@ -37,14 +36,6 @@ import (
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/tests"
 )
-
-type callContext struct {
-	Number   math.HexOrDecimal64   `json:"number"`
-	Time     math.HexOrDecimal64   `json:"timestamp"`
-	GasLimit math.HexOrDecimal64   `json:"gasLimit"`
-	Miner    common.Address        `json:"miner"`
-	BaseFee  *math.HexOrDecimal256 `json:"baseFeePerGas"`
-}
 
 // callLog is the result of LOG opCode
 type callLog struct {
@@ -72,11 +63,8 @@ type callTrace struct {
 
 // callTracerTest defines a single test to check the call tracer against.
 type callTracerTest struct {
-	Genesis      *core.Genesis   `json:"genesis"`
-	Context      *callContext    `json:"context"`
-	Input        string          `json:"input"`
-	TracerConfig json.RawMessage `json:"tracerConfig"`
-	Result       *callTrace      `json:"result"`
+	tracerTestEnv
+	Result *callTrace `json:"result"`
 }
 
 // TestCallTracerNative scans testdata/call_tracer/*.json and runs the
