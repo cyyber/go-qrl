@@ -56,11 +56,11 @@ import (
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl"
-	"github.com/theQRL/go-qrl/qrl/catalyst"
 	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/filters"
 	"github.com/theQRL/go-qrl/qrl/gasprice"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
+	"github.com/theQRL/go-qrl/qrl/syncer"
 	"github.com/theQRL/go-qrl/qrl/tracers"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/remotedb"
@@ -1713,10 +1713,14 @@ func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconf
 	return filterSystem
 }
 
-// RegisterFullSyncTester adds the full-sync tester service into node.
-func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash512, exitWhenSynced bool) {
-	catalyst.RegisterFullSyncTester(stack, qrl, target, exitWhenSynced)
-	log.Info("Registered full-sync tester", "hash", target, "exitWhenSynced", exitWhenSynced)
+// RegisterSyncOverrideService adds the synchronization override service into node.
+func RegisterSyncOverrideService(stack *node.Node, qrl *qrl.QRL, target common.Hash512, exitWhenSynced bool) {
+	if target != (common.Hash512{}) {
+		log.Info("Registered sync override service", "hash", target, "exitWhenSynced", exitWhenSynced)
+	} else {
+		log.Info("Registered sync override service")
+	}
+	syncer.Register(stack, qrl, target, exitWhenSynced)
 }
 
 // SetupMetrics configures the metrics system.
