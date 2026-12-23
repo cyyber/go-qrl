@@ -17,8 +17,8 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -39,6 +39,8 @@ var RunFlag = &cli.StringFlag{
 }
 
 var blockTestCommand = &cli.Command{
+	Description: "Pass a test file as an argument or supply one filename per line on standard input.",
+
 	Action:    blockTestCmd,
 	Name:      "blocktest",
 	Usage:     "Executes the given blockchain tests",
@@ -47,8 +49,27 @@ var blockTestCommand = &cli.Command{
 }
 
 func blockTestCmd(ctx *cli.Context) error {
-	if len(ctx.Args().First()) == 0 {
-		return errors.New("path-to-test argument required")
+	if path := ctx.Args().First(); path != "" {
+		return runBlockTest(ctx, path)
+	}
+	// Otherwise, read filenames from stdin and execute back-to-back.
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		fname := scanner.Text()
+		if fname == "" {
+			return nil
+		}
+		if err := runBlockTest(ctx, fname); err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
+}
+
+func runBlockTest(ctx *cli.Context, fname string) error {
+	src, err := os.ReadFile(fname)
+	if err != nil {
+		return err
 	}
 	var tracer vm.QRVMLogger
 	// Configure the QRVM logger
@@ -59,11 +80,6 @@ func blockTestCmd(ctx *cli.Context) error {
 			DisableStorage:   ctx.Bool(DisableStorageFlag.Name),
 			EnableReturnData: !ctx.Bool(DisableReturnDataFlag.Name),
 		}, os.Stderr)
-	}
-	// Load the test content from the input file
-	src, err := os.ReadFile(ctx.Args().First())
-	if err != nil {
-		return err
 	}
 	var tests map[string]tests.BlockTest
 	if err = json.Unmarshal(src, &tests); err != nil {
