@@ -1,8 +1,13 @@
 package tracetest
 
 import (
+	"encoding/json"
 	"strings"
 	"unicode"
+
+	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/common/math"
+	"github.com/theQRL/go-qrl/core"
 
 	// Force-load native and js packages, to trigger registration
 	_ "github.com/theQRL/go-qrl/qrl/tracers/js"
@@ -27,6 +32,8 @@ var makeTest = function(tx, rewind) {
   delete genesis.size;
   delete genesis.transactions;
   delete genesis.transactionsRoot;
+  delete genesis.withdrawals;
+  delete genesis.withdrawalsRoot;
 
   genesis.gasLimit  = genesis.gasLimit.toString();
   genesis.number    = genesis.number.toString();
@@ -66,4 +73,21 @@ func camel(str string) string {
 		pieces[i] = string(unicode.ToUpper(rune(pieces[i][0]))) + pieces[i][1:]
 	}
 	return strings.Join(pieces, "")
+}
+
+// traceContext defines a context used to construct the block context
+type traceContext struct {
+	Number   math.HexOrDecimal64   `json:"number"`
+	Time     math.HexOrDecimal64   `json:"timestamp"`
+	GasLimit math.HexOrDecimal64   `json:"gasLimit"`
+	Miner    common.Address        `json:"miner"`
+	BaseFee  *math.HexOrDecimal256 `json:"baseFeePerGas"`
+}
+
+// tracerTestEnv defines a tracer test required fields
+type tracerTestEnv struct {
+	Genesis      *core.Genesis   `json:"genesis"`
+	Context      *traceContext   `json:"context"`
+	Input        string          `json:"input"`
+	TracerConfig json.RawMessage `json:"tracerConfig"`
 }
