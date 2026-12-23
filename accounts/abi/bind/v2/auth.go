@@ -19,7 +19,6 @@ package bind
 import (
 	"context"
 	"errors"
-	"io"
 	"math/big"
 
 	"github.com/theQRL/go-qrl/accounts"
@@ -31,31 +30,14 @@ import (
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 )
 
-// ErrNoChainID is returned whenever the user failed to specify a chain id.
-var ErrNoChainID = errors.New("no chain id specified")
-
 // ErrNotAuthorized is returned when an account is not properly unlocked.
 var ErrNotAuthorized = errors.New("not authorized to sign this account")
 
-// NewTransactorWithChainID is a utility method to easily create a transaction signer from
-// an encrypted json key stream and the associated passphrase.
-func NewTransactorWithChainID(keyin io.Reader, passphrase string, chainID *big.Int) (*TransactOpts, error) {
-	json, err := io.ReadAll(keyin)
-	if err != nil {
-		return nil, err
-	}
-	key, err := keystore.DecryptKey(json, passphrase)
-	if err != nil {
-		return nil, err
-	}
-	return NewKeyedTransactorWithChainID(key.Wallet, chainID)
-}
-
-// NewKeyStoreTransactorWithChainID is a utility method to easily create a transaction signer from
+// NewKeyStoreTransactor is a utility method to easily create a transaction signer from
 // a decrypted key from a keystore.
-func NewKeyStoreTransactorWithChainID(keystore *keystore.KeyStore, account accounts.Account, chainID *big.Int) (*TransactOpts, error) {
+func NewKeyStoreTransactor(keystore *keystore.KeyStore, account accounts.Account, chainID *big.Int) *TransactOpts {
 	if chainID == nil {
-		return nil, ErrNoChainID
+		panic("nil chainID")
 	}
 	signer := types.NewZondSigner(chainID)
 	return &TransactOpts{
@@ -80,14 +62,14 @@ func NewKeyStoreTransactorWithChainID(keystore *keystore.KeyStore, account accou
 			return tx.WithAuthValues(signer, signature, pk, desc, extraParams)
 		},
 		Context: context.Background(),
-	}, nil
+	}
 }
 
-// NewKeyedTransactorWithChainID is a utility method to easily create a transaction signer
+// NewKeyedTransactor is a utility method to easily create a transaction signer
 // from a single wallet.
-func NewKeyedTransactorWithChainID(w wallet.Wallet, chainID *big.Int) (*TransactOpts, error) {
+func NewKeyedTransactor(w wallet.Wallet, chainID *big.Int) *TransactOpts {
 	if chainID == nil {
-		return nil, ErrNoChainID
+		panic("nil chainID")
 	}
 	keyAddr := w.GetAddress()
 	signer := types.NewZondSigner(chainID)
@@ -107,7 +89,7 @@ func NewKeyedTransactorWithChainID(w wallet.Wallet, chainID *big.Int) (*Transact
 			return tx.WithAuthValues(signer, signature, pk[:], desc, extraParams)
 		},
 		Context: context.Background(),
-	}, nil
+	}
 }
 
 // NewClefTransactor is a utility method to easily create a transaction signer
