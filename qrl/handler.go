@@ -40,6 +40,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/fetcher"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
+	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
@@ -97,7 +98,7 @@ type handlerConfig struct {
 	Chain          *core.BlockChain          // Blockchain to serve data from
 	TxPool         txPool                    // Transaction pool to propagate from
 	Network        uint64                    // Network identifier to advertise
-	Sync           downloader.SyncMode       // Whether to snap or full sync
+	Sync           qrlconfig.SyncMode        // Whether to snap or full sync
 	BloomCache     uint64                    // Megabytes to alloc for snap sync bloom
 	EventMux       *event.TypeMux            // Legacy event mux, deprecate for `feed`
 	RequiredBlocks map[uint64]common.Hash512 // Hard coded map of required block hashes for sync challenges
@@ -155,7 +156,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 		handlerDoneCh:  make(chan struct{}),
 		handlerStartCh: make(chan struct{}),
 	}
-	if config.Sync == downloader.FullSync {
+	if config.Sync == qrlconfig.FullSync {
 		// The database seems empty as the current block is the genesis. Yet the snap
 		// block is ahead, so snap sync was enabled for this node at a certain point.
 		// The scenarios where this can happen is

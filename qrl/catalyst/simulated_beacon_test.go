@@ -32,7 +32,6 @@ import (
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl"
-	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 )
 
@@ -58,7 +57,7 @@ func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis, period 
 	for addr := range genesis.Alloc {
 		locals = append(locals, addr)
 	}
-	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig, TxPool: legacypool.Config{Locals: locals}}
+	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: qrlconfig.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig, TxPool: legacypool.Config{Locals: locals}}
 	qrlservice, err := qrl.New(n, qrlcfg)
 	if err != nil {
 		t.Fatal("can't create qrl service:", err)

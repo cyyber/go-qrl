@@ -42,7 +42,6 @@ import (
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl"
-	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/rpc"
 	"github.com/theQRL/go-qrl/trie"
@@ -429,7 +428,7 @@ func startQRLService(t *testing.T, genesis *core.Genesis, blocks []*types.Block,
 	}
 
 	mcfg := miner.DefaultConfig
-	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: mcfg}
+	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: qrlconfig.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: mcfg}
 	for _, mod := range mods {
 		mod(qrlcfg)
 	}
