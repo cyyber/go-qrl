@@ -587,7 +587,9 @@ func startRealServer(t *testing.T, cfg Config) *Server {
 	cfg.PrivateKey = newkey()
 	cfg.MaxPeers = 10
 	cfg.ListenAddr = "127.0.0.1:0"
-	cfg.Protocols = []Protocol{discard}
+	if cfg.Protocols == nil {
+		cfg.Protocols = []Protocol{discard}
+	}
 	cfg.Logger = testlog.Logger(t, log.LvlDebug)
 	srv := &Server{Config: cfg}
 	if err := srv.Start(); err != nil {
@@ -712,8 +714,13 @@ func TestServerDiscoveryDial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srvB := startRealServer(t, Config{Name: "B", BootstrapNodes: []*qnode.Node{bootnode}})
+	// The protocol provides the nodes found by discovery as dial candidates.
+	mix := qnode.NewFairMix(0)
+	proto := discard
+	proto.DialCandidates = mix
+	srvB := startRealServer(t, Config{Name: "B", BootstrapNodes: []*qnode.Node{bootnode}, Protocols: []Protocol{proto}})
 	defer srvB.Stop()
+	mix.AddSource(srvB.DiscV5.RandomNodes())
 
 	peerA := waitPeer(t, srvB, srvA.Self().ID())
 	if peerA.Inbound() {

@@ -93,19 +93,7 @@ type Backend interface {
 }
 
 // MakeProtocols constructs the P2P protocol definitions for `snap`.
-func MakeProtocols(backend Backend, dnsdisc qnode.Iterator) []p2p.Protocol {
-	// Filter the discovery iterator for nodes advertising snap support. A node
-	// list names a node by its ID and endpoint, without the record of the node,
-	// which leaves nothing to check here: such a node is a candidate because the
-	// snap list contains it.
-	dnsdisc = qnode.Filter(dnsdisc, func(n *qnode.Node) bool {
-		if !n.HasRecord() {
-			return true
-		}
-		var snap qnrEntry
-		return n.Load(&snap) == nil
-	})
-
+func MakeProtocols(backend Backend) []p2p.Protocol {
 	protocols := make([]p2p.Protocol, len(ProtocolVersions))
 	for i, version := range ProtocolVersions {
 		protocols[i] = p2p.Protocol{
@@ -124,8 +112,7 @@ func MakeProtocols(backend Backend, dnsdisc qnode.Iterator) []p2p.Protocol {
 			PeerInfo: func(id qnode.ID) any {
 				return backend.PeerInfo(id)
 			},
-			Attributes:     []qnr.Entry{&qnrEntry{}},
-			DialCandidates: dnsdisc,
+			Attributes: []qnr.Entry{&qnrEntry{}},
 		}
 	}
 	return protocols
