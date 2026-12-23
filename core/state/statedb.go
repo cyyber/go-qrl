@@ -123,11 +123,13 @@ type StateDB struct {
 	SnapshotStorageReads time.Duration
 	SnapshotCommits      time.Duration
 	TrieDBCommits        time.Duration
+	CodeReads            time.Duration
 
 	AccountUpdated int
 	StorageUpdated int
 	AccountDeleted int
 	StorageDeleted int
+	CodeLoaded     int // Number of contract code loads during the state transition
 
 	// Testing hooks
 	onCommit func(states *triestate.Set) // Hook invoked when commit is performed
