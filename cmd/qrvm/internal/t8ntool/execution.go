@@ -17,8 +17,10 @@
 package t8ntool
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/big"
+	"os"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/math"
@@ -40,6 +42,9 @@ import (
 type Prestate struct {
 	Env stEnv             `json:"env"`
 	Pre core.GenesisAlloc `json:"pre"`
+	// AllocPath, when non-empty, causes Apply to stream the alloc from disk
+	// instead of reading Pre, so the full map never materializes in memory.
+	AllocPath string `json:"-"`
 }
 
 // ExecutionResult contains the execution status after running a state test, any
@@ -109,8 +114,17 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		}
 		return h
 	}
+	var statedb *state.StateDB
+	if pre.AllocPath != "" {
+		var err error
+		statedb, err = MakePreStateStreaming(rawdb.NewMemoryDatabase(), pre.AllocPath)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	} else {
+		statedb = MakePreState(rawdb.NewMemoryDatabase(), pre.Pre)
+	}
 	var (
-		statedb     = MakePreState(rawdb.NewMemoryDatabase(), pre.Pre)
 		signer      = types.NewZondSigner(chainConfig.ChainID)
 		gaspool     = new(core.GasPool)
 		blockHash   = common.Hash512{0x13, 0x37}
@@ -276,6 +290,70 @@ func MakePreState(db qrldb.Database, accounts core.GenesisAlloc) *state.StateDB 
 		panic(fmt.Errorf("failed to reopen state after commit: %v", err))
 	}
 	return statedb
+}
+
+// MakePreStateStreaming is like MakePreState, but decodes the alloc from disk
+// one account at a time so the full map is never held in memory.
+func MakePreStateStreaming(db qrldb.Database, allocPath string) (*state.StateDB, error) {
+	sdb := state.NewDatabaseWithConfig(db, &triedb.Config{Preimages: true})
+	statedb, err := state.New(types.EmptyRootHash, sdb, nil)
+	if err != nil {
+		return nil, NewError(ErrorQRVM, fmt.Errorf("failed to create initial statedb: %v", err))
+	}
+
+	f, err := os.Open(allocPath)
+	if err != nil {
+		return nil, NewError(ErrorIO, fmt.Errorf("failed reading alloc file: %v", err))
+	}
+	defer f.Close()
+
+	dec := json.NewDecoder(f)
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, NewError(ErrorJson, fmt.Errorf("failed reading alloc opening token: %v", err))
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return nil, NewError(ErrorJson, fmt.Errorf("expected alloc object, got %v", tok))
+	}
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return nil, NewError(ErrorJson, fmt.Errorf("failed reading alloc key: %v", err))
+		}
+		keyStr, ok := keyTok.(string)
+		if !ok {
+			return nil, NewError(ErrorJson, fmt.Errorf("alloc key not a string: %v", keyTok))
+		}
+		var addr common.Address
+		if err := addr.UnmarshalText([]byte(keyStr)); err != nil {
+			return nil, NewError(ErrorJson, fmt.Errorf("invalid alloc address %q: %v", keyStr, err))
+		}
+		var acct core.GenesisAccount
+		if err := dec.Decode(&acct); err != nil {
+			return nil, NewError(ErrorJson, fmt.Errorf("failed decoding account %s: %v", keyStr, err))
+		}
+		statedb.SetCode(addr, acct.Code)
+		statedb.SetNonce(addr, acct.Nonce)
+		if acct.Balance != nil {
+			statedb.SetBalance(addr, acct.Balance)
+		}
+		for k, v := range acct.Storage {
+			statedb.SetState(addr, k, v)
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, NewError(ErrorJson, fmt.Errorf("failed reading alloc closing token: %v", err))
+	}
+
+	root, err := statedb.Commit(0, false)
+	if err != nil {
+		return nil, NewError(ErrorQRVM, fmt.Errorf("failed to commit initial state: %v", err))
+	}
+	statedb, err = state.New(root, sdb, nil)
+	if err != nil {
+		return nil, NewError(ErrorQRVM, fmt.Errorf("failed to reopen state after commit: %v", err))
+	}
+	return statedb, nil
 }
 
 func rlpHash(x any) (h common.Hash) {
