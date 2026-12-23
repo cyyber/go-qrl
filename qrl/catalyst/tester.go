@@ -24,7 +24,7 @@ import (
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/qrl"
-	"github.com/theQRL/go-qrl/qrl/downloader"
+	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 )
 
 // FullSyncTester is an auxiliary service that allows Gqrl to perform full sync
@@ -58,7 +58,7 @@ func (tester *FullSyncTester) Start() error {
 	tester.wg.Go(func() {
 		// Trigger beacon sync with the provided block hash as trusted
 		// chain head.
-		err := tester.backend.Downloader().BeaconDevSync(downloader.FullSync, tester.target, tester.closed)
+		err := tester.backend.Downloader().BeaconDevSync(qrlconfig.FullSync, tester.target, tester.closed)
 		if err != nil {
 			log.Info("Failed to trigger beacon sync", "err", err)
 		}
