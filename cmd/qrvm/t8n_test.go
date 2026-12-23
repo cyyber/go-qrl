@@ -260,6 +260,14 @@ var t8nTestCases = []t8nTestCase{
 		output: t8nOutput{alloc: true, result: true},
 		expOut: "exp.json",
 	},
+	{ // Example of rlp-transactions that cannot be decoded properly
+		base: "./testdata/30",
+		input: t8nInput{
+			"alloc.json", "txs_more.rlp", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
 }
 
 func TestT8n(t *testing.T) {
