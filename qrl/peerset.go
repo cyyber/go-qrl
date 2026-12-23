@@ -18,9 +18,10 @@ package qrl
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"sync"
 
-	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
@@ -190,19 +191,12 @@ func (ps *peerSet) peer(id string) *qrlPeer {
 	return ps.peers[id]
 }
 
-// peersWithoutTransaction retrieves a list of peers that do not have a given
-// transaction in their set of known hashes.
-func (ps *peerSet) peersWithoutTransaction(hash common.Hash512) []*qrlPeer {
+// all returns all current peers.
+func (ps *peerSet) all() []*qrlPeer {
 	ps.lock.RLock()
 	defer ps.lock.RUnlock()
 
-	list := make([]*qrlPeer, 0, len(ps.peers))
-	for _, p := range ps.peers {
-		if !p.KnownTransaction(hash) {
-			list = append(list, p)
-		}
-	}
-	return list
+	return slices.Collect(maps.Values(ps.peers))
 }
 
 // len returns if the current number of `qrl` peers in the set. Since the `snap`
