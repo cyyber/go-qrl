@@ -19,6 +19,7 @@ package types
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"sync/atomic"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/math"
+	"github.com/theQRL/go-qrl/crypto/pqcrypto"
 	"github.com/theQRL/go-qrl/rlp"
 )
 
@@ -251,6 +253,7 @@ func (tx *Transaction) Cost() *big.Int {
 
 // RawSignatureValue returns the signature value of the transaction.
 // The return values should not be modified by the caller.
+// The return value may be nil or zero-filled if the transaction is unsigned.
 func (tx *Transaction) RawSignatureValue() []byte {
 	return tx.inner.rawSignatureValue()
 }
@@ -376,6 +379,9 @@ func (tx *Transaction) WithAuthValues(signer Signer, sig, pk, desc, extraParams 
 	signature, publicKey, descriptor, extraParams, err := signer.AuthValues(tx, sig, pk, desc, extraParams)
 	if err != nil {
 		return nil, err
+	}
+	if signature == nil || publicKey == nil || descriptor == nil {
+		return nil, fmt.Errorf("%w: missing signature, public key or descriptor", pqcrypto.ErrBadSignature)
 	}
 	cpy := tx.inner.copy()
 	cpy.setAuthValues(signer.ChainID(), signature, publicKey, descriptor, extraParams)
