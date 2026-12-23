@@ -24,6 +24,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
@@ -39,10 +40,11 @@ func init() {
 type state = map[common.Address]*account
 
 type account struct {
-	Balance *big.Int                                 `json:"balance,omitempty"`
-	Code    []byte                                   `json:"code,omitempty"`
-	Nonce   uint64                                   `json:"nonce,omitempty"`
-	Storage map[common.Hash512]common.StorageValue64 `json:"storage,omitempty"`
+	Balance  *big.Int                                 `json:"balance,omitempty"`
+	Code     []byte                                   `json:"code,omitempty"`
+	CodeHash *common.Hash512                          `json:"codeHash,omitempty"`
+	Nonce    uint64                                   `json:"nonce,omitempty"`
+	Storage  map[common.Hash512]common.StorageValue64 `json:"storage,omitempty"`
 }
 
 func (a *account) exists() bool {
@@ -193,6 +195,7 @@ func (t *prestateTracer) CaptureTxEnd(restGas uint64) {
 		postAccount := &account{Storage: make(map[common.StorageKey]common.StorageValue64)}
 		newBalance := t.env.StateDB.GetBalance(addr)
 		newNonce := t.env.StateDB.GetNonce(addr)
+		newCodeHash := t.env.StateDB.GetCodeHash(addr)
 		newCode := t.env.StateDB.GetCode(addr)
 
 		if newBalance.Cmp(t.pre[addr].Balance) != 0 {
@@ -202,6 +205,19 @@ func (t *prestateTracer) CaptureTxEnd(restGas uint64) {
 		if newNonce != t.pre[addr].Nonce {
 			modified = true
 			postAccount.Nonce = newNonce
+		}
+		prevCodeHash := common.Hash512{}
+		if t.pre[addr].CodeHash != nil {
+			prevCodeHash = *t.pre[addr].CodeHash
+		}
+		// Empty code hashes are excluded from the prestate. Normalize
+		// the empty code hash to a zero hash to make it comparable.
+		if newCodeHash == types.EmptyCodeHash {
+			newCodeHash = common.Hash512{}
+		}
+		if newCodeHash != prevCodeHash {
+			modified = true
+			postAccount.CodeHash = &newCodeHash
 		}
 		if !bytes.Equal(newCode, t.pre[addr].Code) {
 			modified = true
@@ -277,12 +293,18 @@ func (t *prestateTracer) lookupAccount(addr common.Address) {
 		return
 	}
 
-	t.pre[addr] = &account{
+	acc := &account{
 		Balance: t.env.StateDB.GetBalance(addr),
 		Nonce:   t.env.StateDB.GetNonce(addr),
 		Code:    t.env.StateDB.GetCode(addr),
 		Storage: make(map[common.StorageKey]common.StorageValue64),
 	}
+	codeHash := t.env.StateDB.GetCodeHash(addr)
+	// If the code is empty, we don't need to store it in the prestate.
+	if codeHash != (common.Hash512{}) && codeHash != types.EmptyCodeHash {
+		acc.CodeHash = &codeHash
+	}
+	t.pre[addr] = acc
 }
 
 // lookupStorage fetches the requested storage slot and adds
