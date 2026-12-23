@@ -203,6 +203,7 @@ func (s *stateObject) GetCommittedState(key common.Hash512) common.StorageValue6
 		value.SetBytes(val)
 	}
 	s.originStorage[key] = value
+	s.db.StorageLoaded++
 	return value
 }
 
