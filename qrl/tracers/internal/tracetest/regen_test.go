@@ -417,11 +417,6 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 	tx *types.Transaction, signer types.Signer, tracerName string, cfg json.RawMessage) []byte {
 	t.Helper()
 
-	origin, err := signer.Sender(tx)
-	if err != nil {
-		t.Fatalf("recover sender for %s: %v", scenario, err)
-	}
-	txCtx := vm.TxContext{Origin: origin, GasPrice: tx.GasPrice()}
 	blockCtx := vm.BlockContext{
 		CanTransfer: core.CanTransfer,
 		Transfer:    core.Transfer,
@@ -439,11 +434,11 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 	if err != nil {
 		t.Fatalf("new tracer %s: %v", tracerName, err)
 	}
-	qrvm := vm.NewQRVM(blockCtx, txCtx, statedb, genesis.Config, vm.Config{Tracer: tracer})
-	msg, err := core.TransactionToMessage(tx, signer, nil)
+	msg, err := core.TransactionToMessage(tx, signer, blockCtx.BaseFee)
 	if err != nil {
 		t.Fatalf("TransactionToMessage(%s): %v", scenario, err)
 	}
+	qrvm := vm.NewQRVM(blockCtx, core.NewQRVMTxContext(msg), statedb, genesis.Config, vm.Config{Tracer: tracer})
 	if _, err := core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas())); err != nil {
 		t.Fatalf("ApplyMessage(%s): %v", scenario, err)
 	}
