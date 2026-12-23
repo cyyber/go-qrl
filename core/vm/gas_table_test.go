@@ -173,3 +173,21 @@ func TestCallVariantColdAccessGas(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkInterpreter(b *testing.B) {
+	var (
+		statedb, _        = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		qrvm              = NewQRVM(BlockContext{BlockNumber: big.NewInt(1), Time: 1, Random: &common.Hash512{}}, TxContext{}, statedb, params.TestChainConfig, Config{})
+		startGas   uint64 = 100_000_000
+		value             = new(big.Int)
+		stack             = newstack()
+		mem               = NewMemory()
+		contract          = NewContract(AccountRef(common.Address{}), AccountRef(common.Address{}), value, startGas)
+	)
+	stack.push(uint512.NewInt(123))
+	stack.push(uint512.NewInt(123))
+	statedb.AddAddressToAccessList(contract.Address())
+	for b.Loop() {
+		gasSStoreEIP3529(qrvm, contract, stack, mem, 1234)
+	}
+}
