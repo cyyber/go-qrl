@@ -19,6 +19,7 @@
         "transactionHash": "0xe0ded89cc7a1b964a1931e390340e355feae9bffd1c58cc1296d257299acbc2186fbc44377bac93a127148717128ea1807a0f1482ffff37844d6daa0640073f6",
         "transactionIndex": "0x0",
         "blockHash": "0x5a7cd156ba99ddb8b0413a692f724ca7c23bfba4198a30e1cd2f56420ac19a3e3fdfd699e0793e08ec506391a2426fb299eafe408def3bf57ec6bfb73f84ced0",
+        "blockTimestamp": "0x1e",
         "logIndex": "0x0",
         "removed": false
       }

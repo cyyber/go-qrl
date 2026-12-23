@@ -274,7 +274,7 @@ func (sim *simulator) processBlock(ctx context.Context, block *simBlock, header,
 		// Update the state with pending changes.
 		sim.state.Finalise(true)
 		gasUsed += result.UsedGas
-		receipts[i] = core.MakeReceipt(qrvm, result, sim.state, blockContext.BlockNumber, common.Hash512{}, tx, gasUsed)
+		receipts[i] = core.MakeReceipt(qrvm, result, sim.state, blockContext.BlockNumber, common.Hash512{}, blockContext.Time, tx, gasUsed)
 		logs := tracer.Logs()
 		callRes := simCallResult{ReturnValue: result.Return(), Logs: logs, GasUsed: hexutil.Uint64(result.UsedGas)}
 		if result.Failed() {
