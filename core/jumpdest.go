@@ -17,6 +17,8 @@
 package core
 
 import (
+	"hash/maphash"
+
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/lru"
 	"github.com/theQRL/go-qrl/core/vm"
@@ -30,8 +32,10 @@ var (
 
 const (
 	// jumpDestBuckets is the number of independent LRU shards. Code hashes
-	// are dispatched by the low bits of the first byte to spread load across
-	// shards and reduce mutex contention from the parallel prefetcher.
+	// are dispatched by a randomly seeded hash to spread load across shards
+	// and reduce mutex contention from the parallel prefetcher. The seed keeps
+	// the shard unpredictable, since code hashes can be ground cheaply to make
+	// many contracts compete for a single shard.
 	jumpDestBuckets = 8
 
 	// jumpDestBucketSize is the per-shard byte budget.
@@ -43,6 +47,7 @@ const (
 // owned by BlockChain and shared across block processing and prefetching,
 // keyed by the immutable contract code hash.
 type shardedJumpDestCache struct {
+	seed    maphash.Seed
 	buckets [jumpDestBuckets]struct {
 		dest *lru.SizeConstrainedCache[common.Hash512, vm.BitVec]
 	}
@@ -50,17 +55,21 @@ type shardedJumpDestCache struct {
 
 // NewJumpDestCache constructs the analysis cache.
 func NewJumpDestCache() vm.JumpDestCache {
-	c := new(shardedJumpDestCache)
+	c := &shardedJumpDestCache{seed: maphash.MakeSeed()}
 	for i := range c.buckets {
 		c.buckets[i].dest = lru.NewSizeConstrainedCache[common.Hash512, vm.BitVec](jumpDestBucketSize)
 	}
 	return c
 }
 
+// bucket returns the shard responsible for the given code hash.
+func (c *shardedJumpDestCache) bucket(hash common.Hash512) *lru.SizeConstrainedCache[common.Hash512, vm.BitVec] {
+	return c.buckets[maphash.Bytes(c.seed, hash[:])%jumpDestBuckets].dest
+}
+
 // Load retrieves the cached jumpdest analysis for the given code hash.
 func (c *shardedJumpDestCache) Load(hash common.Hash512) (vm.BitVec, bool) {
-	bucket := &c.buckets[hash[0]&(jumpDestBuckets-1)]
-	v, ok := bucket.dest.Get(hash)
+	v, ok := c.bucket(hash).Get(hash)
 	if ok {
 		jumpDestHitMeter.Mark(1)
 	} else {
@@ -71,6 +80,5 @@ func (c *shardedJumpDestCache) Load(hash common.Hash512) (vm.BitVec, bool) {
 
 // Store saves the jumpdest analysis for the given code hash.
 func (c *shardedJumpDestCache) Store(hash common.Hash512, b vm.BitVec) {
-	bucket := &c.buckets[hash[0]&(jumpDestBuckets-1)]
-	bucket.dest.Add(hash, b)
+	c.bucket(hash).Add(hash, b)
 }

@@ -130,9 +130,15 @@ func NewQRVM(blockCtx BlockContext, txCtx TxContext, statedb StateDB, chainConfi
 	return qrvm
 }
 
-// SetJumpDestCache configures the analysis cache.
+// SetJumpDestCache configures a shared analysis cache. It is fronted by a
+// per-transaction map, so that eviction from the shared cache never causes the
+// same code to be re-analysed within a transaction.
 func (qrvm *QRVM) SetJumpDestCache(jumpDests JumpDestCache) {
-	qrvm.jumpDests = jumpDests
+	if jumpDests == nil {
+		qrvm.jumpDests = newMapJumpDests()
+		return
+	}
+	qrvm.jumpDests = newLayeredJumpDests(jumpDests)
 }
 
 // Reset resets the QRVM with a new transaction context.Reset
@@ -140,6 +146,11 @@ func (qrvm *QRVM) SetJumpDestCache(jumpDests JumpDestCache) {
 func (qrvm *QRVM) Reset(txCtx TxContext, statedb StateDB) {
 	qrvm.TxContext = txCtx
 	qrvm.StateDB = statedb
+
+	// Reset the per-tx jumpdest map
+	if jumpDests, ok := qrvm.jumpDests.(*layeredJumpDests); ok {
+		jumpDests.reset()
+	}
 }
 
 // Cancel cancels any running QRVM operation. This may be called concurrently and

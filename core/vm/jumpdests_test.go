@@ -89,3 +89,45 @@ func TestJumpDestCache(t *testing.T) {
 		}
 	}
 }
+
+// evictingJumpDests is a shared cache that has always evicted what was stored.
+type evictingJumpDests struct{ *testJumpDests }
+
+func (j evictingJumpDests) Load(common.Hash512) (BitVec, bool) { return nil, false }
+
+// Tests that code is analysed once per transaction even if the shared cache
+// evicts it, and that the analyses aren't retained across transactions.
+func TestJumpDestCacheEviction(t *testing.T) {
+	var (
+		sender        = common.BytesToAddress([]byte("sender"))
+		contract      = common.BytesToAddress([]byte{0xaa})
+		cache         = newTestJumpDests()
+		qrvm, statedb = newCodeStoreOutOfGasTestVM(t, sender)
+		hash          = crypto.Keccak512Hash(jumpCode(1))
+	)
+	statedb.SetCode(contract, jumpCode(1))
+	qrvm.SetJumpDestCache(evictingJumpDests{cache})
+
+	for tx := 1; tx <= 3; tx++ {
+		qrvm.Reset(TxContext{}, statedb)
+		if n := len(qrvm.jumpDests.(*layeredJumpDests).local); n != 0 {
+			t.Fatalf("tx %d starts with %d analyses of the previous one", tx, n)
+		}
+		for range 3 {
+			if _, _, err := qrvm.Call(AccountRef(sender), contract, nil, 100_000, new(big.Int)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := cache.stores[hash]; n != tx {
+			t.Fatalf("code analysed %d times in %d transactions", n, tx)
+		}
+	}
+	// Without a shared cache, the QRVM falls back to its own map.
+	qrvm.SetJumpDestCache(nil)
+	if _, _, err := qrvm.Call(AccountRef(sender), contract, nil, 100_000, new(big.Int)); err != nil {
+		t.Fatal(err)
+	}
+	if n := cache.stores[hash]; n != 3 {
+		t.Fatal("detached cache is still used")
+	}
+}
