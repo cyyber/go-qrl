@@ -319,6 +319,42 @@ func defaultTestWallet() (wallet.Wallet, common.Address) {
 	return wallet, wallet.GetAddress()
 }
 
+func BenchmarkEffectiveGasTip(b *testing.B) {
+	txdata := &DynamicFeeTx{
+		ChainID:   big.NewInt(1),
+		Nonce:     0,
+		GasTipCap: big.NewInt(2000000000),
+		GasFeeCap: big.NewInt(3000000000),
+		Gas:       21000,
+		To:        &common.Address{},
+		Value:     big.NewInt(0),
+		Data:      nil,
+	}
+	tx := NewTx(txdata)
+	baseFee := big.NewInt(1000000000)
+
+	b.Run("Original", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_, err := tx.EffectiveGasTip(baseFee)
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("IntoMethod", func(b *testing.B) {
+		b.ReportAllocs()
+		dst := new(big.Int)
+		for b.Loop() {
+			err := tx.calcEffectiveGasTip(dst, baseFee)
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 func TestRecipientEmpty(t *testing.T) {
 	// Round-trip the sender-derivation path instead of decoding a
 	// hand-crafted RLP fixture: sign a contract-create tx (To == nil)
