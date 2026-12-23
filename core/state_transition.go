@@ -63,6 +63,20 @@ func (result *ExecutionResult) Revert() []byte {
 	return common.CopyBytes(result.ReturnData)
 }
 
+// CheckIntrinsicGas computes the intrinsic gas and checks it against the gas limit.
+func CheckIntrinsicGas(data []byte, accessList types.AccessList, isContractCreation bool, gasLimit uint64) (uint64, error) {
+	// Calculate the intrinsic gas of this transaction and make sure the gas limit
+	// is sufficient to cover that.
+	intrinsicGas, err := IntrinsicGas(data, accessList, isContractCreation)
+	if err != nil {
+		return 0, err
+	}
+	if gasLimit < intrinsicGas {
+		return 0, fmt.Errorf("%w: have %d, want %d", ErrIntrinsicGas, gasLimit, intrinsicGas)
+	}
+	return intrinsicGas, nil
+}
+
 // IntrinsicGas computes the 'intrinsic gas' for a message with the given data.
 func IntrinsicGas(data []byte, accessList types.AccessList, isContractCreation bool) (uint64, error) {
 	// Set the starting gas for the raw transaction
@@ -335,12 +349,9 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 	)
 
 	// Check clauses 4-5, subtract intrinsic gas if everything is correct
-	gas, err := IntrinsicGas(msg.Data, msg.AccessList, contractCreation)
+	gas, err := CheckIntrinsicGas(msg.Data, msg.AccessList, contractCreation, st.gasRemaining)
 	if err != nil {
 		return nil, err
-	}
-	if st.gasRemaining < gas {
-		return nil, fmt.Errorf("%w: have %d, want %d", ErrIntrinsicGas, st.gasRemaining, gas)
 	}
 	st.gasRemaining -= gas
 
