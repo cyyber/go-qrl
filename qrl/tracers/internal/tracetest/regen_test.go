@@ -433,7 +433,7 @@ func scenarioForFixture(rel string) fixtureScenario {
 		sc.targetCode = seq(createWithValue(0x01), []byte{byte(vm.INVALID)})
 	case strings.Contains(name, "deep") || strings.Contains(name, "inner") || strings.Contains(name, "nested"):
 		deepCallScenario(&sc)
-	case strings.Contains(name, "create_disable"):
+	case strings.Contains(name, "create_disable"), name == "enable_empty":
 		// The constructor writes a storage slot and deploys one byte of code.
 		sc.create = true
 		sc.txData = seq(sstoreCode(0x01, 0x2a), deployCode(byte(vm.JUMPDEST)))
@@ -499,6 +499,9 @@ func prestateConfigForFixture(rel string, diffMode bool) json.RawMessage {
 	}
 	if strings.Contains(name, "disable_storage") || strings.Contains(name, "disable_code_and_storage") {
 		opts = append(opts, `"disableStorage":true`)
+	}
+	if strings.Contains(name, "enable_empty") {
+		opts = append(opts, `"includeEmpty":true`)
 	}
 	if len(opts) == 0 {
 		return nil
