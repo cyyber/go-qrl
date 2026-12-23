@@ -203,6 +203,7 @@ type BlockChain struct {
 	flushInterval atomic.Int64                        // Time interval (processing time) after which to flush a state
 	triedb        *triedb.Database                    // The database handler for maintaining trie nodes.
 	stateCache    state.Database                      // State database to reuse between imports (contains state cache)
+	jumpDestCache vm.JumpDestCache                    // Shared JUMPDEST analysis cache for block processing
 	txIndexer     *txIndexer                          // Transaction indexer, might be nil if not enabled
 
 	hc               *HeaderChain
@@ -277,6 +278,7 @@ func NewBlockChain(db qrldb.Database, cacheConfig *CacheConfig, genesis *Genesis
 		cacheConfig:   cacheConfig,
 		db:            db,
 		triedb:        triedb,
+		jumpDestCache: NewJumpDestCache(),
 		triegc:        prque.New[int64, common.Hash512](nil),
 		chainmu:       syncx.NewClosableMutex(),
 		bodyCache:     lru.NewWeightedCache[common.Hash512, *types.Body](bodyCacheLimit, bodyCacheMaxBytes, bodyCacheWeight),
@@ -1779,7 +1781,7 @@ func (bc *BlockChain) insertChain(chain types.Blocks, setHead bool) (int, error)
 						// Disable tracing for prefetcher executions.
 						vmCfg := bc.vmConfig
 						vmCfg.Tracer = nil
-						bc.prefetcher.Prefetch(followup, throwaway, vmCfg, &followupInterrupt)
+						bc.prefetcher.Prefetch(followup, throwaway, bc.jumpDestCache, vmCfg, &followupInterrupt)
 
 						blockPrefetchExecuteTimer.Update(time.Since(start))
 						if followupInterrupt.Load() {
@@ -1866,7 +1868,7 @@ func (bc *BlockChain) processBlock(block *types.Block, statedb *state.StateDB, s
 
 	// Process block using the parent state as reference point
 	pstart := time.Now()
-	receipts, logs, usedGas, err := bc.processor.Process(block, statedb, bc.vmConfig)
+	receipts, logs, usedGas, err := bc.processor.Process(block, statedb, bc.jumpDestCache, bc.vmConfig)
 	if err != nil {
 		bc.reportBlock(block, receipts, err)
 		return nil, err
