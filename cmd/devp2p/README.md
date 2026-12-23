@@ -76,6 +76,13 @@ the DHT.
 
 Run `devp2p discv5 listen` to run a discovery node.
 
+Add the global `--metrics` flag to the listen command to collect metrics. They are served
+at `/debug/metrics/prometheus` (and `/debug/metrics` as expvar JSON) on
+`--metrics.addr`:`--metrics.port`, default `127.0.0.1:6060`. The `discover/*` series
+report table size per bucket, bytes in and out, received packets per message type, and
+dropped packets. The `--metrics.influxdb*` flags also work and push the same series to
+InfluxDB, under the `gqrl.` prefix.
+
 Run `devp2p discv5 crawl <nodes.json path>` to create or update a JSON node set.
 
 Run `devp2p discv5 resolve-json <nodes.json path> [ <qnode/QNR> ... ]` to request the
