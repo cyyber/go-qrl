@@ -206,7 +206,23 @@ func (t *StateTest) Run(subtest StateSubtest, vmconfig vm.Config, snapshotter bo
 	// The error has been checked; if it was unexpected, it's already returned.
 	if err != nil {
 		// Here, an error exists but it was expected.
-		// We do not check the post state or logs.
+		// We do not check the logs. However, if the test defines a post state
+		// root, we should check it.
+		post := t.json.Post[subtest.Fork][subtest.Index]
+		if post.Root != (common.UnprefixedHash512{}) {
+			// RunNoVerify commits the reverted state on execution errors.
+			// Errors before execution leave the pre-state untouched.
+			if statedb == nil {
+				config, _, err := GetChainConfig(subtest.Fork)
+				if err != nil {
+					return fmt.Errorf("failed to get chain config: %w", err)
+				}
+				root = t.genesis(config).ToBlock().Root()
+			}
+			if root != common.Hash512(post.Root) {
+				return fmt.Errorf("post-state root does not match the pre-state root, indicates an error in the test: got %x, want %x", root, post.Root)
+			}
+		}
 		return nil
 	}
 	post := t.json.Post[subtest.Fork][subtest.Index]
