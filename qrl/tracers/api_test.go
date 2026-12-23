@@ -200,12 +200,13 @@ func TestTraceCall(t *testing.T) {
 	}
 	genBlocks := 10
 	signer := types.ZondSigner{ChainId: big.NewInt(1)}
+	nonce := uint64(0)
 	backend := newTestBackend(t, genBlocks, genesis, func(i int, b *core.BlockGen) {
 		// Transfer from account[0] to account[1]
 		//    value: 1000 planck
 		//    fee:   0 planck
 		tx := types.NewTx(&types.DynamicFeeTx{
-			Nonce:     uint64(i),
+			Nonce:     nonce,
 			To:        &accounts[1].addr,
 			Value:     big.NewInt(1000),
 			Gas:       params.TxGas,
@@ -214,7 +215,39 @@ func TestTraceCall(t *testing.T) {
 		})
 		signedTx, _ := types.SignTx(tx, signer, accounts[0].wallet)
 		b.AddTx(signedTx)
+		nonce++
+
+		if i == genBlocks-2 {
+			// Transfer from account[0] to account[2]
+			tx = types.NewTx(&types.DynamicFeeTx{
+				Nonce:     nonce,
+				To:        &accounts[2].addr,
+				Value:     big.NewInt(1000),
+				Gas:       params.TxGas,
+				GasFeeCap: b.BaseFee(),
+				Data:      nil,
+			})
+			signedTx, _ = types.SignTx(tx, signer, accounts[0].wallet)
+			b.AddTx(signedTx)
+			nonce++
+
+			// Transfer from account[0] to account[1] again
+			tx = types.NewTx(&types.DynamicFeeTx{
+				Nonce:     nonce,
+				To:        &accounts[1].addr,
+				Value:     big.NewInt(1000),
+				Gas:       params.TxGas,
+				GasFeeCap: b.BaseFee(),
+				Data:      nil,
+			})
+			signedTx, _ = types.SignTx(tx, signer, accounts[0].wallet)
+			b.AddTx(signedTx)
+			nonce++
+		}
 	})
+
+	uintPtr := func(i int) *hexutil.Uint { x := hexutil.Uint(i); return &x }
+
 	defer backend.teardown()
 	api := NewAPI(backend)
 	var testSuite = []struct {
@@ -245,6 +278,51 @@ func TestTraceCall(t *testing.T) {
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
 			config:    nil,
+			expectErr: nil,
+			expect:    `{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}`,
+		},
+		// Upon the last state, default to the post block's state
+		{
+			blockNumber: rpc.BlockNumber(genBlocks - 1),
+			call: qrlapi.TransactionArgs{
+				From:  &accounts[2].addr,
+				To:    &accounts[0].addr,
+				Value: (*hexutil.Big)(new(big.Int).Add(big.NewInt(params.Quanta), big.NewInt(100))),
+			},
+			config: nil,
+			expect: `{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}`,
+		},
+		// Before the first transaction, should be failed
+		{
+			blockNumber: rpc.BlockNumber(genBlocks - 1),
+			call: qrlapi.TransactionArgs{
+				From:  &accounts[2].addr,
+				To:    &accounts[0].addr,
+				Value: (*hexutil.Big)(new(big.Int).Add(big.NewInt(params.Quanta), big.NewInt(100))),
+			},
+			config:    &TraceCallConfig{TxIndex: uintPtr(0)},
+			expectErr: fmt.Errorf("tracing failed: insufficient funds for gas * price + value: address %s have 1000000000000000000 want 1000000000000000100", accounts[2].addr),
+		},
+		// Before the target transaction, should be failed
+		{
+			blockNumber: rpc.BlockNumber(genBlocks - 1),
+			call: qrlapi.TransactionArgs{
+				From:  &accounts[2].addr,
+				To:    &accounts[0].addr,
+				Value: (*hexutil.Big)(new(big.Int).Add(big.NewInt(params.Quanta), big.NewInt(100))),
+			},
+			config:    &TraceCallConfig{TxIndex: uintPtr(1)},
+			expectErr: fmt.Errorf("tracing failed: insufficient funds for gas * price + value: address %s have 1000000000000000000 want 1000000000000000100", accounts[2].addr),
+		},
+		// After the target transaction, should be succeed
+		{
+			blockNumber: rpc.BlockNumber(genBlocks - 1),
+			call: qrlapi.TransactionArgs{
+				From:  &accounts[2].addr,
+				To:    &accounts[0].addr,
+				Value: (*hexutil.Big)(new(big.Int).Add(big.NewInt(params.Quanta), big.NewInt(100))),
+			},
+			config:    &TraceCallConfig{TxIndex: uintPtr(2)},
 			expectErr: nil,
 			expect:    `{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}`,
 		},
@@ -319,8 +397,8 @@ func TestTraceCall(t *testing.T) {
 				t.Errorf("test %d: expect error %v, got nothing", i, testspec.expectErr)
 				continue
 			}
-			if !reflect.DeepEqual(err, testspec.expectErr) {
-				t.Errorf("test %d: error mismatch, want %v, git %v", i, testspec.expectErr, err)
+			if !reflect.DeepEqual(err.Error(), testspec.expectErr.Error()) {
+				t.Errorf("test %d: error mismatch, want '%v', got '%v'", i, testspec.expectErr, err)
 			}
 		} else {
 			if err != nil {
