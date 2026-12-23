@@ -186,7 +186,7 @@ func (t *StateTest) checkError(subtest StateSubtest, err error) error {
 
 // Run executes a specific subtest and verifies the post-state and logs
 func (t *StateTest) Run(subtest StateSubtest, vmconfig vm.Config, snapshotter bool, scheme string, postCheck func(err error, snaps *snapshot.Tree, state *state.StateDB)) (result error) {
-	triedb, snaps, statedb, root, err := t.RunNoVerify(subtest, vmconfig, snapshotter, scheme)
+	triedb, snaps, statedb, root, _, err := t.RunNoVerify(subtest, vmconfig, snapshotter, scheme)
 
 	// Invoke the callback at the end of function for further analysis.
 	defer func() {
@@ -223,10 +223,10 @@ func (t *StateTest) Run(subtest StateSubtest, vmconfig vm.Config, snapshotter bo
 }
 
 // RunNoVerify runs a specific subtest and returns the statedb and post-state root
-func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapshotter bool, scheme string) (*triedb.Database, *snapshot.Tree, *state.StateDB, common.Hash512, error) {
+func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapshotter bool, scheme string) (*triedb.Database, *snapshot.Tree, *state.StateDB, common.Hash512, uint64, error) {
 	config, qips, err := GetChainConfig(subtest.Fork)
 	if err != nil {
-		return nil, nil, nil, common.Hash512{}, UnsupportedForkError{subtest.Fork}
+		return nil, nil, nil, common.Hash512{}, 0, UnsupportedForkError{subtest.Fork}
 	}
 	vmconfig.ExtraQips = qips
 
@@ -245,7 +245,7 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 	msg, err := t.json.Tx.toMessage(post, baseFee)
 	if err != nil {
 		triedb.Close()
-		return nil, nil, nil, common.Hash512{}, err
+		return nil, nil, nil, common.Hash512{}, 0, err
 	}
 
 	// Try to recover tx with current signer
@@ -254,12 +254,12 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 		err := ttx.UnmarshalBinary(post.TxBytes)
 		if err != nil {
 			triedb.Close()
-			return nil, nil, nil, common.Hash512{}, err
+			return nil, nil, nil, common.Hash512{}, 0, err
 		}
 
 		if _, err := types.Sender(types.NewZondSigner(config.ChainID), &ttx); err != nil {
 			triedb.Close()
-			return nil, nil, nil, common.Hash512{}, err
+			return nil, nil, nil, common.Hash512{}, 0, err
 		}
 	}
 
@@ -279,7 +279,7 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 	snapshot := statedb.Snapshot()
 	gaspool := new(core.GasPool)
 	gaspool.AddGas(block.GasLimit())
-	_, err = core.ApplyMessage(qrvm, msg, gaspool)
+	vmRet, err := core.ApplyMessage(qrvm, msg, gaspool)
 	if err != nil {
 		statedb.RevertToSnapshot(snapshot)
 	}
@@ -292,7 +292,11 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 
 	// Commit state mutations into database.
 	root, _ := statedb.Commit(block.NumberU64(), true)
-	return triedb, snaps, statedb, root, err
+	var gasUsed uint64
+	if vmRet != nil {
+		gasUsed = vmRet.UsedGas
+	}
+	return triedb, snaps, statedb, root, gasUsed, err
 }
 
 func MakePreState(db qrldb.Database, accounts core.GenesisAlloc, snapshotter bool, scheme string) (*triedb.Database, *snapshot.Tree, *state.StateDB) {
