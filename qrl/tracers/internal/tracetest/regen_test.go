@@ -42,6 +42,7 @@ type fixtureScenario struct {
 	txValue    *big.Int
 	gas        uint64
 	create     bool
+	storage    map[common.Hash512]common.StorageValue64
 	extraAlloc core.GenesisAlloc
 }
 
@@ -99,6 +100,7 @@ func TestRegenerateFixtures(t *testing.T) {
 			alloc[contractAddr] = core.GenesisAccount{
 				Balance: new(big.Int),
 				Code:    sc.targetCode,
+				Storage: sc.storage,
 			}
 		}
 		for addr, account := range sc.extraAlloc {
@@ -296,6 +298,18 @@ func sstoreCode(slot, value byte) []byte {
 	}
 }
 
+// deployCode returns init code that deploys a contract with the given single byte of code.
+func deployCode(code byte) []byte {
+	return []byte{
+		byte(vm.PUSH1), code,
+		byte(vm.PUSH1), 0x00,
+		byte(vm.MSTORE8),
+		byte(vm.PUSH1), 0x01,
+		byte(vm.PUSH1), 0x00,
+		byte(vm.RETURN),
+	}
+}
+
 func accountWithCode(code []byte) core.GenesisAccount {
 	return core.GenesisAccount{Balance: new(big.Int), Code: code}
 }
@@ -370,6 +384,16 @@ func scenarioForFixture(rel string) fixtureScenario {
 		precompileScenario(&sc)
 	case strings.Contains(name, "deep") || strings.Contains(name, "inner") || strings.Contains(name, "nested"):
 		deepCallScenario(&sc)
+	case strings.Contains(name, "create_disable"), name == "create_storage", name == "enable_empty":
+		// The constructor writes a storage slot and deploys one byte of code.
+		sc.create = true
+		sc.txData = seq(sstoreCode(0x01, 0x2a), deployCode(byte(vm.JUMPDEST)))
+	case strings.Contains(name, "disable"):
+		// The recipient changes a storage slot that is already set.
+		sc.targetCode = append(sstoreCode(0x01, 0x2a), byte(vm.STOP))
+		sc.storage = map[common.Hash512]common.StorageValue64{
+			common.BytesToHash512([]byte{0x01}): common.BytesToStorageValue64([]byte{0x11}),
+		}
 	case strings.Contains(name, "transfer"):
 		sc.txValue = big.NewInt(1000)
 		sc.targetCode = nil
@@ -403,12 +427,34 @@ func tracerForFixture(rel string) (string, json.RawMessage, error) {
 	case strings.HasPrefix(rel, "call_tracer_flat/"):
 		return "flatCallTracer", nil, nil
 	case strings.HasPrefix(rel, "prestate_tracer_with_diff_mode/"):
-		return "prestateTracer", json.RawMessage(`{"diffMode":true}`), nil
+		return "prestateTracer", prestateConfigForFixture(rel, true), nil
 	case strings.HasPrefix(rel, "prestate_tracer/"):
-		return "prestateTracer", nil, nil
+		return "prestateTracer", prestateConfigForFixture(rel, false), nil
 	default:
 		return "", nil, fmt.Errorf("unknown tracer fixture directory")
 	}
+}
+
+// prestateConfigForFixture derives the prestateTracer options from the fixture name.
+func prestateConfigForFixture(rel string, diffMode bool) json.RawMessage {
+	name := path.Base(rel)
+	var opts []string
+	if diffMode {
+		opts = append(opts, `"diffMode":true`)
+	}
+	if strings.Contains(name, "disable_code") {
+		opts = append(opts, `"disableCode":true`)
+	}
+	if strings.Contains(name, "disable_storage") || strings.Contains(name, "disable_code_and_storage") {
+		opts = append(opts, `"disableStorage":true`)
+	}
+	if strings.Contains(name, "enable_empty") {
+		opts = append(opts, `"includeEmpty":true`)
+	}
+	if len(opts) == 0 {
+		return nil
+	}
+	return json.RawMessage("{" + strings.Join(opts, ",") + "}")
 }
 
 // runTraceForFixture runs the given tracer against a fresh state transition
