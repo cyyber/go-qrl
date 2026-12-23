@@ -198,14 +198,16 @@ func makeFullNode(ctx *cli.Context) *node.Node {
 		utils.RegisterQRLStatsService(stack, backend, cfg.QRLstats.URL)
 	}
 
-	// Configure full-sync tester service if requested
+	// Configure synchronization override service
+	var synctarget common.Hash512
 	if ctx.IsSet(utils.SyncTargetFlag.Name) {
 		target := ctx.String(utils.SyncTargetFlag.Name)
 		if !common.IsHexEncodedHash512(target) {
 			utils.Fatalf("sync target hash is not a valid hex hash: %s", target)
 		}
-		utils.RegisterFullSyncTester(stack, qrl, common.HexToHash512(target))
+		synctarget = common.HexToHash512(target)
 	}
+	utils.RegisterSyncOverrideService(stack, qrl, synctarget, ctx.Bool(utils.ExitWhenSyncedFlag.Name))
 
 	// Start the dev mode if requested, or launch the engine API for
 	// interacting with external consensus client.
