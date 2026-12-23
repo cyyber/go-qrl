@@ -240,10 +240,11 @@ func GenerateChain(config *params.ChainConfig, parent *types.Block, engine conse
 		}
 		if b.engine != nil {
 			body := types.Body{Transactions: b.txs, Withdrawals: b.withdrawals}
-			block, err := b.engine.FinalizeAndAssemble(chainreader, b.header, statedb, &body, b.receipts)
-			if err != nil {
-				panic(err)
+			if body.Withdrawals == nil {
+				body.Withdrawals = make([]*types.Withdrawal, 0)
 			}
+			// Assemble the block for delivery.
+			block := AssembleBlock(b.engine, chainreader, b.header, statedb, &body, b.receipts)
 
 			// Write state changes to db
 			root, err := statedb.Commit(b.header.Number.Uint64(), true)
