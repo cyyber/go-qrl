@@ -38,7 +38,7 @@ type (
 )
 
 func (qrvm *QRVM) precompile(addr common.Address) (PrecompiledContract, bool) {
-	precompiles := PrecompiledContractsZond
+	precompiles := *activePrecompiledContracts()
 	p, ok := precompiles[addr]
 	return p, ok
 }
@@ -105,6 +105,8 @@ type QRVM struct {
 	callGasTemp uint64
 	// jumpDests stores results of JUMPDEST analysis.
 	jumpDests JumpDestCache
+	// precompileCache stores outputs of pure precompile runs, may be nil.
+	precompileCache *PrecompileCache
 }
 
 // NewQRVM returns a new QRVM. The returned QRVM is not thread safe and should
@@ -139,6 +141,11 @@ func (qrvm *QRVM) SetJumpDestCache(jumpDests JumpDestCache) {
 		return
 	}
 	qrvm.jumpDests = newLayeredJumpDests(jumpDests)
+}
+
+// SetPrecompileCache configures the precompile result cache.
+func (qrvm *QRVM) SetPrecompileCache(cache *PrecompileCache) {
+	qrvm.precompileCache = cache
 }
 
 // Reset resets the QRVM with a new transaction context.Reset
@@ -226,7 +233,7 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 	}
 
 	if isPrecompile {
-		ret, gas, err = RunPrecompiledContract(p, input, gas)
+		ret, gas, err = RunPrecompiledContract(p, addr, input, gas, qrvm.precompileCache)
 	} else {
 		// Initialise a new contract and set the code that is to be used by the QRVM.
 		// The contract is a scoped environment for this execution context only.
@@ -284,7 +291,7 @@ func (qrvm *QRVM) DelegateCall(caller ContractRef, addr common.Address, input []
 
 	// It is allowed to call precompiles, even via delegatecall
 	if p, isPrecompile := qrvm.precompile(addr); isPrecompile {
-		ret, gas, err = RunPrecompiledContract(p, input, gas)
+		ret, gas, err = RunPrecompiledContract(p, addr, input, gas, qrvm.precompileCache)
 	} else {
 		addrCopy := addr
 		// Initialise a new contract and make initialise the delegate values
@@ -327,7 +334,7 @@ func (qrvm *QRVM) StaticCall(caller ContractRef, addr common.Address, input []by
 	}
 
 	if p, isPrecompile := qrvm.precompile(addr); isPrecompile {
-		ret, gas, err = RunPrecompiledContract(p, input, gas)
+		ret, gas, err = RunPrecompiledContract(p, addr, input, gas, qrvm.precompileCache)
 	} else {
 		// At this point, we use a copy of address. If we don't, the go compiler will
 		// leak the 'contract' to the outer scope, and make allocation for 'contract'

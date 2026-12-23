@@ -46,9 +46,12 @@ type PrecompiledContract interface {
 // trueWord is the template returned when a precompile verification succeeds.
 var trueWord = common.LeftPadBytes([]byte{1}, WordBytes)
 
+// PrecompiledContracts contains the precompiled contracts supported at the given fork.
+type PrecompiledContracts map[common.Address]PrecompiledContract
+
 // PrecompiledContractsZond contains the single set of pre-compiled QRL
 // contracts used in the Zond release.
-var PrecompiledContractsZond = map[common.Address]PrecompiledContract{
+var PrecompiledContractsZond = PrecompiledContracts{
 	common.BytesToAddress([]byte{1}): &depositroot{},
 	common.BytesToAddress([]byte{2}): &sha256hash{},
 	common.BytesToAddress([]byte{3}): &mldsa87Verify{},
@@ -69,6 +72,14 @@ func init() {
 	}
 }
 
+// activePrecompiledContracts returns a pointer to the active precompile set
+// variable. The pointer doubles as the identity of the set in the precompile
+// result cache, so a fork that changes a precompile has to come with a set of
+// its own.
+func activePrecompiledContracts() *PrecompiledContracts {
+	return &PrecompiledContractsZond
+}
+
 // ActivePrecompiles returns the precompiles enabled from Zond genesis. The
 // current protocol has no fork-dependent precompile sets.
 func ActivePrecompiles() []common.Address {
@@ -80,12 +91,29 @@ func ActivePrecompiles() []common.Address {
 // - the returned bytes,
 // - the _remaining_ gas,
 // - any error that occurred
-func RunPrecompiledContract(p PrecompiledContract, input []byte, suppliedGas uint64) (ret []byte, remainingGas uint64, err error) {
+func RunPrecompiledContract(p PrecompiledContract, address common.Address, input []byte, suppliedGas uint64, cache *PrecompileCache) (ret []byte, remainingGas uint64, err error) {
 	gasCost := p.RequiredGas(input)
 	if suppliedGas < gasCost {
 		return nil, 0, ErrOutOfGas
 	}
 	suppliedGas -= gasCost
+	// Serve pure precompiles from the shared result cache if one is attached.
+	// Gas accounting above is identical on hit and miss, only the recomputation
+	// is skipped.
+	if cache != nil && cacheablePrecompile(p, input) {
+		var (
+			set = activePrecompiledContracts()
+			key = precompileCacheKey(address, input)
+		)
+		if output, ok := cache.load(set, address, key); ok {
+			return output, suppliedGas, nil
+		}
+		output, err := p.Run(input)
+		if err == nil && len(output) <= maxCacheablePrecompileOutput {
+			cache.store(set, address, key, output)
+		}
+		return output, suppliedGas, err
+	}
 	output, err := p.Run(input)
 	return output, suppliedGas, err
 }
@@ -444,6 +472,10 @@ func (c *sha256hash) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
+// Cacheable opts out of result caching, deriving the cache key costs about
+// as much as running the hash itself.
+func (c *sha256hash) Cacheable() bool { return false }
+
 // shake256hash implements SHAKE256 with a fixed 512-bit output.
 type shake256hash struct{}
 
@@ -463,6 +495,10 @@ func shake256Gas(inputLength uint64) uint64 {
 func (*shake256hash) Run(input []byte) ([]byte, error) {
 	return sha3.SumSHAKE256(input, 64), nil
 }
+
+// Cacheable opts out of result caching, hashing the input for the cache key
+// costs about as much as running it.
+func (*shake256hash) Cacheable() bool { return false }
 
 // SHA512 implemented as a native contract.
 type sha512hash struct{}
@@ -485,6 +521,10 @@ func (*sha512hash) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
+// Cacheable opts out of result caching, deriving the cache key runs the very
+// same hash over a longer input.
+func (*sha512hash) Cacheable() bool { return false }
+
 // data copy implemented as a native contract.
 type dataCopy struct{}
 
@@ -498,6 +538,10 @@ func (c *dataCopy) RequiredGas(input []byte) uint64 {
 func (c *dataCopy) Run(in []byte) ([]byte, error) {
 	return common.CopyBytes(in), nil
 }
+
+// Cacheable opts out of result caching, identity is cheaper to rerun than
+// to cache.
+func (c *dataCopy) Cacheable() bool { return false }
 
 // bigModExp implements a native big integer exponential modular operation.
 type bigModExp struct{}
