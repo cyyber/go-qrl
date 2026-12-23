@@ -25,6 +25,20 @@ import (
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 )
 
+// TestListAddVeryExpensive tests adding txs which exceed 256 bits in cost. It is
+// expected that the list does not panic.
+func TestListAddVeryExpensive(t *testing.T) {
+	key, _ := wallet.Generate(wallet.ML_DSA_87)
+	list := newList(true)
+	for i := 0; i < 3; i++ {
+		gasprice, _ := new(big.Int).SetString("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", 0)
+		gaslimit := uint64(i)
+		tx := dynamicFeeTx(uint64(i), gaslimit, gasprice, gasprice, key)
+		t.Logf("cost: %x bitlen: %d\n", tx.Cost(), tx.Cost().BitLen())
+		list.Add(tx, DefaultConfig.PriceBump)
+	}
+}
+
 // Tests that transactions can be added to strict lists and list contents and
 // nonce boundaries are correctly maintained.
 func TestStrictListAdd(t *testing.T) {
