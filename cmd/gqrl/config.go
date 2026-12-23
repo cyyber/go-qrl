@@ -40,6 +40,7 @@ import (
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/qrl/catalyst"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
+	"github.com/theQRL/go-qrl/qrl/syncer"
 	"github.com/urfave/cli/v2"
 )
 
@@ -199,15 +200,17 @@ func makeFullNode(ctx *cli.Context) *node.Node {
 	}
 
 	// Configure synchronization override service
-	var synctarget common.Hash512
+	syncConfig := syncer.Config{
+		ExitWhenSynced: ctx.Bool(utils.ExitWhenSyncedFlag.Name),
+	}
 	if ctx.IsSet(utils.SyncTargetFlag.Name) {
 		target := ctx.String(utils.SyncTargetFlag.Name)
 		if !common.IsHexEncodedHash512(target) {
 			utils.Fatalf("sync target hash is not a valid hex hash: %s", target)
 		}
-		synctarget = common.HexToHash512(target)
+		syncConfig.TargetBlock = common.HexToHash512(target)
 	}
-	utils.RegisterSyncOverrideService(stack, qrl, synctarget, ctx.Bool(utils.ExitWhenSyncedFlag.Name))
+	utils.RegisterSyncOverrideService(stack, qrl, syncConfig)
 
 	// Start the dev mode if requested, or launch the engine API for
 	// interacting with external consensus client.

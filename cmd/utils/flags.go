@@ -1714,13 +1714,13 @@ func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconf
 }
 
 // RegisterSyncOverrideService adds the synchronization override service into node.
-func RegisterSyncOverrideService(stack *node.Node, qrl *qrl.QRL, target common.Hash512, exitWhenSynced bool) {
-	if target != (common.Hash512{}) {
-		log.Info("Registered sync override service", "hash", target, "exitWhenSynced", exitWhenSynced)
+func RegisterSyncOverrideService(stack *node.Node, qrl *qrl.QRL, config syncer.Config) {
+	if config.TargetBlock != (common.Hash512{}) {
+		log.Info("Registered sync override service", "hash", config.TargetBlock, "exitWhenSynced", config.ExitWhenSynced)
 	} else {
 		log.Info("Registered sync override service")
 	}
-	syncer.Register(stack, qrl, target, exitWhenSynced)
+	syncer.Register(stack, qrl, config)
 }
 
 // SetupMetrics configures the metrics system.
