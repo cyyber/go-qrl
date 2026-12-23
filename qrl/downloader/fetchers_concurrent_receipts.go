@@ -91,6 +91,15 @@ func (q *receiptQueue) deliver(peer *peerConnection, packet *qrl.Response) (int,
 	receipts := *packet.Res.(*qrl.ReceiptsResponse)
 	hashes := packet.Meta.([]common.Hash512) // {receipt hashes}
 
+	var size common.StorageSize
+	for _, list := range receipts {
+		for _, receipt := range list {
+			size += receipt.Size()
+		}
+	}
+	receiptFetchMetrics.items.Update(int64(len(receipts)))
+	receiptFetchMetrics.bytes.Mark(int64(size))
+
 	accepted, err := q.queue.DeliverReceipts(peer.id, receipts, hashes)
 	switch {
 	case err == nil && len(receipts) == 0:
@@ -101,4 +110,10 @@ func (q *receiptQueue) deliver(peer *peerConnection, packet *qrl.Response) (int,
 		peer.log.Debug("Failed to deliver retrieved receipts", "err", err)
 	}
 	return accepted, err
+}
+
+// metrics returns the collectors the concurrent fetcher reports the scheduling
+// state of receipt retrievals into.
+func (q *receiptQueue) metrics() *fetchMetrics {
+	return receiptFetchMetrics
 }
