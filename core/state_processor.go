@@ -55,7 +55,7 @@ func NewStateProcessor(config *params.ChainConfig, bc *BlockChain, engine consen
 // Process returns the receipts and logs accumulated during the process and
 // returns the amount of gas that was used in the process. If any of the
 // transactions failed to execute due to insufficient gas it will return an error.
-func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, jumpDestCache vm.JumpDestCache, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error) {
+func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, jumpDestCache vm.JumpDestCache, precompileCache *vm.PrecompileCache, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error) {
 	var (
 		receipts    = make(types.Receipts, 0, len(block.Transactions()))
 		usedGas     = new(uint64)
@@ -78,6 +78,9 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, jum
 	qrvm := vm.NewQRVM(context, tracingStateDB, p.config, cfg)
 	if jumpDestCache != nil {
 		qrvm.SetJumpDestCache(jumpDestCache)
+	}
+	if precompileCache != nil {
+		qrvm.SetPrecompileCache(precompileCache)
 	}
 
 	// Iterate over and process the individual transactions

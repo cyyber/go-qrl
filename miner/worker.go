@@ -214,6 +214,9 @@ func (miner *Miner) makeEnv(parent *types.Header, header *types.Header, coinbase
 		return nil, err
 	}
 	state.StartPrefetcher("miner")
+	qrvm := vm.NewQRVM(core.NewQRVMBlockContext(header, miner.chain, &coinbase), state, miner.chainConfig, vm.Config{})
+	qrvm.SetPrecompileCache(miner.chain.PrecompileCache())
+
 	// Note the passed coinbase may be different with header.Coinbase.
 	return &environment{
 		signer:   types.NewZondSigner(miner.chainConfig.ChainID),
@@ -221,7 +224,7 @@ func (miner *Miner) makeEnv(parent *types.Header, header *types.Header, coinbase
 		coinbase: coinbase,
 		size:     uint64(header.Size()),
 		header:   header,
-		qrvm:     vm.NewQRVM(core.NewQRVMBlockContext(header, miner.chain, &coinbase), state, miner.chainConfig, vm.Config{}),
+		qrvm:     qrvm,
 	}, nil
 }
 

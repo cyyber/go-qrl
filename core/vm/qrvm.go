@@ -40,7 +40,7 @@ type (
 )
 
 func (qrvm *QRVM) precompile(addr common.Address) (PrecompiledContract, bool) {
-	precompiles := PrecompiledContractsZond
+	precompiles := *activePrecompiledContracts()
 	p, ok := precompiles[addr]
 	return p, ok
 }
@@ -113,6 +113,9 @@ type QRVM struct {
 
 	// jumpDests stores results of JUMPDEST analysis.
 	jumpDests JumpDestCache
+
+	// precompileCache stores outputs of pure precompile runs, may be nil.
+	precompileCache *PrecompileCache
 }
 
 // NewQRVM constructs a QRVM instance with the supplied block context, state
@@ -140,6 +143,11 @@ func (qrvm *QRVM) SetJumpDestCache(jumpDests JumpDestCache) {
 		return
 	}
 	qrvm.jumpDests = newLayeredJumpDests(jumpDests)
+}
+
+// SetPrecompileCache configures the precompile result cache.
+func (qrvm *QRVM) SetPrecompileCache(cache *PrecompileCache) {
+	qrvm.precompileCache = cache
 }
 
 // SetTxContext resets the QRVM with a new transaction context.
@@ -207,7 +215,7 @@ func (qrvm *QRVM) Call(caller common.Address, addr common.Address, input []byte,
 	qrvm.Context.Transfer(qrvm.StateDB, caller, addr, value)
 
 	if isPrecompile {
-		ret, gas, err = RunPrecompiledContract(p, input, gas, qrvm.Config.Tracer)
+		ret, gas, err = RunPrecompiledContract(p, addr, input, gas, qrvm.Config.Tracer, qrvm.precompileCache)
 	} else {
 		// Initialise a new contract and set the code that is to be used by the QRVM.
 		code := qrvm.StateDB.GetCode(addr)
@@ -262,7 +270,7 @@ func (qrvm *QRVM) DelegateCall(originCaller common.Address, caller common.Addres
 
 	// It is allowed to call precompiles, even via delegatecall
 	if p, isPrecompile := qrvm.precompile(addr); isPrecompile {
-		ret, gas, err = RunPrecompiledContract(p, input, gas, qrvm.Config.Tracer)
+		ret, gas, err = RunPrecompiledContract(p, addr, input, gas, qrvm.Config.Tracer, qrvm.precompileCache)
 	} else {
 		// Initialise a new contract and make initialise the delegate values
 		//
@@ -308,7 +316,7 @@ func (qrvm *QRVM) StaticCall(caller common.Address, addr common.Address, input [
 	qrvm.StateDB.AddBalance(addr, new(uint256.Int), tracing.BalanceChangeTouchAccount)
 
 	if p, isPrecompile := qrvm.precompile(addr); isPrecompile {
-		ret, gas, err = RunPrecompiledContract(p, input, gas, qrvm.Config.Tracer)
+		ret, gas, err = RunPrecompiledContract(p, addr, input, gas, qrvm.Config.Tracer, qrvm.precompileCache)
 	} else {
 		// Initialise a new contract and set the code that is to be used by the QRVM.
 		// The contract is a scoped environment for this execution context only.
