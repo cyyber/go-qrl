@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/big"
 	"math/rand"
+	"path/filepath"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
@@ -420,6 +421,50 @@ func TestDatabaseRollback(t *testing.T) {
 	}
 	if tester.db.tree.len() != 1 {
 		t.Fatal("Only disk layer is expected")
+	}
+}
+
+// Tests that the state histories are kept in memory if the ancient store is
+// ephemeral, and that they can be used for the state rollback.
+func TestDatabaseRollbackInMemory(t *testing.T) {
+	tester := newTesterWithStore(t, rawdb.NewMemoryDatabase(), "", 0)
+	defer tester.release()
+
+	if err := tester.verifyHistory(); err != nil {
+		t.Fatalf("Invalid state history, err: %v", err)
+	}
+	index := tester.bottomIndex()
+	root, parent := tester.roots[index], tester.roots[index-1]
+	if err := tester.db.Recover(parent, newHashLoader(tester.snapAccounts[root], tester.snapStorages[root])); err != nil {
+		t.Fatalf("Failed to revert db, err: %v", err)
+	}
+	if err := tester.verifyState(parent); err != nil {
+		t.Fatalf("Failed to verify state, err: %v", err)
+	}
+}
+
+// Tests that the state histories are located in the ancient root directory, and
+// that they are not opened by a read-only database.
+func TestStateHistoryFreezer(t *testing.T) {
+	ancient := t.TempDir()
+	disk, err := rawdb.NewDatabaseWithFreezer(rawdb.NewMemoryDatabase(), ancient, "", false)
+	if err != nil {
+		t.Fatalf("Failed to open database: %v", err)
+	}
+	defer disk.Close()
+
+	db := New(disk, ReadOnly)
+	if db.freezer != nil {
+		t.Fatal("State history freezer is opened in read-only mode")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Failed to close database: %v", err)
+	}
+	db = New(disk, nil)
+	defer db.Close()
+
+	if dir := filepath.Join(ancient, rawdb.StateFreezerName); !common.FileExist(dir) {
+		t.Fatalf("State history freezer is not found in %s", dir)
 	}
 }
 
