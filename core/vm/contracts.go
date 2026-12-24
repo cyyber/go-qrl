@@ -46,9 +46,12 @@ type PrecompiledContract interface {
 // trueWord is the template returned when a precompile verification succeeds.
 var trueWord = common.LeftPadBytes([]byte{1}, WordBytes)
 
+// PrecompiledContracts contains the precompiled contracts supported at the given fork.
+type PrecompiledContracts map[common.Address]PrecompiledContract
+
 // PrecompiledContractsZond contains the single set of pre-compiled QRL
 // contracts used in the Zond release.
-var PrecompiledContractsZond = map[common.Address]PrecompiledContract{
+var PrecompiledContractsZond = PrecompiledContracts{
 	common.BytesToAddress([]byte{1}): &depositroot{},
 	common.BytesToAddress([]byte{2}): &sha256hash{},
 	common.BytesToAddress([]byte{3}): &mldsa87Verify{},
@@ -69,6 +72,14 @@ func init() {
 	}
 }
 
+// activePrecompiledContracts returns a pointer to the active precompile set
+// variable. The pointer doubles as the identity of the set in the precompile
+// result cache, so a fork that changes a precompile has to come with a set of
+// its own.
+func activePrecompiledContracts() *PrecompiledContracts {
+	return &PrecompiledContractsZond
+}
+
 // ActivePrecompiles returns the precompiles enabled from Zond genesis. The
 // current protocol has no fork-dependent precompile sets.
 func ActivePrecompiles() []common.Address {
@@ -80,12 +91,28 @@ func ActivePrecompiles() []common.Address {
 // - the returned bytes,
 // - the _remaining_ gas,
 // - any error that occurred
-func RunPrecompiledContract(p PrecompiledContract, input []byte, suppliedGas uint64) (ret []byte, remainingGas uint64, err error) {
+func RunPrecompiledContract(p PrecompiledContract, address common.Address, input []byte, suppliedGas uint64, cache *PrecompileCache) (ret []byte, remainingGas uint64, err error) {
 	gasCost := p.RequiredGas(input)
 	if suppliedGas < gasCost {
 		return nil, 0, ErrOutOfGas
 	}
 	suppliedGas -= gasCost
+	// Serve pure precompiles from the shared result cache if one is attached.
+	// Gas accounting above is identical on hit and miss, only the recomputation
+	// is skipped.
+	if cache != nil {
+		if key, ok := precompileCacheKey(p, input); ok {
+			scope := precompileCacheScope{activePrecompiledContracts(), address}
+			if output, ok := cache.load(scope, key); ok {
+				return output, suppliedGas, nil
+			}
+			output, err := p.Run(input)
+			if err == nil && len(output) <= maxCacheablePrecompileOutput {
+				cache.store(scope, key, output)
+			}
+			return output, suppliedGas, err
+		}
+	}
 	output, err := p.Run(input)
 	return output, suppliedGas, err
 }
@@ -153,6 +180,13 @@ func (c *depositroot) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
+func (c *depositroot) Cacheable() bool { return true }
+
+// NormalizeInput drops everything past the bytes Run reads.
+func (c *depositroot) NormalizeInput(input []byte) ([]byte, bool) {
+	return normalizeZeroPadded(input, depositInputLength), true
+}
+
 const (
 	// mldsa87VerifyDigestLength is the width of the message representative:
 	// one 64-byte QRVM word, matching the SHAKE256 precompile output.
@@ -205,6 +239,14 @@ func (*mldsa87Verify) Run(input []byte) ([]byte, error) {
 	}
 
 	return common.CopyBytes(trueWord), nil
+}
+
+func (*mldsa87Verify) Cacheable() bool { return true }
+
+// NormalizeInput skips inputs Run rejects on length.
+func (*mldsa87Verify) NormalizeInput(input []byte) ([]byte, bool) {
+	return input, len(input) >= mldsa87VerifyMinInputLength &&
+		len(input)-mldsa87VerifyContextOffset == int(input[mldsa87VerifyContextLengthOffset])
 }
 
 // xmssVerify verifies an XMSS signature produced by a legacy QRL wallet with
@@ -287,6 +329,13 @@ func (*xmssVerify) Run(input []byte) ([]byte, error) {
 		return nil, nil
 	}
 	return common.CopyBytes(trueWord), nil
+}
+
+func (*xmssVerify) Cacheable() bool { return true }
+
+// NormalizeInput skips inputs Run rejects on length.
+func (*xmssVerify) NormalizeInput(input []byte) ([]byte, bool) {
+	return input, len(input) >= xmssVerifyMinInputLength
 }
 
 // verifyLegacyXMSS mirrors qrllib's XmssBase::verify together with the argument
@@ -444,6 +493,8 @@ func (c *sha256hash) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
+func (c *sha256hash) Cacheable() bool { return true }
+
 // shake256hash implements SHAKE256 with a fixed 512-bit output.
 type shake256hash struct{}
 
@@ -463,6 +514,8 @@ func shake256Gas(inputLength uint64) uint64 {
 func (*shake256hash) Run(input []byte) ([]byte, error) {
 	return sha3.SumSHAKE256(input, 64), nil
 }
+
+func (*shake256hash) Cacheable() bool { return true }
 
 // SHA512 implemented as a native contract.
 type sha512hash struct{}
@@ -484,6 +537,8 @@ func (*sha512hash) Run(input []byte) ([]byte, error) {
 	h := sha512.Sum512(input)
 	return h[:], nil
 }
+
+func (*sha512hash) Cacheable() bool { return true }
 
 // data copy implemented as a native contract.
 type dataCopy struct{}
@@ -515,6 +570,10 @@ var (
 // errModExpInputTooLong is returned if the base, exponent or modulus length
 // exceeds the upper bound of 8192 bits (1024 bytes) defined in EIP-7823.
 var errModExpInputTooLong = errors.New("one or more of base/exponent/modulus length exceeded 1024 bytes")
+
+// modExpHeaderLength is the size of the modexp header holding the base,
+// exponent and modulus lengths.
+const modExpHeaderLength = 96
 
 // RequiredGas returns the gas required to execute the pre-compiled contract.
 func (c *bigModExp) RequiredGas(input []byte) uint64 {
@@ -620,10 +679,39 @@ func (c *bigModExp) Run(input []byte) ([]byte, error) {
 		// Modulo 0 is undefined, return zero
 		return common.LeftPadBytes([]byte{}, int(modLen)), nil
 	case base.BitLen() == 1: // a bit length of 1 means it's 1 (or -1).
-		//If base == 1, then we can just return base % mod (if mod >= 1, which it is)
+		// If base == 1, then we can just return base % mod (if mod >= 1, which it is)
 		v = base.Mod(base, mod).Bytes()
 	default:
 		v = base.Exp(base, exp, mod).Bytes()
 	}
 	return common.LeftPadBytes(v, int(modLen)), nil
+}
+
+func (c *bigModExp) Cacheable() bool { return true }
+
+// NormalizeInput drops everything past the operands the header declares.
+func (c *bigModExp) NormalizeInput(input []byte) ([]byte, bool) {
+	if len(input) <= modExpHeaderLength {
+		return input, true
+	}
+	var (
+		baseLen = new(big.Int).SetBytes(getData(input, 0, 32))
+		expLen  = new(big.Int).SetBytes(getData(input, 32, 32))
+		modLen  = new(big.Int).SetBytes(getData(input, 64, 32))
+	)
+	// Run rejects operands longer than this and errors are not cached, so skip
+	// them.
+	if baseLen.Cmp(big1024) > 0 || expLen.Cmp(big1024) > 0 || modLen.Cmp(big1024) > 0 {
+		return nil, false
+	}
+	// With no base and no modulus, nothing past the header changes the outcome,
+	// which is an empty output.
+	if baseLen.Sign() == 0 && modLen.Sign() == 0 {
+		return input[:modExpHeaderLength], true
+	}
+	end := modExpHeaderLength + baseLen.Uint64() + expLen.Uint64() + modLen.Uint64()
+	if end >= uint64(len(input)) {
+		return input, true
+	}
+	return input[:end], true
 }
