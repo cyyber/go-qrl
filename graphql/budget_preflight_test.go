@@ -30,7 +30,7 @@ import (
 	gql "github.com/graph-gophers/graphql-go"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/core/bloombits"
+	"github.com/theQRL/go-qrl/core/filtermaps"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
@@ -39,37 +39,31 @@ import (
 
 type scanBudgetBackend struct {
 	*budgetBackend
-	indexed      bool
-	indexedCalls atomic.Int64
+	matcher testMatcher
 }
 
-func (b *scanBudgetBackend) BloomStatus() (uint64, uint64) {
-	if b.indexed {
-		return 8, uint64(b.blocks) / 8
-	}
-	return 8, 0
-}
-
-func (b *scanBudgetBackend) ServiceFilter(context.Context, *bloombits.MatcherSession) {
-	// These tests have no bloom criteria, so the matcher needs no bitset reads.
-	b.indexedCalls.Add(1)
-}
+func (b *scanBudgetBackend) NewMatcherBackend() filtermaps.MatcherBackend { return &b.matcher }
 
 func TestGraphQLLogScanWork(t *testing.T) {
 	for _, indexed := range []bool{false, true} {
 		t.Run(fmt.Sprint(indexed), func(t *testing.T) {
-			backend := &scanBudgetBackend{budgetBackend: &budgetBackend{blocks: 100}, indexed: indexed}
+			backend := &scanBudgetBackend{budgetBackend: &budgetBackend{blocks: 100}}
+			if indexed {
+				backend.matcher.sync.IndexedView = backend.CurrentView()
+				backend.matcher.sync.ValidBlocks = common.NewRange[uint64](0, 101)
+				backend.matcher.sync.IndexedBlocks = common.NewRange[uint64](0, 101)
+			}
 			h := budgetTestHandler(t, backend, filters.Config{})
 			h.maxWork = 10
 			query := `{logs(filter:{fromBlock:1,toBlock:100}){index}}`
 			executeBudgetQuery(t, h, query, "work budget")
-			if backend.headerCalls.Load() != 0 || backend.indexedCalls.Load() != 0 {
+			if backend.headerCalls.Load() != 0 || backend.matcher.calls.Load() != 0 {
 				t.Fatal("oversized empty scan started backend work")
 			}
 			// Two root-field units plus the inclusive range; no matching results.
 			h.maxWork = 102
 			executeBudgetQuery(t, h, query, "")
-			if backend.headerCalls.Load() != 100 || (indexed && backend.indexedCalls.Load() == 0) {
+			if backend.headerCalls.Load() != 100 || indexed != (backend.matcher.calls.Load() != 0) {
 				t.Fatal("empty-scan control did not traverse the requested range")
 			}
 			backend.headerCalls.Store(0)
