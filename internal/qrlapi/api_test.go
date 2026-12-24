@@ -546,7 +546,7 @@ func (b testBackend) GetPoolTransaction(txHash common.Hash512) *types.Transactio
 	return b.txpool.Get(txHash)
 }
 func (b testBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
-	return b.txpool.Nonce(addr), nil
+	return b.txpool.PoolNonce(addr), nil
 }
 func (b testBackend) Stats() (pending int, queued int) { return b.txpool.Stats() }
 func (b testBackend) TxPoolContent() (map[common.Address][]*types.Transaction, map[common.Address][]*types.Transaction) {
