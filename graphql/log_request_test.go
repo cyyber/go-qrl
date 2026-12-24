@@ -28,6 +28,7 @@ import (
 	"testing/synctest"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/filtermaps"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/qrl/filters"
 	"github.com/theQRL/go-qrl/rpc"
@@ -39,7 +40,11 @@ func (b *logRequestBackend) HeaderByNumber(context.Context, rpc.BlockNumber) (*t
 	return &types.Header{Number: big.NewInt(1)}, nil
 }
 
-func (b *logRequestBackend) BloomStatus() (uint64, uint64) { return 4096, 0 }
+func (b *logRequestBackend) CurrentView() *filtermaps.ChainView {
+	return newTestView(b.HeaderByNumber, 1)
+}
+
+func (b *logRequestBackend) NewMatcherBackend() filtermaps.MatcherBackend { return &testMatcher{} }
 
 type logRequestService struct{ sys *filters.FilterSystem }
 
