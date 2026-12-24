@@ -17,6 +17,7 @@
 package main
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"slices"
@@ -24,6 +25,7 @@ import (
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/internal/utesting"
 	"github.com/theQRL/go-qrl/log"
+	"github.com/theQRL/go-qrl/rpc"
 	"github.com/urfave/cli/v2"
 )
 
@@ -61,10 +63,31 @@ var (
 
 // testConfig holds the parameters for testing.
 type testConfig struct {
-	client          *client
-	fsys            fs.FS
-	filterQueryFile string
-	historyTestFile string
+	client            *client
+	fsys              fs.FS
+	filterQueryFile   string
+	historyTestFile   string
+	historyPruneBlock *uint64
+}
+
+var errPrunedHistory = fmt.Errorf("attempt to access pruned history")
+
+// validateHistoryPruneErr checks whether the given error is caused by access
+// to history before the pruning threshold block (it is an rpc.Error with code 4444).
+// In this case, errPrunedHistory is returned.
+// If the error is a pruned history error that occurs when accessing a block past the
+// historyPrune block, an error is returned.
+// Otherwise, the original value of err is returned.
+func validateHistoryPruneErr(err error, blockNum uint64, historyPruneBlock *uint64) error {
+	if err != nil {
+		if rpcErr, ok := err.(rpc.Error); ok && rpcErr.ErrorCode() == 4444 {
+			if historyPruneBlock != nil && blockNum > *historyPruneBlock {
+				return fmt.Errorf("pruned history error returned after pruning threshold")
+			}
+			return errPrunedHistory
+		}
+	}
+	return err
 }
 
 func testConfigFromCLI(ctx *cli.Context) (cfg testConfig) {
