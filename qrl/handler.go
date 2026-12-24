@@ -41,7 +41,6 @@ import (
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 const (
@@ -183,7 +182,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 		}
 	}
 	// If snap sync is requested but snapshots are disabled, fail loudly
-	if h.snapSync.Load() && config.Chain.Snapshots() == nil {
+	if h.snapSync.Load() && (config.Chain.Snapshots() == nil && config.Chain.TrieDB().Scheme() == rawdb.HashScheme) {
 		return nil, errors.New("snap sync not supported with snapshots disabled")
 	}
 	// Construct the downloader (long sync)
@@ -575,8 +574,5 @@ func (h *handler) enableSyncedFeatures() {
 	if h.snapSync.Load() {
 		log.Info("Snap sync complete, auto disabling")
 		h.snapSync.Store(false)
-	}
-	if h.chain.TrieDB().Scheme() == rawdb.PathScheme && h.chain.TrieDB().BufferSize() > pathdb.DefaultBufferSize {
-		h.chain.TrieDB().SetBufferSize(pathdb.DefaultBufferSize)
 	}
 }
