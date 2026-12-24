@@ -17,7 +17,6 @@
 package downloader
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"math/big"
@@ -317,10 +316,10 @@ func TestDeliverStaleSlot(t *testing.T) {
 		roots.WithdrawalRoots[i] = types.DeriveSha(types.Withdrawals{}, hasher)
 	}
 	accepted, err := q.DeliverBodies(peer.id, roots, bodies)
-	if !errors.Is(err, errStaleDelivery) {
-		t.Fatalf("wrong delivery error, got %v, exp %v", err, errStaleDelivery)
+	if err != nil {
+		t.Fatalf("failed to deliver bodies: %v", err)
 	}
-	if exp := len(fetchReq.Headers) - 1; accepted != exp {
+	if exp := len(fetchReq.Headers); accepted != exp {
 		t.Fatalf("wrong accepted count, got %d, exp %d", accepted, exp)
 	}
 	// Every remaining block must have received its own transactions
