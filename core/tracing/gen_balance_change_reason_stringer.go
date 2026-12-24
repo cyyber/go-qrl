@@ -16,12 +16,14 @@ func _() {
 	_ = x[BalanceIncreaseGasReturn-7]
 	_ = x[BalanceChangeTransfer-10]
 	_ = x[BalanceChangeTouchAccount-11]
+	_ = x[BalanceChangeRevert-15]
 }
 
 const (
 	_BalanceChangeReason_name_0 = "BalanceChangeUnspecified"
 	_BalanceChangeReason_name_1 = "BalanceIncreaseWithdrawalBalanceIncreaseGenesisBalanceBalanceIncreaseRewardTransactionFeeBalanceDecreaseGasBuyBalanceIncreaseGasReturn"
 	_BalanceChangeReason_name_2 = "BalanceChangeTransferBalanceChangeTouchAccount"
+	_BalanceChangeReason_name_3 = "BalanceChangeRevert"
 )
 
 var (
@@ -39,6 +41,8 @@ func (i BalanceChangeReason) String() string {
 	case 10 <= i && i <= 11:
 		i -= 10
 		return _BalanceChangeReason_name_2[_BalanceChangeReason_index_2[i]:_BalanceChangeReason_index_2[i+1]]
+	case i == 15:
+		return _BalanceChangeReason_name_3
 	default:
 		return "BalanceChangeReason(" + strconv.FormatInt(int64(i), 10) + ")"
 	}

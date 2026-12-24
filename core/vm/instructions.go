@@ -471,7 +471,11 @@ func opBlockhash(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) 
 		lower = upper - 256
 	}
 	if num64 >= lower && num64 < upper {
-		num.SetBytes(interpreter.qrvm.Context.GetHash(num64).Bytes())
+		res := interpreter.qrvm.Context.GetHash(num64)
+		if tracer := interpreter.qrvm.Config.Tracer; tracer != nil && tracer.OnBlockHashRead != nil {
+			tracer.OnBlockHashRead(num64, res)
+		}
+		num.SetBytes(res[:])
 	} else {
 		num.Clear()
 	}

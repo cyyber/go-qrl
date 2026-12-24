@@ -349,7 +349,7 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 	if nonce+1 < nonce {
 		return nil, common.Address{}, gas, ErrNonceUintOverflow
 	}
-	qrvm.StateDB.SetNonce(caller.Address(), nonce+1)
+	qrvm.StateDB.SetNonce(caller.Address(), nonce+1, tracing.NonceChangeContractCreator)
 	// We add this to the access list _before_ taking a snapshot. Even if the creation fails,
 	// the access-list change should not be rolled back
 	qrvm.StateDB.AddAddressToAccessList(address)
@@ -365,7 +365,7 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 	// Create a new account on the state
 	snapshot := qrvm.StateDB.Snapshot()
 	qrvm.StateDB.CreateAccount(address)
-	qrvm.StateDB.SetNonce(address, 1)
+	qrvm.StateDB.SetNonce(address, 1, tracing.NonceChangeNewContract)
 	qrvm.Context.Transfer(qrvm.StateDB, caller.Address(), address, value)
 
 	// Initialise a new contract and set the code that is to be used by the QRVM.

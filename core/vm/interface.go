@@ -32,7 +32,7 @@ type StateDB interface {
 	GetBalance(common.Address) *uint256.Int
 
 	GetNonce(common.Address) uint64
-	SetNonce(common.Address, uint64)
+	SetNonce(common.Address, uint64, tracing.NonceChangeReason)
 
 	GetCodeHash(common.Address) common.Hash512
 	GetCode(common.Address) []byte

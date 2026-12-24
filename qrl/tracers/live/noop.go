@@ -57,6 +57,7 @@ func newNoopTracer(_ json.RawMessage) (*tracing.Hooks, error) {
 		OnCodeChange:     t.OnCodeChange,
 		OnStorageChange:  t.OnStorageChange,
 		OnLog:            t.OnLog,
+		OnBlockHashRead:  t.OnBlockHashRead,
 	}, nil
 }
 
@@ -107,6 +108,8 @@ func (t *noop) OnStorageChange(a common.Address, k common.Hash512, prev, new com
 func (t *noop) OnLog(l *types.Log) {
 
 }
+
+func (t *noop) OnBlockHashRead(number uint64, hash common.Hash512) {}
 
 func (t *noop) OnGasChange(old, new uint64, reason tracing.GasChangeReason) {
 }
