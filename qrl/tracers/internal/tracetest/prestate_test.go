@@ -104,7 +104,8 @@ func testPrestateDiffTracer(tracerName string, dirPath string, t *testing.T) {
 				t.Fatalf("failed to create call tracer: %v", err)
 			}
 
-			qrvm := vm.NewQRVM(context, txContext, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
+			qrvm := vm.NewQRVM(context, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
+			qrvm.SetTxContext(txContext)
 			msg, err := core.TransactionToMessage(tx, signer, nil)
 			if err != nil {
 				t.Fatalf("failed to prepare transaction for tracing: %v", err)

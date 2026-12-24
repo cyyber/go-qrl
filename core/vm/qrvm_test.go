@@ -55,7 +55,7 @@ func newCodeStoreOutOfGasTestVM(t *testing.T, creator common.Address) (*QRVM, *s
 		},
 		BlockNumber: big.NewInt(0),
 	}
-	return NewQRVM(blockContext, TxContext{}, statedb, params.AllBeaconProtocolChanges, Config{}), statedb
+	return NewQRVM(blockContext, statedb, params.AllBeaconProtocolChanges, Config{}), statedb
 }
 
 func assertFailedCreationState(t *testing.T, statedb *state.StateDB, creator, contract common.Address) {

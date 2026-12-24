@@ -502,16 +502,15 @@ func (b testBackend) GetReceipts(ctx context.Context, hash common.Hash512) (type
 	return receipts, nil
 }
 
-func (b testBackend) GetQRVM(ctx context.Context, msg *core.Message, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockContext *vm.BlockContext) *vm.QRVM {
+func (b testBackend) GetQRVM(ctx context.Context, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockContext *vm.BlockContext) *vm.QRVM {
 	if vmConfig == nil {
 		vmConfig = b.chain.GetVMConfig()
 	}
-	txContext := core.NewQRVMTxContext(msg)
 	context := core.NewQRVMBlockContext(header, b.chain, nil)
 	if blockContext != nil {
 		context = *blockContext
 	}
-	return vm.NewQRVM(context, txContext, state, b.chain.Config(), *vmConfig)
+	return vm.NewQRVM(context, state, b.chain.Config(), *vmConfig)
 }
 func (b testBackend) SubscribeChainEvent(ch chan<- core.ChainEvent) event.Subscription {
 	panic("implement me")

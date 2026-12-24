@@ -492,7 +492,8 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 	if err != nil {
 		t.Fatalf("new tracer %s: %v", tracerName, err)
 	}
-	qrvm := vm.NewQRVM(blockCtx, txCtx, state.NewHookedState(statedb, tracer.Hooks), genesis.Config, vm.Config{Tracer: tracer.Hooks})
+	qrvm := vm.NewQRVM(blockCtx, state.NewHookedState(statedb, tracer.Hooks), genesis.Config, vm.Config{Tracer: tracer.Hooks})
+	qrvm.SetTxContext(txCtx)
 	msg, err := core.TransactionToMessage(tx, signer, nil)
 	if err != nil {
 		t.Fatalf("TransactionToMessage(%s): %v", scenario, err)

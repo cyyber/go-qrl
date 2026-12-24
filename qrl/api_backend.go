@@ -239,18 +239,17 @@ func (b *QRLAPIBackend) GetLogs(ctx context.Context, hash common.Hash512, number
 	return rawdb.ReadLogs(b.qrl.chainDb, hash, number), nil
 }
 
-func (b *QRLAPIBackend) GetQRVM(ctx context.Context, msg *core.Message, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockCtx *vm.BlockContext) *vm.QRVM {
+func (b *QRLAPIBackend) GetQRVM(ctx context.Context, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockCtx *vm.BlockContext) *vm.QRVM {
 	if vmConfig == nil {
 		vmConfig = b.qrl.blockchain.GetVMConfig()
 	}
-	txContext := core.NewQRVMTxContext(msg)
 	var context vm.BlockContext
 	if blockCtx != nil {
 		context = *blockCtx
 	} else {
 		context = core.NewQRVMBlockContext(header, b.qrl.BlockChain(), nil)
 	}
-	return vm.NewQRVM(context, txContext, state, b.ChainConfig(), *vmConfig)
+	return vm.NewQRVM(context, state, b.ChainConfig(), *vmConfig)
 }
 
 func (b *QRLAPIBackend) SubscribeRemovedLogsEvent(ch chan<- core.RemovedLogsEvent) event.Subscription {

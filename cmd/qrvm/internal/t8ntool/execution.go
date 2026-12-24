@@ -143,6 +143,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		rnd := common.BigToHash512(pre.Env.Random)
 		vmContext.Random = &rnd
 	}
+	qrvm := vm.NewQRVM(vmContext, statedb, chainConfig, vmConfig)
 
 	for i, tx := range txs {
 		msg, err := core.TransactionToMessage(tx, signer, pre.Env.BaseFee)
@@ -155,8 +156,10 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		if err != nil {
 			return nil, nil, err
 		}
+		// TODO (rjl493456442) it's a bit weird to reset the tracer in the
+		// middle of block execution, please improve it somehow.
 		if tracer != nil {
-			vmConfig.Tracer = tracer.Hooks
+			qrvm.SetTracer(tracer.Hooks)
 		}
 		statedb.SetTxContext(tx.Hash(), txIndex)
 
@@ -165,8 +168,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 			snapshot  = statedb.Snapshot()
 			prevGas   = gaspool.Gas()
 		)
-		qrvm := vm.NewQRVM(vmContext, txContext, statedb, chainConfig, vmConfig)
-
+		qrvm.SetTxContext(txContext)
 		if tracer != nil && tracer.OnTxStart != nil {
 			tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
 		}

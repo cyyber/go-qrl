@@ -275,7 +275,8 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 		rnd := common.BigToHash512(t.json.Env.Random)
 		context.Random = &rnd
 	}
-	qrvm := vm.NewQRVM(context, txContext, statedb, config, vmconfig)
+	qrvm := vm.NewQRVM(context, statedb, config, vmconfig)
+	qrvm.SetTxContext(txContext)
 
 	// Execute the message.
 	snapshot := statedb.Snapshot()

@@ -240,7 +240,7 @@ func (b *backendMock) GetReceipts(ctx context.Context, hash common.Hash512) (typ
 func (b *backendMock) GetLogs(ctx context.Context, blockHash common.Hash512, number uint64) ([][]*types.Log, error) {
 	return nil, nil
 }
-func (b *backendMock) GetQRVM(ctx context.Context, msg *core.Message, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockCtx *vm.BlockContext) *vm.QRVM {
+func (b *backendMock) GetQRVM(ctx context.Context, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockCtx *vm.BlockContext) *vm.QRVM {
 	return nil
 }
 func (b *backendMock) SubscribeChainEvent(ch chan<- core.ChainEvent) event.Subscription { return nil }

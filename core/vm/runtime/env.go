@@ -38,5 +38,7 @@ func NewEnv(cfg *Config) *vm.QRVM {
 		Random:      cfg.Random,
 	}
 
-	return vm.NewQRVM(blockContext, txContext, cfg.State, cfg.ChainConfig, cfg.QRVMConfig)
+	qrvm := vm.NewQRVM(blockContext, cfg.State, cfg.ChainConfig, cfg.QRVMConfig)
+	qrvm.SetTxContext(txContext)
+	return qrvm
 }

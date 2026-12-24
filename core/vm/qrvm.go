@@ -107,12 +107,13 @@ type QRVM struct {
 	callGasTemp uint64
 }
 
-// NewQRVM returns a new QRVM. The returned QRVM is not thread safe and should
-// only ever be used *once*.
-func NewQRVM(blockCtx BlockContext, txCtx TxContext, statedb StateDB, chainConfig *params.ChainConfig, config Config) *QRVM {
+// NewQRVM constructs a QRVM instance with the supplied block context, state
+// database and several configs. It meant to be used throughout the entire
+// state transition of a block, with the transaction context switched as
+// needed by calling qrvm.SetTxContext.
+func NewQRVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainConfig, config Config) *QRVM {
 	qrvm := &QRVM{
 		Context:     blockCtx,
-		TxContext:   txCtx,
 		StateDB:     statedb,
 		Config:      config,
 		chainConfig: chainConfig,
@@ -121,11 +122,15 @@ func NewQRVM(blockCtx BlockContext, txCtx TxContext, statedb StateDB, chainConfi
 	return qrvm
 }
 
-// Reset resets the QRVM with a new transaction context.Reset
+// SetTracer sets the tracer for following state transition.
+func (qrvm *QRVM) SetTracer(tracer *tracing.Hooks) {
+	qrvm.Config.Tracer = tracer
+}
+
+// SetTxContext resets the QRVM with a new transaction context.
 // This is not threadsafe and should only be done very cautiously.
-func (qrvm *QRVM) Reset(txCtx TxContext, statedb StateDB) {
+func (qrvm *QRVM) SetTxContext(txCtx TxContext) {
 	qrvm.TxContext = txCtx
-	qrvm.StateDB = statedb
 }
 
 // Cancel cancels any running QRVM operation. This may be called concurrently and
