@@ -196,7 +196,11 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	}
 	fmConfig := filtermaps.Config{History: config.LogHistory, Disabled: config.LogNoHistory, ExportFileName: config.LogExportCheckpoints}
 	chainView := qrl.newChainView(qrl.blockchain.CurrentBlock())
-	qrl.filterMaps = filtermaps.NewFilterMaps(chainDb, chainView, 0, 0, filtermaps.DefaultParams, fmConfig)
+	var finalBlock uint64
+	if fb := qrl.blockchain.CurrentFinalBlock(); fb != nil {
+		finalBlock = fb.Number.Uint64()
+	}
+	qrl.filterMaps = filtermaps.NewFilterMaps(chainDb, chainView, 0, finalBlock, filtermaps.DefaultParams, fmConfig)
 	qrl.closeFilterMaps = make(chan chan struct{})
 
 	if config.TxPool.Journal != "" {
