@@ -34,7 +34,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/p2p/qnode"
@@ -81,7 +80,7 @@ func newTestBackendWithGenerator(blocks int, generator func(int, *core.BlockGen)
 		Config: config,
 		Alloc:  core.GenesisAlloc{testAddr: {Balance: big.NewInt(100_000_000_000_000_000)}},
 	}
-	chain, _ := core.NewBlockChain(db, nil, gspec, engine, vm.Config{}, nil)
+	chain, _ := core.NewBlockChain(db, gspec, engine, nil)
 
 	_, bs, _ := core.GenerateChainWithGenesis(gspec, engine, blocks, generator)
 	if _, err := chain.InsertChain(bs); err != nil {
@@ -498,7 +497,7 @@ func newTestBackendMaxBlocks(blocks int, gen func(int, *core.BlockGen)) *testBac
 		GasLimit: params.MaxGasLimit,
 		Alloc:    core.GenesisAlloc{testAddr: {Balance: balance}},
 	}
-	chain, _ := core.NewBlockChain(db, nil, gspec, engine, vm.Config{}, nil)
+	chain, _ := core.NewBlockChain(db, gspec, engine, nil)
 	_, bs, _ := core.GenerateChainWithGenesis(gspec, engine, blocks, gen)
 	if _, err := chain.InsertChain(bs); err != nil {
 		panic(err)

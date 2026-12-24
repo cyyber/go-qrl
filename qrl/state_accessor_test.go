@@ -27,7 +27,6 @@ import (
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 )
@@ -64,7 +63,7 @@ func newAccessorChain(t *testing.T, txs int) (*QRL, []*types.Block) {
 		}
 	})
 	db := rawdb.NewMemoryDatabase()
-	chain, err := core.NewBlockChain(db, nil, genesis, engine, vm.Config{}, nil)
+	chain, err := core.NewBlockChain(db, genesis, engine, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
