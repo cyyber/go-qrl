@@ -279,19 +279,17 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 
 	if tracer := vmconfig.Tracer; tracer != nil && tracer.OnTxStart != nil {
 		tracer.OnTxStart(qrvm.GetVMContext(), nil, msg.From)
-		if qrvm.Config.Tracer.OnTxEnd != nil {
-			defer func() {
-				qrvm.Config.Tracer.OnTxEnd(nil, err)
-			}()
-		}
 	}
 	// Execute the message.
 	snapshot := statedb.Snapshot()
 	gaspool := new(core.GasPool)
 	gaspool.AddGas(block.GasLimit())
-	_, err = core.ApplyMessage(qrvm, msg, gaspool)
+	vmRet, err := core.ApplyMessage(qrvm, msg, gaspool)
 	if err != nil {
 		statedb.RevertToSnapshot(snapshot)
+		if tracer := qrvm.Config.Tracer; tracer != nil && tracer.OnTxEnd != nil {
+			qrvm.Config.Tracer.OnTxEnd(nil, err)
+		}
 	}
 	// Add 0-value mining reward. This only makes a difference in the cases
 	// where
@@ -302,6 +300,10 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 
 	// Commit state mutations into database.
 	root, _ := statedb.Commit(block.NumberU64(), true)
+	if tracer := qrvm.Config.Tracer; vmRet != nil && tracer != nil && tracer.OnTxEnd != nil {
+		receipt := &types.Receipt{GasUsed: vmRet.UsedGas}
+		tracer.OnTxEnd(receipt, nil)
+	}
 	return triedb, snaps, statedb, root, err
 }
 
