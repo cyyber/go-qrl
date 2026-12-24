@@ -33,11 +33,11 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/testutil"
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/triedb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
@@ -1939,8 +1939,8 @@ func makeUnevenStorageTrie(owner common.Hash512, slots int, db *triedb.Database)
 			break
 		}
 		for j := 0; j < slots/3; j++ {
-			key := append([]byte{byte(n)}, testutil.RandBytes(common.Hash512Length-1)...)
-			val, _ := rlp.EncodeToBytes(testutil.RandBytes(32))
+			key := append([]byte{byte(n)}, testrand.Bytes(common.Hash512Length-1)...)
+			val, _ := rlp.EncodeToBytes(testrand.Bytes(32))
 
 			elem := &kv{key, val}
 			tr.MustUpdate(elem.k, elem.v)

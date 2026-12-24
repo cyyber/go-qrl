@@ -27,8 +27,8 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/rlp"
-	"github.com/theQRL/go-qrl/trie/testutil"
 	"github.com/theQRL/go-qrl/trie/trienode"
 )
 
@@ -73,7 +73,7 @@ func randomAccount() []byte {
 	a := &types.StateAccount{
 		Balance:  big.NewInt(rand.Int63()),
 		Nonce:    rand.Uint64(),
-		Root:     testutil.RandomHash(),
+		Root:     testrand.Hash(),
 		CodeHash: types.EmptyCodeHash[:],
 	}
 	data, _ := rlp.EncodeToBytes(a)
@@ -100,7 +100,7 @@ func randomStorageSet(accounts []string, hashes [][]string, nilStorage [][]strin
 		if index < len(hashes) {
 			hashes := hashes[index]
 			for _, hash := range hashes {
-				storages[common.HexToHash512(account)][common.HexToHash512(hash)] = testutil.RandBytes(32)
+				storages[common.HexToHash512(account)][common.HexToHash512(hash)] = testrand.Bytes(32)
 			}
 		}
 		if index < len(nilStorage) {
@@ -121,13 +121,13 @@ func TestAccountIteratorBasics(t *testing.T) {
 	)
 	// Fill up a parent
 	for i := 0; i < 100; i++ {
-		hash := testutil.RandomHash()
-		data := testutil.RandBytes(32)
+		hash := testrand.Hash()
+		data := testrand.Bytes(32)
 		accounts[hash] = data
 
 		if rand.Intn(2) == 0 {
 			accStorage := make(map[common.Hash512][]byte)
-			accStorage[testutil.RandomHash()] = testutil.RandBytes(32)
+			accStorage[testrand.Hash()] = testrand.Bytes(32)
 			storage[hash] = accStorage
 		}
 	}
@@ -152,16 +152,16 @@ func TestStorageIteratorBasics(t *testing.T) {
 	)
 	// Fill some random data
 	for i := 0; i < 10; i++ {
-		hash := testutil.RandomHash()
-		accounts[hash] = testutil.RandBytes(32)
+		hash := testrand.Hash()
+		accounts[hash] = testrand.Bytes(32)
 
 		accStorage := make(map[common.Hash512][]byte)
 		var nilstorage int
 		for i := 0; i < 100; i++ {
 			if rand.Intn(2) == 0 {
-				accStorage[testutil.RandomHash()] = testutil.RandBytes(32)
+				accStorage[testrand.Hash()] = testrand.Bytes(32)
 			} else {
-				accStorage[testutil.RandomHash()] = nil // delete slot
+				accStorage[testrand.Hash()] = nil // delete slot
 				nilstorage += 1
 			}
 		}
