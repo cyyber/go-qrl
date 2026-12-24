@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/big"
 	"runtime"
+	"time"
 
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common"
@@ -33,6 +34,7 @@ import (
 	"github.com/theQRL/go-qrl/core/state/pruner"
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
+	"github.com/theQRL/go-qrl/core/txpool/locals"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
@@ -50,6 +52,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/gasprice"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
+	"github.com/theQRL/go-qrl/qrl/protocols/webtx"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
@@ -62,12 +65,14 @@ type QRL struct {
 	config *qrlconfig.Config
 
 	// Handlers
-	txPool *txpool.TxPool
+	txPool         *txpool.TxPool
+	localTxTracker *locals.TxTracker
 
 	blockchain         *core.BlockChain
 	handler            *handler
 	qrlDialCandidates  qnode.Iterator
 	snapDialCandidates qnode.Iterator
+	dropper            *dropper
 
 	// DB interfaces
 	chainDb qrldb.Database // Block chain database
@@ -207,6 +212,16 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	if !config.TxPool.NoLocals {
+		rejournal := config.TxPool.Rejournal
+		if rejournal < time.Second {
+			log.Warn("Sanitizing invalid txpool journal time", "provided", rejournal, "updated", time.Second)
+			rejournal = time.Second
+		}
+		qrl.localTxTracker = locals.New(config.TxPool.Journal, rejournal, qrl.blockchain.Config(), qrl.txPool)
+		stack.RegisterLifecycle(qrl.localTxTracker)
+	}
 	// Permit the downloader to use the trie cache allowance during fast sync
 	cacheLimit := cacheConfig.TrieCleanLimit + cacheConfig.TrieDirtyLimit + cacheConfig.SnapshotLimit
 	if qrl.handler, err = newHandler(&handlerConfig{
@@ -223,8 +238,11 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		return nil, err
 	}
 
+	qrl.dropper = newDropper(qrl.p2pServer.MaxDialedConns(), qrl.p2pServer.MaxInboundConns())
+
 	qrl.miner = miner.New(qrl, config.Miner, qrl.engine)
 	qrl.miner.SetExtra(makeExtraData(config.Miner.ExtraData))
+	qrl.miner.SetPrioAddresses(config.TxPool.Locals)
 
 	qrl.APIBackend = &QRLAPIBackend{qrl, nil}
 
@@ -326,6 +344,7 @@ func (s *QRL) Protocols() []p2p.Protocol {
 	if s.config.SnapshotCache > 0 {
 		protos = append(protos, snap.MakeProtocols((*snapHandler)(s.handler), s.snapDialCandidates)...)
 	}
+	protos = append(protos, webtx.NewProtocol(s.handler.txpool))
 	return protos
 }
 
@@ -345,6 +364,10 @@ func (s *QRL) Start() error {
 
 	// Start the networking layer if requested
 	s.handler.Start(maxPeers)
+
+	// Start the connection manager
+	s.dropper.Start(s.p2pServer, func() bool { return !s.Synced() })
+
 	return nil
 }
 
@@ -354,6 +377,7 @@ func (s *QRL) Stop() error {
 	// Stop all the peer-related stuff first.
 	s.qrlDialCandidates.Close()
 	s.snapDialCandidates.Close()
+	s.dropper.Stop()
 	s.handler.Stop()
 
 	// Then stop everything else.
