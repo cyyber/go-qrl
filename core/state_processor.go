@@ -111,17 +111,11 @@ func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB,
 			defer func() { hooks.OnTxEnd(receipt, err) }()
 		}
 	}
-
-	// Create a new context to be used in the QRVM environment.
-	txContext := NewQRVMTxContext(msg)
-	qrvm.SetTxContext(txContext)
-
 	// Apply the transaction to the current state (included in the env).
 	result, err := ApplyMessage(qrvm, msg, gp)
 	if err != nil {
 		return nil, err
 	}
-
 	// Update the state with pending changes.
 	qrvm.StateDB.Finalise(true)
 	*usedGas += result.UsedGas

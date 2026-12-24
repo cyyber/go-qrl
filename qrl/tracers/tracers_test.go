@@ -47,10 +47,6 @@ func BenchmarkTransactionTrace(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	txContext := vm.TxContext{
-		Origin:   from,
-		GasPrice: tx.GasPrice(),
-	}
 	context := vm.BlockContext{
 		CanTransfer: core.CanTransfer,
 		Transfer:    core.Transfer,
@@ -90,7 +86,6 @@ func BenchmarkTransactionTrace(b *testing.B) {
 		//EnableReturnData: false,
 	})
 	qrvm := vm.NewQRVM(context, statedb, params.AllBeaconProtocolChanges, vm.Config{Tracer: tracer.Hooks()})
-	qrvm.SetTxContext(txContext)
 	msg, err := core.TransactionToMessage(tx, signer, nil)
 	if err != nil {
 		b.Fatalf("failed to prepare transaction for tracing: %v", err)
@@ -100,8 +95,7 @@ func BenchmarkTransactionTrace(b *testing.B) {
 
 	for b.Loop() {
 		snap := statedb.Snapshot()
-		st := core.NewStateTransition(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
-		_, err = st.TransitionDb()
+		_, err := core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
 		if err != nil {
 			b.Fatal(err)
 		}

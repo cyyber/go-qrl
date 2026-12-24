@@ -82,11 +82,6 @@ func flatCallTracerTestRunner(tracerName string, filename string, dirPath string
 		return fmt.Errorf("failed to parse testcase input: %v", err)
 	}
 	signer := types.NewZondSigner(test.Genesis.Config.ChainID)
-	origin, _ := signer.Sender(tx)
-	txContext := vm.TxContext{
-		Origin:   origin,
-		GasPrice: tx.GasPrice(),
-	}
 	baseFee := test.Genesis.BaseFee
 	if baseFee == nil {
 		baseFee = tx.GasPrice()
@@ -110,7 +105,6 @@ func flatCallTracerTestRunner(tracerName string, filename string, dirPath string
 	}
 
 	qrvm := vm.NewQRVM(context, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
-	qrvm.SetTxContext(txContext)
 
 	msg, err := core.TransactionToMessage(tx, signer, nil)
 	if err != nil {

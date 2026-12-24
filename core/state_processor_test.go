@@ -470,7 +470,6 @@ func TestEmissionBaseFeeBurn(t *testing.T) {
 	msg := &Message{From: sender, To: &recipient, Value: new(big.Int), GasLimit: header.GasLimit,
 		GasPrice: price, GasFeeCap: price, GasTipCap: tip, Data: make([]byte, 19_699)}
 	env := vm.NewQRVM(NewQRVMBlockContext(header, nil, &proposer), st, params.TestChainConfig, vm.Config{})
-	env.SetTxContext(NewQRVMTxContext(msg))
 	result, err := ApplyMessage(env, msg, new(GasPool).AddGas(header.GasLimit))
 	if err != nil {
 		t.Fatal(err)

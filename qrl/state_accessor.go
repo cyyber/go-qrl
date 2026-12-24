@@ -269,8 +269,6 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 		if err != nil {
 			return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("transaction %#x: %w", tx.Hash(), err)
 		}
-		txContext := core.NewQRVMTxContext(msg)
-		qrvm.SetTxContext(txContext)
 
 		// Not yet the searched for transaction, execute on top of the current state
 		statedb.SetTxContext(tx.Hash(), idx)

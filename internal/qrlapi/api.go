@@ -773,7 +773,6 @@ func doCall(ctx context.Context, b Backend, args TransactionArgs, state *state.S
 		blockCtx.BaseFee = new(big.Int)
 	}
 	qrvm := b.GetQRVM(ctx, state, header, &vm.Config{NoBaseFee: true}, &blockCtx)
-	qrvm.SetTxContext(core.NewQRVMTxContext(msg))
 
 	// Wait for the context to be done and cancel the qrvm. Even if the
 	// QRVM has finished, cancelling may be done (repeatedly)
@@ -1270,26 +1269,26 @@ func AccessList(ctx context.Context, b Backend, blockNrOrHash rpc.BlockNumberOrH
 		// Apply the transaction with the access list tracer
 		tracer := logger.NewAccessListTracer(accessList, args.from(), to, precompiles)
 		config := vm.Config{Tracer: tracer.Hooks(), NoBaseFee: true}
-		vmenv := b.GetQRVM(ctx, statedb, header, &config, nil)
+		qrvm := b.GetQRVM(ctx, statedb, header, &config, nil)
+
 		// Lower the basefee to 0 to avoid breaking QRVM
 		// invariants (basefee < feecap).
 		if msg.GasPrice.Sign() == 0 {
-			vmenv.Context.BaseFee = new(big.Int)
+			qrvm.Context.BaseFee = new(big.Int)
 		}
-		vmenv.SetTxContext(core.NewQRVMTxContext(msg))
 
 		done := make(chan struct{})
 		go func() {
 			select {
 			case <-ctx.Done():
-				vmenv.Cancel()
+				qrvm.Cancel()
 			case <-done:
 			}
 		}()
 
-		res, err := core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(msg.GasLimit))
+		res, err := core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(msg.GasLimit))
 		close(done)
-		if vmenv.Cancelled() {
+		if qrvm.Cancelled() {
 			return nil, 0, nil, fmt.Errorf("execution aborted (timeout = %v)", timeout)
 		}
 		if err != nil {
