@@ -23,12 +23,13 @@ import (
 	"crypto/sha512"
 	"encoding/binary"
 	"errors"
-	gomath "math"
+	"math"
 	"math/big"
+	"math/bits"
 
+	"github.com/holiman/uint256"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto"
 	"github.com/theQRL/go-qrl/params"
 	cryptomldsa87 "github.com/theQRL/go-qrllib/crypto/ml_dsa_87"
@@ -454,8 +455,8 @@ func (*shake256hash) RequiredGas(input []byte) uint64 {
 
 func shake256Gas(inputLength uint64) uint64 {
 	words := toWordSize(inputLength)
-	if words > (gomath.MaxUint64-params.Shake256BaseGas)/params.Shake256PerWordGas {
-		return gomath.MaxUint64
+	if words > (math.MaxUint64-params.Shake256BaseGas)/params.Shake256PerWordGas {
+		return math.MaxUint64
 	}
 	return words*params.Shake256PerWordGas + params.Shake256BaseGas
 }
@@ -474,8 +475,8 @@ func (*sha512hash) RequiredGas(input []byte) uint64 {
 
 func sha512Gas(inputLength uint64) uint64 {
 	words := toWordSize(inputLength)
-	if words > (gomath.MaxUint64-params.Sha512BaseGas)/params.Sha512PerWordGas {
-		return gomath.MaxUint64
+	if words > (math.MaxUint64-params.Sha512BaseGas)/params.Sha512PerWordGas {
+		return math.MaxUint64
 	}
 	return words*params.Sha512PerWordGas + params.Sha512BaseGas
 }
@@ -504,11 +505,6 @@ type bigModExp struct{}
 
 var (
 	big0    = big.NewInt(0)
-	big1    = big.NewInt(1)
-	big7    = big.NewInt(7)
-	big8    = big.NewInt(8)
-	big16   = big.NewInt(16)
-	big32   = big.NewInt(32)
 	big1024 = big.NewInt(1024)
 )
 
@@ -516,72 +512,127 @@ var (
 // exceeds the upper bound of 8192 bits (1024 bytes) defined in EIP-7823.
 var errModExpInputTooLong = errors.New("one or more of base/exponent/modulus length exceeded 1024 bytes")
 
+// berlinMultComplexity implements the multiplication complexity formula for Berlin.
+//
+// def mult_complexity(x):
+//
+//	ceiling(x/8)^2
+//
+// where is x is max(length_of_MODULUS, length_of_BASE)
+func berlinMultComplexity(x uint64) uint64 {
+	// x = (x + 7) / 8
+	x, carry := bits.Add64(x, 7, 0)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	x /= 8
+
+	// x^2
+	carry, x = bits.Mul64(x, x)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	return x
+}
+
+// osakaMultComplexity implements the multiplication complexity formula for Osaka.
+//
+// For x <= 32: returns 16
+// For x > 32: returns 2 * ceiling(x/8)^2
+func osakaMultComplexity(x uint64) uint64 {
+	if x <= 32 {
+		return 16
+	}
+	// For x > 32, return 2 * berlinMultComplexity(x)
+	result := berlinMultComplexity(x)
+	carry, result := bits.Mul64(result, 2)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	return result
+}
+
+// modexpIterationCount calculates the number of iterations for the modexp precompile.
+// This is the adjusted exponent length used in gas calculation.
+func modexpIterationCount(expLen uint64, expHead uint256.Int, multiplier uint64) uint64 {
+	var iterationCount uint64
+
+	// For large exponents (expLen > 32), add (expLen - 32) * multiplier
+	if expLen > 32 {
+		iterationCount = (expLen - 32) * multiplier
+	}
+
+	// Add the MSB position - 1 if expHead is non-zero
+	if bitLen := expHead.BitLen(); bitLen > 0 {
+		iterationCount += uint64(bitLen - 1)
+	}
+
+	return max(iterationCount, 1)
+}
+
+// osakaModexpGas calculates the gas cost for the modexp precompile using Osaka rules.
+func osakaModexpGas(baseLen, expLen, modLen uint64, expHead uint256.Int) uint64 {
+	const (
+		multiplier = 16
+		divisor    = 3
+		minGas     = 500
+	)
+
+	maxLen := max(baseLen, modLen)
+	multComplexity := osakaMultComplexity(maxLen)
+	if multComplexity == math.MaxUint64 {
+		return math.MaxUint64
+	}
+	iterationCount := modexpIterationCount(expLen, expHead, multiplier)
+
+	// Calculate gas: (multComplexity * iterationCount) / osakaDivisor
+	carry, gas := bits.Mul64(iterationCount, multComplexity)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	return max(gas, minGas)
+}
+
 // RequiredGas returns the gas required to execute the pre-compiled contract.
 func (c *bigModExp) RequiredGas(input []byte) uint64 {
-	var (
-		baseLen = new(big.Int).SetBytes(getData(input, 0, 32))
-		expLen  = new(big.Int).SetBytes(getData(input, 32, 32))
-		modLen  = new(big.Int).SetBytes(getData(input, 64, 32))
-	)
+	// Parse input lengths
+	baseLenBig := new(uint256.Int).SetBytes(getData(input, 0, 32))
+	expLenBig := new(uint256.Int).SetBytes(getData(input, 32, 32))
+	modLenBig := new(uint256.Int).SetBytes(getData(input, 64, 32))
+
+	// Convert to uint64, capping at max value
+	baseLen := baseLenBig.Uint64()
+	if !baseLenBig.IsUint64() {
+		baseLen = math.MaxUint64
+	}
+	expLen := expLenBig.Uint64()
+	if !expLenBig.IsUint64() {
+		expLen = math.MaxUint64
+	}
+	modLen := modLenBig.Uint64()
+	if !modLenBig.IsUint64() {
+		modLen = math.MaxUint64
+	}
+
+	// Skip the header
 	if len(input) > 96 {
 		input = input[96:]
 	} else {
 		input = input[:0]
 	}
+
 	// Retrieve the head 32 bytes of exp for the adjusted exponent length
-	var expHead *big.Int
-	if big.NewInt(int64(len(input))).Cmp(baseLen) <= 0 {
-		expHead = new(big.Int)
-	} else {
-		if expLen.Cmp(big32) > 0 {
-			expHead = new(big.Int).SetBytes(getData(input, baseLen.Uint64(), 32))
+	var expHead uint256.Int
+	if uint64(len(input)) > baseLen {
+		if expLen > 32 {
+			expHead.SetBytes(getData(input, baseLen, 32))
 		} else {
-			expHead = new(big.Int).SetBytes(getData(input, baseLen.Uint64(), expLen.Uint64()))
+			// TODO: Check that if expLen < baseLen, then getData will return an empty slice
+			expHead.SetBytes(getData(input, baseLen, expLen))
 		}
 	}
-	// Calculate the adjusted exponent length
-	var msb int
-	if bitlen := expHead.BitLen(); bitlen > 0 {
-		msb = bitlen - 1
-	}
-	adjExpLen := new(big.Int)
-	if expLen.Cmp(big32) > 0 {
-		adjExpLen.Sub(expLen, big32)
-		adjExpLen.Mul(big16, adjExpLen)
-	}
-	adjExpLen.Add(adjExpLen, big.NewInt(int64(msb)))
-	// Calculate the gas cost of the operation
-	gas := new(big.Int).Set(math.BigMax(modLen, baseLen))
 
-	// EIP-7883 has four changes over EIP-2565
-	// 1. Different multComplexity (inlined here)
-	// in EIP-7883 (https://eips.ethereum.org/EIPS/eip-7883):
-	//
-	// def mult_complexity(x):
-	//    if x <= 32: return 16
-	//    return 2 * ceiling(x/8)^2
-	//
-	//where is x is max(length_of_MODULUS, length_of_BASE)
-	if gas.Cmp(big32) <= 0 {
-		gas.SetUint64(16)
-	} else {
-		gas = gas.Add(gas, big7)
-		gas = gas.Div(gas, big8)
-		gas.Mul(gas, gas)
-		gas.Lsh(gas, 1)
-	}
-	// 2. Different multiplier (16) for exponents longer than 32 bytes
-	// (applied to the adjusted exponent length above)
-	gas.Mul(gas, math.BigMax(adjExpLen, big1))
-	// 3. No divisor (`GQUADDIVISOR`)
-	if gas.BitLen() > 64 {
-		return gomath.MaxUint64
-	}
-	// 4. Minimum price of 500 gas
-	if gas.Uint64() < 500 {
-		return 500
-	}
-	return gas.Uint64()
+	return osakaModexpGas(baseLen, expLen, modLen, expHead)
 }
 
 func (c *bigModExp) Run(input []byte) ([]byte, error) {
