@@ -219,6 +219,17 @@ func (qc *Client) TraceTransaction(ctx context.Context, hash common.Hash512, con
 	return result, nil
 }
 
+// TraceBlock returns the structured logs created during the execution of QRVM
+// and returns them as a JSON object.
+func (qc *Client) TraceBlock(ctx context.Context, hash common.Hash512, config *tracers.TraceConfig) (any, error) {
+	var result any
+	err := qc.c.CallContext(ctx, &result, "debug_traceBlockByHash", hash, config)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func toBlockNumArg(number *big.Int) string {
 	if number == nil {
 		return "latest"

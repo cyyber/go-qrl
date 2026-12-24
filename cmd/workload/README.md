@@ -17,6 +17,13 @@ and `qrl_getBlockByNumber`, use this command:
 > ./workload test --run History/getBlockBy http://host:8545
 ```
 
+Notably, trace tests require archive which keeps all the historical states for tracing.
+The additional flag is required to activate the trace tests.
+
+```
+> ./workload test --archive --run Trace/Block http://host:8545
+```
+
 ### Generating tests
 
 The tests are generated from the chain. To create them for a network, run the following
@@ -25,5 +32,5 @@ commands against a synced node:
 ```shell
 > go run . filtergen --queries filter_queries.json http://host:8545
 > go run . historygen --history-tests history_tests.json http://host:8545
-> go run . tracegen --trace-tests trace_tests.json http://host:8545
+> go run . tracegen --trace-tests trace_tests.json --trace-start 4000000 --trace-end 4000100 http://host:8545
 ```
