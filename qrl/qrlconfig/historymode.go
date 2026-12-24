@@ -79,3 +79,9 @@ type HistoryPrunePoint struct {
 // The QRL networks are proof-of-stake from genesis and have no pre-merge
 // history, so none of them defines a pruning point.
 var HistoryPrunePoints = map[common.Hash512]*HistoryPrunePoint{}
+
+// PrunedHistoryError is returned when the requested history is pruned.
+type PrunedHistoryError struct{}
+
+func (e *PrunedHistoryError) Error() string  { return "pruned history unavailable" }
+func (e *PrunedHistoryError) ErrorCode() int { return 4444 }
