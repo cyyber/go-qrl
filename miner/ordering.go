@@ -118,7 +118,10 @@ func newTransactionsByPriceAndNonce(signer types.Signer, txs map[common.Address]
 	}
 }
 
-// Peek returns the next transaction by price.
+// Peek returns the next transaction by price, along with the fee it pays the miner.
+//
+// The transaction and the fee may be shared with the transaction pool and other
+// readers, so callers must not modify them.
 func (t *transactionsByPriceAndNonce) Peek() (*txpool.LazyTransaction, *big.Int) {
 	if len(t.heads) == 0 {
 		return nil, nil
