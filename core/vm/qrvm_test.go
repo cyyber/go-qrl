@@ -76,7 +76,7 @@ func TestCreateCodeStoreOutOfGas(t *testing.T) {
 	creator := common.BytesToAddress([]byte("creator"))
 	qrvm, statedb := newCodeStoreOutOfGasTestVM(t, creator)
 
-	_, address, leftOverGas, err := qrvm.Create(AccountRef(creator), codeStoreOutOfGasInitCode, 199, uint256.NewInt(7))
+	_, address, leftOverGas, err := qrvm.Create(creator, codeStoreOutOfGasInitCode, 199, uint256.NewInt(7))
 	if err != ErrCodeStoreOutOfGas {
 		t.Fatalf("error mismatch: have %v, want %v", err, ErrCodeStoreOutOfGas)
 	}

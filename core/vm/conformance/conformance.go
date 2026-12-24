@@ -138,7 +138,7 @@ func execute(code, input []byte, gasLimit uint64) (Result, error) {
 	statedb.SetCode(contract, code)
 
 	ret, leftOverGas, err := qrvm.Call(
-		vm.AccountRef(origin),
+		origin,
 		contract,
 		input,
 		gasLimit,
