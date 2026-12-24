@@ -39,6 +39,11 @@ type muxTracer struct {
 }
 
 // newMuxTracer returns a new mux tracer.
+//
+// For hooks that have both a V1 and V2 form (OnCodeChange / OnCodeChangeV2,
+// OnNonceChange / OnNonceChangeV2), the mux exposes only the V2 variant upward.
+// The fanout then prefers each child's V2 hook and falls back to V1 if only V1
+// is set, mirroring the precedence already used in core/state/statedb_hooked.go.
 func newMuxTracer(ctx *tracers.Context, cfg json.RawMessage, chainConfig *params.ChainConfig) (*tracers.Tracer, error) {
 	var config map[string]json.RawMessage
 	if err := json.Unmarshal(cfg, &config); err != nil {
@@ -66,8 +71,8 @@ func newMuxTracer(ctx *tracers.Context, cfg json.RawMessage, chainConfig *params
 			OnFault:         t.OnFault,
 			OnGasChange:     t.OnGasChange,
 			OnBalanceChange: t.OnBalanceChange,
-			OnNonceChange:   t.OnNonceChange,
-			OnCodeChange:    t.OnCodeChange,
+			OnNonceChangeV2: t.OnNonceChangeV2,
+			OnCodeChangeV2:  t.OnCodeChangeV2,
 			OnStorageChange: t.OnStorageChange,
 			OnLog:           t.OnLog,
 		},
@@ -140,18 +145,12 @@ func (t *muxTracer) OnBalanceChange(a common.Address, prev, new *big.Int, reason
 	}
 }
 
-func (t *muxTracer) OnNonceChange(a common.Address, prev, new uint64) {
+func (t *muxTracer) OnNonceChangeV2(a common.Address, prev, new uint64, reason tracing.NonceChangeReason) {
 	for _, t := range t.tracers {
-		if t.OnNonceChange != nil {
+		if t.OnNonceChangeV2 != nil {
+			t.OnNonceChangeV2(a, prev, new, reason)
+		} else if t.OnNonceChange != nil {
 			t.OnNonceChange(a, prev, new)
-		}
-	}
-}
-
-func (t *muxTracer) OnCodeChange(a common.Address, prevCodeHash common.Hash512, prev []byte, codeHash common.Hash512, code []byte) {
-	for _, t := range t.tracers {
-		if t.OnCodeChange != nil {
-			t.OnCodeChange(a, prevCodeHash, prev, codeHash, code)
 		}
 	}
 }
@@ -160,6 +159,8 @@ func (t *muxTracer) OnCodeChangeV2(a common.Address, prevCodeHash common.Hash512
 	for _, t := range t.tracers {
 		if t.OnCodeChangeV2 != nil {
 			t.OnCodeChangeV2(a, prevCodeHash, prev, codeHash, code, reason)
+		} else if t.OnCodeChange != nil {
+			t.OnCodeChange(a, prevCodeHash, prev, codeHash, code)
 		}
 	}
 }
