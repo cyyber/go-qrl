@@ -33,4 +33,5 @@ commands against a synced node:
 > go run . filtergen --queries filter_queries.json http://host:8545
 > go run . historygen --history-tests history_tests.json http://host:8545
 > go run . tracegen --trace-tests trace_tests.json --trace-start 4000000 --trace-end 4000100 http://host:8545
+> go run . proofgen --proof-tests proof_tests.json --proof-states 3000 http://host:8545
 ```
