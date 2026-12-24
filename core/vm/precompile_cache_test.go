@@ -18,6 +18,7 @@ package vm
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -590,5 +591,45 @@ func BenchmarkPrecompileCacheSynthetic(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+// TestPrecompileCacheBoundedByKeyBytes checks that the precompile result cache
+// stays within its byte budget even when its entries carry empty outputs, such
+// as a failed signature. The cache key is the precompile input, so it must
+// count towards the budget; otherwise a stream of distinct failing inputs would
+// grow the cache without bound, since an empty output adds nothing to the size.
+func TestPrecompileCacheBoundedByKeyBytes(t *testing.T) {
+	cache := NewPrecompileCache()
+	scope := precompileCacheScope{activePrecompiledContracts(), common.BytesToAddress([]byte{0x3})}
+	p := &mldsa87Verify{}
+
+	// A failing signature runs to an empty output with no error, and is still
+	// eligible for caching. Keep its key as the eviction witness.
+	var first [mldsa87VerifyMinInputLength]byte // invalid public key
+	out, err := p.Run(first[:])
+	if err != nil || len(out) != 0 {
+		t.Fatalf("expected empty failed-signature output, got len=%d err=%v", len(out), err)
+	}
+	firstKey, ok := precompileCacheKey(p, first[:])
+	if !ok {
+		t.Fatal("failed signature unexpectedly not cacheable")
+	}
+	cache.store(scope, firstKey, out)
+
+	// Store many more distinct failing inputs, whose key bytes alone overrun
+	// the 1 MiB budget several times over.
+	const n = 1000
+	for i := 1; i < n; i++ {
+		var in [mldsa87VerifyMinInputLength]byte
+		binary.BigEndian.PutUint64(in[64:72], uint64(i))
+		key, ok := precompileCacheKey(p, in[:])
+		if !ok {
+			t.Fatalf("input %d not cacheable", i)
+		}
+		cache.store(scope, key, nil)
+	}
+	if _, hit := cache.load(scope, firstKey); hit {
+		t.Fatal("cache is unbounded: oldest empty-output entry was never evicted")
 	}
 }
