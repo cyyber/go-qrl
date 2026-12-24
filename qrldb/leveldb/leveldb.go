@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
 
-//go:build !js
+//go:build !js && !wasip1
 
 // Package leveldb implements the key-value database layer based on LevelDB.
 package leveldb
