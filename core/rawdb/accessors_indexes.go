@@ -90,13 +90,14 @@ func DeleteTxLookupEntries(db qrldb.KeyValueWriter, hashes []common.Hash512) {
 // DeleteAllTxLookupEntries purges all the transaction indexes in the database.
 // If condition is specified, only the entry with condition as True will be
 // removed; If condition is not specified, the entry is deleted.
-func DeleteAllTxLookupEntries(db qrldb.KeyValueStore, condition func([]byte) bool) {
+func DeleteAllTxLookupEntries(db qrldb.KeyValueStore, condition func(common.Hash512, []byte) bool) {
 	iter := NewKeyLengthIterator(db.NewIterator(txLookupPrefix, nil), common.Hash512Length+len(txLookupPrefix))
 	defer iter.Release()
 
 	batch := db.NewBatch()
 	for iter.Next() {
-		if condition == nil || condition(iter.Value()) {
+		txhash := common.Hash512(iter.Key()[1:])
+		if condition == nil || condition(txhash, iter.Value()) {
 			batch.Delete(iter.Key())
 		}
 		if batch.ValueSize() >= qrldb.IdealBatchSize {
