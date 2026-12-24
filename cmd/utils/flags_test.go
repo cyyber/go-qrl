@@ -248,3 +248,20 @@ func TestParseStateScheme(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in, want string
+	}{
+		{"http://localhost:8545", "http://localhost:8545"},
+		{"https://user:secret@example.com/rpc", "https://user:xxxxx@example.com/rpc"},
+		{"ws://user@example.com", "ws://user@example.com"},
+		{"/path/to/gqrl.ipc", "/path/to/gqrl.ipc"},
+	}
+	for _, tt := range tests {
+		if got := redactURL(tt.in); got != tt.want {
+			t.Errorf("redactURL(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
