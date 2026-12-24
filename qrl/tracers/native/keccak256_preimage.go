@@ -18,6 +18,7 @@ package native
 
 import (
 	"encoding/json"
+	"sync/atomic"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
@@ -40,6 +41,7 @@ func init() {
 // especially when debugging storage access in Solidity mappings and dynamic arrays.
 type keccak256PreimageTracer struct {
 	computedHashes map[common.Hash512]hexutil.Bytes
+	stopErr        atomic.Pointer[error] // Reason for the interruption, populated by Stop
 }
 
 // newKeccak256PreimageTracer returns a new keccak256PreimageTracer instance.
@@ -52,10 +54,15 @@ func newKeccak256PreimageTracer(ctx *tracers.Context, cfg json.RawMessage, chain
 			OnOpcode: t.OnOpcode,
 		},
 		GetResult: t.GetResult,
+		Stop:      t.Stop,
 	}, nil
 }
 
 func (t *keccak256PreimageTracer) OnOpcode(pc uint64, op byte, gas, cost uint64, scope tracing.OpContext, rData []byte, depth int, err error) {
+	// Skip if tracing was interrupted
+	if t.stopErr.Load() != nil {
+		return
+	}
 	if op == byte(vm.KECCAK256) || op == byte(vm.KECCAK512) {
 		sd := scope.StackData()
 		// it turns out that sometimes the stack is empty, qrvm will fail in this case, but we should not panic here
@@ -86,5 +93,13 @@ func (t *keccak256PreimageTracer) GetResult() (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	if errp := t.stopErr.Load(); errp != nil {
+		return msg, *errp
+	}
 	return msg, nil
+}
+
+// Stop terminates execution of the tracer.
+func (t *keccak256PreimageTracer) Stop(err error) {
+	t.stopErr.Store(&err)
 }
