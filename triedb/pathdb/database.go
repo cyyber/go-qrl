@@ -461,7 +461,7 @@ func (db *Database) Enable(root common.Hash512) error {
 
 	// Re-construct a new disk layer backed by persistent state
 	// and schedule the state snapshot generation if it's permitted.
-	db.tree.reset(generateSnapshot(db, root, db.config.SnapshotNoBuild))
+	db.tree.init(generateSnapshot(db, root, db.config.SnapshotNoBuild))
 	log.Info("Rebuilt trie database", "root", root)
 	return nil
 }
@@ -502,7 +502,7 @@ func (db *Database) Recover(root common.Hash512) error {
 		// reset layer with newly created disk layer. It must be
 		// done after each revert operation, otherwise the new
 		// disk layer won't be accessible from outside.
-		db.tree.reset(dl)
+		db.tree.init(dl)
 	}
 	// Delete the journal before truncating the histories, otherwise, it's
 	// possible the unclean shutdown happens after the history truncation
