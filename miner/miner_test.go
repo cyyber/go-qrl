@@ -30,7 +30,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/params"
@@ -138,14 +137,14 @@ func createMiner(t *testing.T) *Miner {
 	triedb := triedb.NewDatabase(chainDB, nil)
 	faucet := common.MustParseAddress("Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012345")
 	genesis := minerTestGenesisBlock(11_500_000, faucet)
-	chainConfig, _, err := core.SetupGenesisBlock(chainDB, triedb, genesis)
+	chainConfig, _, _, err := core.SetupGenesisBlock(chainDB, triedb, genesis)
 	if err != nil {
 		t.Fatalf("can't create new chain config: %v", err)
 	}
 	// Create consensus engine
 	engine := beacon.New()
 	// Create QRL backend
-	bc, err := core.NewBlockChain(chainDB, nil, genesis, engine, vm.Config{}, nil)
+	bc, err := core.NewBlockChain(chainDB, genesis, engine, nil)
 	if err != nil {
 		t.Fatalf("can't create new chain %v", err)
 	}

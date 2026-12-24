@@ -25,7 +25,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/trie"
 )
@@ -47,7 +46,8 @@ func testHeaderVerification(t *testing.T, scheme string) {
 		headers[i] = block.Header()
 	}
 	// Run the header checker for blocks one-by-one, checking for both valid and invalid nonces
-	chain, _ := NewBlockChain(rawdb.NewMemoryDatabase(), DefaultCacheConfigWithScheme(scheme), gspec, beacon.NewFaker(), vm.Config{}, nil)
+	options := DefaultConfig().WithStateScheme(scheme)
+	chain, _ := NewBlockChain(rawdb.NewMemoryDatabase(), gspec, beacon.NewFaker(), options)
 	defer chain.Stop()
 
 	for i := range blocks {
@@ -84,7 +84,7 @@ func testHeaderVerification(t *testing.T, scheme string) {
 // Tests that a block is accepted at the EIP-7934 size cap and rejected above it.
 func TestBlockSizeCap(t *testing.T) {
 	gspec := &Genesis{Config: params.TestChainConfig}
-	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, beacon.NewFaker(), vm.Config{}, nil)
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), gspec, beacon.NewFaker(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
