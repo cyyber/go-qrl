@@ -19,6 +19,8 @@ package engine
 import (
 	"fmt"
 	"math/big"
+	"runtime"
+	"sync"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
@@ -133,16 +135,51 @@ func encodeTransactions(txs []*types.Transaction) [][]byte {
 	return enc
 }
 
-func decodeTransactions(enc [][]byte) ([]*types.Transaction, error) {
-	var txs = make([]*types.Transaction, len(enc))
-	for i, encTx := range enc {
+func DecodeTransactions(enc [][]byte) ([]*types.Transaction, error) {
+	var (
+		txs     = make([]*types.Transaction, len(enc))
+		workers = min(runtime.GOMAXPROCS(0), len(enc)/decodeBatchSize)
+	)
+	if workers < 2 {
+		if err := decodeRange(enc, txs, 0, len(enc)); err != nil {
+			return nil, err
+		}
+		return txs, nil
+	}
+	// Each worker decodes a contiguous run and stops at its first error, so the
+	// first failed run holds the lowest failing index.
+	var (
+		errs  = make([]error, workers)
+		chunk = (len(enc) + workers - 1) / workers
+		wg    sync.WaitGroup
+	)
+	for w := range workers {
+		wg.Go(func() {
+			errs[w] = decodeRange(enc, txs, w*chunk, min((w+1)*chunk, len(enc)))
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return txs, nil
+}
+
+// decodeBatchSize is the fewest transactions worth handing to a decode worker.
+const decodeBatchSize = 32
+
+// decodeRange decodes enc[from:to] into txs.
+func decodeRange(enc [][]byte, txs []*types.Transaction, from, to int) error {
+	for i := from; i < to; i++ {
 		var tx types.Transaction
-		if err := tx.UnmarshalBinary(encTx); err != nil {
-			return nil, fmt.Errorf("invalid transaction %d: %v", i, err)
+		if err := tx.UnmarshalBinary(enc[i]); err != nil {
+			return fmt.Errorf("invalid transaction %d: %v", i, err)
 		}
 		txs[i] = &tx
 	}
-	return txs, nil
+	return nil
 }
 
 // ExecutableDataToBlock constructs a block from executable data.
@@ -152,7 +189,17 @@ func decodeTransactions(enc [][]byte) ([]*types.Transaction, error) {
 //
 // and that the blockhash of the constructed block matches the parameters.
 func ExecutableDataToBlock(data ExecutableData) (*types.Block, error) {
-	block, err := ExecutableDataToBlockNoHash(data)
+	txs, err := DecodeTransactions(data.Transactions)
+	if err != nil {
+		return nil, err
+	}
+	return ExecutableDataToBlockWithTxs(data, txs)
+}
+
+// ExecutableDataToBlockWithTxs is ExecutableDataToBlock for callers that already
+// decoded data.Transactions with DecodeTransactions.
+func ExecutableDataToBlockWithTxs(data ExecutableData, txs []*types.Transaction) (*types.Block, error) {
+	block, err := executableDataToBlock(data, txs)
 	if err != nil {
 		return nil, err
 	}
@@ -166,10 +213,15 @@ func ExecutableDataToBlock(data ExecutableData) (*types.Block, error) {
 // for stateless execution, so it skips checking if the executable data hashes to
 // the requested hash (stateless has to *compute* the root hash, it's not given).
 func ExecutableDataToBlockNoHash(data ExecutableData) (*types.Block, error) {
-	txs, err := decodeTransactions(data.Transactions)
+	txs, err := DecodeTransactions(data.Transactions)
 	if err != nil {
 		return nil, err
 	}
+	return executableDataToBlock(data, txs)
+}
+
+// executableDataToBlock assembles the block without checking the block hash.
+func executableDataToBlock(data ExecutableData, txs []*types.Transaction) (*types.Block, error) {
 	if len(data.ExtraData) > int(params.MaximumExtraDataSize) {
 		return nil, fmt.Errorf("invalid extradata length: %v", len(data.ExtraData))
 	}
@@ -185,26 +237,23 @@ func ExecutableDataToBlockNoHash(data ExecutableData) (*types.Block, error) {
 			return nil, fmt.Errorf("nil withdrawal at index %d", i)
 		}
 	}
-	withdrawalsRoot := types.DeriveSha(types.Withdrawals(data.Withdrawals), trie.NewStackTrie(nil))
 	header := &types.Header{
-		ParentHash:      data.ParentHash,
-		Coinbase:        data.FeeRecipient,
-		Root:            data.StateRoot,
-		TxHash:          types.DeriveSha(types.Transactions(txs), trie.NewStackTrie(nil)),
-		ReceiptHash:     data.ReceiptsRoot,
-		Bloom:           types.BytesToBloom(data.LogsBloom),
-		Number:          new(big.Int).SetUint64(data.Number),
-		GasLimit:        data.GasLimit,
-		GasUsed:         data.GasUsed,
-		Time:            data.Timestamp,
-		BaseFee:         data.BaseFeePerGas,
-		Extra:           data.ExtraData,
-		Random:          data.Random,
-		WithdrawalsHash: withdrawalsRoot,
+		ParentHash:  data.ParentHash,
+		Coinbase:    data.FeeRecipient,
+		Root:        data.StateRoot,
+		ReceiptHash: data.ReceiptsRoot,
+		Bloom:       types.BytesToBloom(data.LogsBloom),
+		Number:      new(big.Int).SetUint64(data.Number),
+		GasLimit:    data.GasLimit,
+		GasUsed:     data.GasUsed,
+		Time:        data.Timestamp,
+		BaseFee:     data.BaseFeePerGas,
+		Extra:       data.ExtraData,
+		Random:      data.Random,
 	}
-	return types.NewBlockWithHeader(header).
-			WithBody(types.Body{Transactions: txs, Withdrawals: data.Withdrawals}),
-		nil
+	// The transaction and withdrawal roots are derived from the body.
+	body := types.Body{Transactions: txs, Withdrawals: data.Withdrawals}
+	return types.NewBlockFromBody(header, body, trie.NewStackTrie(nil)), nil
 }
 
 // BlockToExecutableData constructs the ExecutableData structure by filling the
