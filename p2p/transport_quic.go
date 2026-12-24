@@ -29,7 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/p2p/netutil"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
-	"github.com/theQRL/go-qrl/p2p/quic"
+	p2pquic "github.com/theQRL/go-qrl/p2p/quic"
 	"github.com/theQRL/go-qrl/rlp"
 )
 
@@ -38,11 +38,11 @@ import (
 type quicTransport struct {
 	rmu, wmu sync.Mutex
 	wbuf     bytes.Buffer
-	conn     *quic.Conn
+	conn     *p2pquic.Conn
 	protos   []Protocol // protocols this connection may run
 }
 
-func newQUICTransport(conn *quic.Conn, protos []Protocol) transport {
+func newQUICTransport(conn *p2pquic.Conn, protos []Protocol) transport {
 	return &quicTransport{conn: conn, protos: protos}
 }
 
@@ -103,6 +103,9 @@ func (q *quicTransport) close(err error) {
 }
 
 func (q *quicTransport) doEncHandshake(prv *nodekey.PrivateKey) (*qnode.Node, error) {
+	if err := q.conn.WaitSession(); err != nil {
+		return nil, err
+	}
 	q.conn.SetDeadline(time.Now().Add(handshakeTimeout))
 	if err := q.conn.Handshake(q.chosenCaps()); err != nil {
 		return nil, err
@@ -171,7 +174,7 @@ func signBrowser(r *qnr.Record, id qnode.ID) (*qnode.Node, error) {
 
 // browserNodeFromConn creates the node of a browser peer from its random ID
 // and remote IP.
-func browserNodeFromConn(conn *quic.Conn) (*qnode.Node, error) {
+func browserNodeFromConn(conn *p2pquic.Conn) (*qnode.Node, error) {
 	var r qnr.Record
 	if ip := netutil.AddrAddr(conn.RemoteAddr()); ip.Is4() {
 		r.Set(qnr.IPv4Addr(ip))
