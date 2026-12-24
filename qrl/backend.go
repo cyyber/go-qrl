@@ -143,26 +143,11 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 
 	// Here we determine genesis hash and active ChainConfig.
 	// We need these to figure out the consensus parameters and to set up history pruning.
-	chainConfig, genesisHash, err := core.LoadChainConfig(chainDb, config.Genesis)
+	chainConfig, _, err := core.LoadChainConfig(chainDb, config.Genesis)
 	if err != nil {
 		return nil, err
 	}
 	engine := qrlconfig.CreateConsensusEngine()
-
-	// Validate history pruning configuration.
-	var (
-		cutoffNumber uint64
-		cutoffHash   common.Hash512
-	)
-	if config.HistoryMode == qrlconfig.PostMergeHistory {
-		prunecfg, ok := qrlconfig.HistoryPrunePoints[genesisHash]
-		if !ok {
-			return nil, fmt.Errorf("no history pruning point is defined for genesis %x", genesisHash)
-		}
-		cutoffNumber = prunecfg.BlockNumber
-		cutoffHash = prunecfg.BlockHash
-		log.Info("Chain cutoff configured", "number", cutoffNumber, "hash", cutoffHash)
-	}
 
 	// Set networkID to chainID by default.
 	networkID := config.NetworkId
@@ -191,6 +176,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	}
 	log.Info("Initialising QRL protocol", "network", networkID, "dbversion", dbVer)
 
+	// Create BlockChain object.
 	if !config.SkipBcVersionCheck {
 		if bcVersion != nil && *bcVersion > core.BlockChainVersion {
 			return nil, fmt.Errorf("database version is v%d, Gqrl %s only supports v%d", *bcVersion, version.WithMeta, core.BlockChainVersion)
@@ -206,17 +192,16 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			EnablePreimageRecording: config.EnablePreimageRecording,
 		}
 		cacheConfig = &core.CacheConfig{
-			TrieCleanLimit:             config.TrieCleanCache,
-			TrieCleanNoPrefetch:        config.NoPrefetch,
-			TrieDirtyLimit:             config.TrieDirtyCache,
-			TrieDirtyDisabled:          config.NoPruning,
-			TrieTimeLimit:              config.TrieTimeout,
-			SnapshotLimit:              config.SnapshotCache,
-			Preimages:                  config.Preimages,
-			StateHistory:               config.StateHistory,
-			StateScheme:                scheme,
-			HistoryPruningCutoffNumber: cutoffNumber,
-			HistoryPruningCutoffHash:   cutoffHash,
+			TrieCleanLimit:      config.TrieCleanCache,
+			TrieCleanNoPrefetch: config.NoPrefetch,
+			TrieDirtyLimit:      config.TrieDirtyCache,
+			TrieDirtyDisabled:   config.NoPruning,
+			TrieTimeLimit:       config.TrieTimeout,
+			SnapshotLimit:       config.SnapshotCache,
+			Preimages:           config.Preimages,
+			StateHistory:        config.StateHistory,
+			StateScheme:         scheme,
+			ChainHistoryMode:    config.HistoryMode,
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)
@@ -225,6 +210,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	}
 	qrl.bloomIndexer.Start(qrl.blockchain)
 
+	// TxPool
 	if config.TxPool.Journal != "" {
 		config.TxPool.Journal = stack.ResolvePath(config.TxPool.Journal)
 	}
@@ -233,6 +219,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	// Permit the downloader to use the trie cache allowance during fast sync
 	cacheLimit := cacheConfig.TrieCleanLimit + cacheConfig.TrieDirtyLimit + cacheConfig.SnapshotLimit
 	if qrl.handler, err = newHandler(&handlerConfig{

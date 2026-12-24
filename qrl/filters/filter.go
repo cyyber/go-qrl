@@ -26,9 +26,9 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/bloombits"
+	"github.com/theQRL/go-qrl/core/history"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
-	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
@@ -164,7 +164,7 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 			return nil, errUnknownBlock
 		}
 		if header.Number.Uint64() < f.sys.backend.HistoryPruningCutoff() {
-			return nil, &qrlconfig.PrunedHistoryError{}
+			return nil, &history.PrunedHistoryError{}
 		}
 		logs, err := f.blockLogs(ctx, header)
 		if err != nil {
