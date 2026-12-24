@@ -453,5 +453,5 @@ func DeleteBloomBitsDb(db qrldb.KeyValueStore, hashScheme bool, stopCallback fun
 	if err := deletePrefixRange(db, bloomBitsPrefix, hashScheme, stopCallback); err != nil {
 		return err
 	}
-	return deletePrefixRange(db, bloomBitsIndexPrefix, hashScheme, stopCallback)
+	return deletePrefixRange(db, bloomBitsMetaPrefix, hashScheme, stopCallback)
 }
