@@ -494,6 +494,7 @@ func TestTracingWithOverrides(t *testing.T) {
 	t.Parallel()
 	// Initialize test accounts
 	accounts := newAccounts(3)
+	sha256Address := common.BytesToAddress([]byte{0x02})
 	storageAccount := common.Address{0x13, 37}
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
@@ -793,6 +794,48 @@ func TestTracingWithOverrides(t *testing.T) {
 				},
 			},
 			want: `{"gas":25224,"failed":false,"returnValue":"0x0000000000000000000000000000000000000000000000000000000000000055"}`,
+		},
+		{ // Call to precompile SHA256 (0x02), but code was modified to add 1 to input
+			blockNumber: rpc.LatestBlockNumber,
+			call: qrlapi.TransactionArgs{
+				From: &randomAccounts[0].addr,
+				To:   &sha256Address,
+				Data: newRPCBytes(common.Hex2Bytes("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001")),
+			},
+			config: &TraceCallConfig{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{
+						Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta))),
+					},
+					sha256Address: override.OverrideAccount{
+						// The code below adds one to input
+						Code:             newRPCBytes(common.Hex2Bytes("60003560010160005260406000f3")),
+						MovePrecompileTo: &randomAccounts[2].addr,
+					},
+				},
+			},
+			want: `{"gas":21295,"failed":false,"returnValue":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}`,
+		},
+		{ // Call to SHA256 Precompiled on a different address, expect the original behaviour of SHA256 precompile
+			blockNumber: rpc.LatestBlockNumber,
+			call: qrlapi.TransactionArgs{
+				From: &randomAccounts[0].addr,
+				To:   &randomAccounts[2].addr, // Moved Sha256
+				Data: newRPCBytes(common.Hex2Bytes("0000000000000000000000000000000000000000000000000000000000000001")),
+			},
+			config: &TraceCallConfig{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{
+						Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta))),
+					},
+					sha256Address: override.OverrideAccount{
+						// The code below adds one to input
+						Code:             newRPCBytes(common.Hex2Bytes("60003560010160005260406000f3")),
+						MovePrecompileTo: &randomAccounts[2].addr, // Move Sha256 to this address
+					},
+				},
+			},
+			want: `{"gas":21212,"failed":false,"returnValue":"0xec4916dd28fc4c10d78e287ca5d9cc51ee1ae73cbfde08c6b37324cbfaac8bc5"}`,
 		},
 	}
 	for i, tc := range testSuite {
