@@ -336,7 +336,7 @@ func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash51
 }
 
 func (b *QRLAPIBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
-	return b.qrl.txPool.Nonce(addr), nil
+	return b.qrl.txPool.PoolNonce(addr), nil
 }
 
 func (b *QRLAPIBackend) Stats() (runnable int, blocked int) {
