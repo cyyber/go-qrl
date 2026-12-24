@@ -463,11 +463,11 @@ func TestEmissionBaseFeeBurn(t *testing.T) {
 	st.SetState(recipient, common.Hash512{}, common.StorageValue64{1})
 	st.Finalise(false)
 	header := &types.Header{Number: big.NewInt(1), GasLimit: 200_000, BaseFee: big.NewInt(1_000_000_001)}
-	tip := big.NewInt(17)
-	price := new(big.Int).Add(header.BaseFee, tip)
+	tip := uint256.NewInt(17)
+	price := new(uint256.Int).Add(uint256.MustFromBig(header.BaseFee), tip)
 	// 21,000 intrinsic + 78,796 calldata + 4 pushes + 5,000 storage,
 	// less the 4,800 refund for clearing a nonzero slot.
-	msg := &Message{From: sender, To: &recipient, Value: new(big.Int), GasLimit: header.GasLimit,
+	msg := &Message{From: sender, To: &recipient, Value: new(uint256.Int), GasLimit: header.GasLimit,
 		GasPrice: price, GasFeeCap: price, GasTipCap: tip, Data: make([]byte, 19_699)}
 	env := vm.NewQRVM(NewQRVMBlockContext(header, nil, &proposer), st, params.TestChainConfig, vm.Config{})
 	result, err := ApplyMessage(env, msg, new(GasPool).AddGas(header.GasLimit))

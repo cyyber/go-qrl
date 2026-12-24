@@ -71,7 +71,7 @@ func NewQRVMBlockContext(header *types.Header, chain ChainContext, author *commo
 func NewQRVMTxContext(msg *Message) vm.TxContext {
 	return vm.TxContext{
 		Origin:   msg.From,
-		GasPrice: new(big.Int).Set(msg.GasPrice),
+		GasPrice: msg.GasPrice.ToBig(),
 	}
 }
 

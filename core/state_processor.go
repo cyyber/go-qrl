@@ -130,7 +130,7 @@ func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB,
 	}
 	receipt.TxHash = tx.Hash()
 	receipt.GasUsed = result.UsedGas
-	receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
+	receipt.EffectiveGasPrice = msg.GasPrice.ToBig()
 
 	// If the transaction created a contract, store the creation address in the receipt.
 	if msg.To == nil {
