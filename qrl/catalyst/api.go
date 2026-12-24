@@ -157,11 +157,11 @@ func (api *ConsensusAPI) ForkchoiceUpdatedV2(update engine.ForkchoiceStateV1, pa
 // verifyAttributesV2 checks the payload attributes given to forkchoiceUpdatedV2.
 func (api *ConsensusAPI) verifyAttributesV2(params *engine.PayloadAttributes) error {
 	if params.Withdrawals == nil {
-		return engine.InvalidPayloadAttributes.With(errors.New("missing withdrawals"))
+		return attributesErr("missing withdrawals")
 	}
 	for i, w := range params.Withdrawals {
 		if w == nil {
-			return engine.InvalidPayloadAttributes.With(fmt.Errorf("nil withdrawal at index %d", i))
+			return attributesErr(fmt.Sprintf("nil withdrawal at index %d", i))
 		}
 	}
 	return nil
@@ -368,14 +368,17 @@ func (api *ConsensusAPI) getPayload(payloadID engine.PayloadID, full bool) (*eng
 	return data, nil
 }
 
+// Helper for NewPayload* methods.
+var invalidStatus = engine.PayloadStatusV1{Status: engine.INVALID}
+
 // NewPayloadV2 creates a QRL execution block, inserts it in the chain, and returns the status of the chain.
 func (api *ConsensusAPI) NewPayloadV2(params engine.ExecutableData) (engine.PayloadStatusV1, error) {
 	if params.Withdrawals == nil {
-		return engine.PayloadStatusV1{Status: engine.INVALID}, engine.InvalidParams.With(errors.New("nil withdrawals post-zond"))
+		return invalidStatus, paramsErr("nil withdrawals post-zond")
 	}
 	for i, w := range params.Withdrawals {
 		if w == nil {
-			return engine.PayloadStatusV1{Status: engine.INVALID}, engine.InvalidParams.With(fmt.Errorf("nil withdrawal at index %d", i))
+			return invalidStatus, paramsErr(fmt.Sprintf("nil withdrawal at index %d", i))
 		}
 	}
 
@@ -706,4 +709,16 @@ func getBody(block *types.Block) *engine.ExecutionPayloadBodyV1 {
 		TransactionData: txs,
 		Withdrawals:     withdrawals,
 	}
+}
+
+// paramsErr is a helper function for creating an InvalidPayloadAttributes
+// Engine API error.
+func paramsErr(msg string) error {
+	return engine.InvalidParams.With(errors.New(msg))
+}
+
+// attributesErr is a helper function for creating an InvalidPayloadAttributes
+// Engine API error.
+func attributesErr(msg string) error {
+	return engine.InvalidPayloadAttributes.With(errors.New(msg))
 }
