@@ -20,10 +20,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
-	"math/rand"
 	"net"
 	"net/http"
 	"strconv"
@@ -55,8 +53,8 @@ func newTestQUICListener(t *testing.T) *quicListener {
 }
 
 // dialQUICBrowser opens a WebTransport session like a browser, announcing the
-// id-proof nonce and capabilities in the CONNECT request.
-func dialQUICBrowser(ctx context.Context, ln *quicListener, nonce []byte, caps ...string) (*quic.Conn, error) {
+// capabilities in the CONNECT request.
+func dialQUICBrowser(ctx context.Context, ln *quicListener, caps ...string) (*quic.Conn, error) {
 	rot, err := quic.NewCertRotator(log.Root())
 	if err != nil {
 		return nil, err
@@ -65,7 +63,7 @@ func dialQUICBrowser(ctx context.Context, ln *quicListener, nonce []byte, caps .
 		TLSClientConfig: quic.NewTLSConfig(rot),
 		QUICConfig:      quicConfig,
 	}
-	protos := []string{strconv.Quote(quicNonceProto + hex.EncodeToString(nonce))}
+	var protos []string
 	for _, c := range caps {
 		protos = append(protos, strconv.Quote(c))
 	}
@@ -80,7 +78,7 @@ func dialQUICBrowser(ctx context.Context, ln *quicListener, nonce []byte, caps .
 		sess.CloseWithError(0, "")
 		return nil, err
 	}
-	return quic.NewConn(sess, str, nil, nil), nil
+	return quic.NewConn(sess, str, nil), nil
 }
 
 func TestQUICListenerAccept(t *testing.T) {
@@ -93,7 +91,7 @@ func TestQUICListenerAccept(t *testing.T) {
 	// The server opens the stream and writes first; the dialer reads.
 	readCh := make(chan string, 1)
 	go func() {
-		conn, err := dialQUICBrowser(ctx, ln, make([]byte, quicNonceLen))
+		conn, err := dialQUICBrowser(ctx, ln)
 		if err != nil {
 			t.Error(err)
 			ln.Close()
@@ -172,9 +170,9 @@ func TestServerQUICListen(t *testing.T) {
 // handshake, i.e. before the peer identity is known, because the chosen
 // capabilities are reported to the browser in it.
 func TestQUICTransport(t *testing.T) {
-	// browserproto forwards the payload of every message it receives.
+	// webtx forwards the payload of every message it receives.
 	msgCh := make(chan []string, 1)
-	browserProto := Protocol{
+	webtx := Protocol{
 		Name:         "browserproto",
 		Version:      1,
 		Length:       2,
@@ -203,7 +201,7 @@ func TestQUICTransport(t *testing.T) {
 			ListenQUICAddr:  "127.0.0.1:0",
 			Protocols: []Protocol{
 				drainProtocol("nodeproto", false),
-				browserProto,
+				webtx,
 			},
 			Logger: testlog.Logger(t, log.LevelError),
 		},
@@ -218,28 +216,19 @@ func TestQUICTransport(t *testing.T) {
 
 	// The dialer acts as a browser, announcing both protocols. Only the browser
 	// protocol may be chosen by the server.
-	nonce := make([]byte, quicNonceLen)
-	rand.Read(nonce)
-	conn, err := dialQUICBrowser(ctx, srv.quicListener, nonce, "browserproto/1", "nodeproto/1")
+	conn, err := dialQUICBrowser(ctx, srv.quicListener, "browserproto/1", "nodeproto/1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 
-	// The server sends the id-proof and the chosen capabilities in the
-	// encryption handshake. The id-proof is the signature over the nonce.
-	var hs struct {
-		Proof []byte
-		Caps  []string
-	}
-	if err := rlp.NewStream(conn, 0).Decode(&hs); err != nil {
+	// The server sends the chosen capabilities in the encryption handshake.
+	var caps []string
+	if err := rlp.NewStream(conn, 0).Decode(&caps); err != nil {
 		t.Fatal(err)
 	}
-	if !srv.PrivateKey.Public().Verify("QNR-key-proof-v1", nonce, hs.Proof) {
-		t.Fatal("id-proof does not match the server key")
-	}
-	if len(hs.Caps) != 1 || hs.Caps[0] != "browserproto/1" {
-		t.Fatalf("chosen caps = %v, want [browserproto/1]", hs.Caps)
+	if len(caps) != 1 || caps[0] != "browserproto/1" {
+		t.Fatalf("chosen caps = %v, want [browserproto/1]", caps)
 	}
 
 	// Send a message to the browser protocol. QUIC always uses snappy, and the
