@@ -821,7 +821,14 @@ func DoEstimateGas(ctx context.Context, b Backend, args TransactionArgs, blockNr
 	if state == nil || err != nil {
 		return 0, err
 	}
-	if err := overrides.Apply(state, nil); err != nil {
+	blockCtx := core.NewQRVMBlockContext(header, NewChainContext(ctx, b), nil)
+	if blockOverrides != nil {
+		if err := blockOverrides.Apply(&blockCtx); err != nil {
+			return 0, err
+		}
+	}
+	precompiles := vm.ActivePrecompiledContracts()
+	if err := overrides.Apply(state, precompiles); err != nil {
 		return 0, err
 	}
 	// Bound the entire estimation search by the configured RPC QRVM timeout.
