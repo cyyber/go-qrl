@@ -409,12 +409,17 @@ func (db *Database) Enable(root common.Hash512) error {
 	if disk := db.tree.bottom(); disk.generator != nil {
 		disk.generator.stop()
 	}
-	// Drop the stale state journal in persistent database and
-	// reset the persistent state id back to zero.
+	// Reset the persistent state id back to zero.
 	batch := db.diskdb.NewBatch()
 	rawdb.DeleteSnapshotRoot(batch)
 	rawdb.WritePersistentStateID(batch, 0)
 	if err := batch.Write(); err != nil {
+		return err
+	}
+	// Drop the old state's layer journal, in the file and in the key-value
+	// store, before the histories are purged: if the sync ended at its root,
+	// a restart would load it.
+	if err := db.deleteJournal(); err != nil {
 		return err
 	}
 	// Clean up all state histories in freezer. Theoretically
@@ -478,6 +483,14 @@ func (db *Database) Recover(root common.Hash512) error {
 		// done after each revert operation, otherwise the new
 		// disk layer won't be accessible from outside.
 		db.tree.reset(dl)
+	}
+	// Delete the journal before truncating the histories, otherwise, it's
+	// possible the unclean shutdown happens after the history truncation
+	// with stale journal left, in the next restart, the database is initialized
+	// with the journal (the persistent state is unchanged) and the gap
+	// exists between the history and top diff-layer.
+	if err := db.deleteJournal(); err != nil {
+		log.Crit("Failed to delete journal after rollback", "err", err)
 	}
 	// Explicitly sync the key-value store to ensure all recent writes are
 	// flushed to disk. This step is crucial to prevent a scenario where
