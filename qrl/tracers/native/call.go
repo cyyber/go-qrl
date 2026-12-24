@@ -42,6 +42,7 @@ type callLog struct {
 	Address common.Address    `json:"address"`
 	Topics  []common.LogTopic `json:"topics"`
 	Data    hexutil.Bytes     `json:"data"`
+	Index   hexutil.Uint      `json:"index"`
 }
 
 type callFrame struct {
@@ -236,7 +237,12 @@ func (t *callTracer) OnLog(log *types.Log) {
 	if t.interrupt.Load() {
 		return
 	}
-	l := callLog{Address: log.Address, Topics: log.Topics, Data: log.Data}
+	l := callLog{
+		Address: log.Address,
+		Topics:  log.Topics,
+		Data:    log.Data,
+		Index:   hexutil.Uint(log.Index),
+	}
 	t.callstack[len(t.callstack)-1].Logs = append(t.callstack[len(t.callstack)-1].Logs, l)
 }
 
