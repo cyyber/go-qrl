@@ -128,9 +128,35 @@ func (b *budgetBackend) BlockByNumberOrHash(ctx context.Context, number rpc.Bloc
 	return types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: txs}), nil
 }
 
-func (b *budgetBackend) NewMatcherBackend() filtermaps.MatcherBackend {
-	return &testMatcher{sync: filtermaps.SyncRange{HeadNumber: uint64(b.blocks)}}
+func (b *budgetBackend) CurrentView() *filtermaps.ChainView {
+	return newTestView(b.HeaderByNumber, b.blocks)
 }
+
+func (b *budgetBackend) NewMatcherBackend() filtermaps.MatcherBackend {
+	return &testMatcher{}
+}
+
+// testChain is the chain whose headers a test backend returns.
+type testChain struct {
+	headerByNumber func(context.Context, rpc.BlockNumber) (*types.Header, error)
+}
+
+// newTestView returns the view of a testChain with the given head block.
+func newTestView(headerByNumber func(context.Context, rpc.BlockNumber) (*types.Header, error), head int64) *filtermaps.ChainView {
+	chain := testChain{headerByNumber}
+	return filtermaps.NewChainView(chain, uint64(head), chain.GetCanonicalHash(uint64(head)))
+}
+
+func (c testChain) GetHeader(_ common.Hash512, number uint64) *types.Header {
+	header, _ := c.headerByNumber(context.Background(), rpc.BlockNumber(number))
+	return header
+}
+
+func (c testChain) GetCanonicalHash(number uint64) common.Hash512 {
+	return (&types.Header{Number: new(big.Int).SetUint64(number)}).Hash()
+}
+
+func (c testChain) GetReceiptsByHash(common.Hash512) types.Receipts { return nil }
 
 // testMatcher stands for a log index of the given state. The tests have no log
 // criteria, so a search never reads the rows of the index.

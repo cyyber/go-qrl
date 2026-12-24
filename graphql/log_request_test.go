@@ -40,9 +40,11 @@ func (b *logRequestBackend) HeaderByNumber(context.Context, rpc.BlockNumber) (*t
 	return &types.Header{Number: big.NewInt(1)}, nil
 }
 
-func (b *logRequestBackend) NewMatcherBackend() filtermaps.MatcherBackend {
-	return &testMatcher{sync: filtermaps.SyncRange{HeadNumber: 1}}
+func (b *logRequestBackend) CurrentView() *filtermaps.ChainView {
+	return newTestView(b.HeaderByNumber, 1)
 }
+
+func (b *logRequestBackend) NewMatcherBackend() filtermaps.MatcherBackend { return &testMatcher{} }
 
 type logRequestService struct{ sys *filters.FilterSystem }
 

@@ -48,8 +48,8 @@ func TestGraphQLLogScanWork(t *testing.T) {
 	for _, indexed := range []bool{false, true} {
 		t.Run(fmt.Sprint(indexed), func(t *testing.T) {
 			backend := &scanBudgetBackend{budgetBackend: &budgetBackend{blocks: 100}}
-			backend.matcher.sync.HeadNumber = 100
 			if indexed {
+				backend.matcher.sync.IndexedView = backend.CurrentView()
 				backend.matcher.sync.ValidBlocks = common.NewRange[uint64](0, 101)
 				backend.matcher.sync.IndexedBlocks = common.NewRange[uint64](0, 101)
 			}

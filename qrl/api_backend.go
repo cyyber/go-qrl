@@ -386,6 +386,14 @@ func (b *QRLAPIBackend) RPCTxFeeCap() float64 {
 	return b.qrl.config.RPCTxFeeCap
 }
 
+func (b *QRLAPIBackend) CurrentView() *filtermaps.ChainView {
+	head := b.qrl.blockchain.CurrentBlock()
+	if head == nil {
+		return nil
+	}
+	return filtermaps.NewChainView(b.qrl.blockchain, head.Number.Uint64(), head.Hash())
+}
+
 func (b *QRLAPIBackend) NewMatcherBackend() filtermaps.MatcherBackend {
 	return b.qrl.filterMaps.NewMatcherBackend()
 }
