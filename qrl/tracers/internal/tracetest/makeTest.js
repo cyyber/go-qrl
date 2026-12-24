@@ -41,5 +41,6 @@ var makeTest = function(tx, traceConfig) {
         },
         input:  qrl.getRawTransaction(tx),
         result: result,
+        tracerConfig: traceConfig.tracerConfig,
     }, null, 2));
 }
