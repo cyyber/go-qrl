@@ -24,9 +24,9 @@ import (
 	gomath "math"
 	"math/big"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
@@ -229,26 +229,30 @@ func (args *TransactionArgs) CallDefaults(globalGasCap uint64, baseFee *big.Int,
 // Assumes that fields are not nil, i.e. setDefaults or CallDefaults has been called.
 func (args *TransactionArgs) ToMessage(baseFee *big.Int) *core.Message {
 	var (
-		gasPrice  *big.Int
-		gasFeeCap *big.Int
-		gasTipCap *big.Int
+		gasPrice  *uint256.Int
+		gasFeeCap *uint256.Int
+		gasTipCap *uint256.Int
 	)
 	// User specified 1559 gas fields (or none), use those
-	gasFeeCap = args.MaxFeePerGas.ToInt()
-	gasTipCap = args.MaxPriorityFeePerGas.ToInt()
+	gasFeeCap, _ = args.MaxFeePerGas.ToUint256()
+	gasTipCap, _ = args.MaxPriorityFeePerGas.ToUint256()
 	// Backfill the gasPrice for QRVM execution, unless we're all zeroes
-	gasPrice = new(big.Int).Set(gasFeeCap)
+	gasPrice = uint256.NewInt(0)
 	if gasFeeCap.BitLen() > 0 || gasTipCap.BitLen() > 0 {
-		gasPrice = math.BigMin(new(big.Int).Add(gasTipCap, baseFee), gasFeeCap)
+		gasPrice = gasPrice.Add(gasTipCap, uint256.MustFromBig(baseFee))
+		if gasPrice.Cmp(gasFeeCap) > 0 {
+			gasPrice = gasFeeCap
+		}
 	}
 	var accessList types.AccessList
 	if args.AccessList != nil {
 		accessList = *args.AccessList
 	}
+	value, _ := args.Value.ToUint256()
 	return &core.Message{
 		From:              args.from(),
 		To:                args.To,
-		Value:             (*big.Int)(args.Value),
+		Value:             value,
 		GasLimit:          uint64(*args.Gas),
 		GasPrice:          gasPrice,
 		GasFeeCap:         gasFeeCap,

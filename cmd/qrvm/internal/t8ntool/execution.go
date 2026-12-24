@@ -165,7 +165,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig, 
 		if hashError != nil {
 			return nil, nil, NewError(ErrorMissingBlockhash, hashError)
 		}
-		receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
+		receipt.EffectiveGasPrice = msg.GasPrice.ToBig()
 		receipts = append(receipts, receipt)
 	}
 
