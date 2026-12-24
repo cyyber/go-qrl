@@ -258,6 +258,7 @@ func (t *StateTrie) Copy() *StateTrie {
 		trie:        *t.trie.Copy(),
 		db:          t.db,
 		secKeyCache: make(map[string][]byte),
+		preimages:   t.preimages,
 	}
 }
 
