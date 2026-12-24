@@ -220,8 +220,12 @@ func run(ctx context.Context, call *core.Message, opts *Options) (*core.Executio
 	if opts.BlockOverrides != nil {
 		opts.BlockOverrides.Apply(&qrvmContext)
 	}
+	// Lower the basefee to 0 to avoid breaking QRVM
+	// invariants (basefee < feecap).
+	if msgContext.GasPrice.Sign() == 0 {
+		qrvmContext.BaseFee = new(big.Int)
+	}
 	qrvm := vm.NewQRVM(qrvmContext, msgContext, dirtyState, opts.Config, vm.Config{NoBaseFee: true})
-
 	// Monitor the outer context and interrupt the QRVM upon cancellation. To avoid
 	// a dangling goroutine until the outer estimation finishes, create an internal
 	// context for the lifetime of this method call.

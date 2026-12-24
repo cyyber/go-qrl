@@ -119,9 +119,14 @@ func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB,
 	statedb.Finalise(true)
 	*usedGas += result.UsedGas
 
+	return MakeReceipt(qrvm, result, statedb, blockNumber, blockHash, tx, *usedGas), nil
+}
+
+// MakeReceipt generates the receipt object for a transaction given its execution result.
+func MakeReceipt(qrvm *vm.QRVM, result *ExecutionResult, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, tx *types.Transaction, usedGas uint64) *types.Receipt {
 	// Create a new receipt for the transaction, storing the status and gas used
 	// by the tx.
-	receipt = &types.Receipt{Type: tx.Type(), CumulativeGasUsed: *usedGas}
+	receipt := &types.Receipt{Type: tx.Type(), CumulativeGasUsed: usedGas}
 	if result.Failed() {
 		receipt.Status = types.ReceiptStatusFailed
 	} else {
@@ -129,10 +134,10 @@ func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB,
 	}
 	receipt.TxHash = tx.Hash()
 	receipt.GasUsed = result.UsedGas
-	receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
+	receipt.EffectiveGasPrice = new(big.Int).Set(qrvm.TxContext.GasPrice)
 
 	// If the transaction created a contract, store the creation address in the receipt.
-	if msg.To == nil {
+	if tx.To() == nil {
 		receipt.ContractAddress = crypto.CreateAddress(qrvm.TxContext.Origin, tx.Nonce())
 	}
 
@@ -142,7 +147,7 @@ func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB,
 	receipt.BlockHash = blockHash
 	receipt.BlockNumber = blockNumber
 	receipt.TransactionIndex = uint(statedb.TxIndex())
-	return receipt, err
+	return receipt
 }
 
 // ApplyTransaction attempts to apply a transaction to the given state database

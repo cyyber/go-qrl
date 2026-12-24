@@ -614,7 +614,7 @@ func TestTracingWithOverrides(t *testing.T) {
 				Input:                newRPCBytes(common.Hex2Bytes("3a60005260206020f3")),
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &override.BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
+				BlockOverrides: &override.BlockOverrides{BaseFeePerGas: (*hexutil.Big)(big.NewInt(1000))},
 			},
 			want: `{"gas":59551,"failed":false,"returnValue":"0x00000000000000000000000000000000000000000000000000000000000003e9"}`,
 		},

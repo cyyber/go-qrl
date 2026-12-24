@@ -40,8 +40,7 @@ type (
 )
 
 func (qrvm *QRVM) precompile(addr common.Address) (PrecompiledContract, bool) {
-	precompiles := PrecompiledContractsZond
-	p, ok := precompiles[addr]
+	p, ok := qrvm.precompiles[addr]
 	return p, ok
 }
 
@@ -105,19 +104,13 @@ type QRVM struct {
 	// available gas is calculated in gasCall* according to the 63/64 rule and later
 	// applied in opCall*.
 	callGasTemp uint64
+	// precompiles holds the precompiled contracts for the current epoch
+	precompiles map[common.Address]PrecompiledContract
 }
 
 // NewQRVM returns a new QRVM. The returned QRVM is not thread safe and should
 // only ever be used *once*.
 func NewQRVM(blockCtx BlockContext, txCtx TxContext, statedb StateDB, chainConfig *params.ChainConfig, config Config) *QRVM {
-	// If basefee tracking is disabled (qrl_call, qrl_estimateGas, etc), and no
-	// gas prices were specified, lower the basefee to 0 to avoid breaking QRVM
-	// invariants (basefee < feecap)
-	if config.NoBaseFee {
-		if txCtx.GasPrice.BitLen() == 0 {
-			blockCtx.BaseFee = new(big.Int)
-		}
-	}
 	qrvm := &QRVM{
 		Context:     blockCtx,
 		TxContext:   txCtx,
@@ -125,8 +118,16 @@ func NewQRVM(blockCtx BlockContext, txCtx TxContext, statedb StateDB, chainConfi
 		Config:      config,
 		chainConfig: chainConfig,
 	}
+	qrvm.precompiles = activePrecompiledContracts()
 	qrvm.interpreter = NewQRVMInterpreter(qrvm)
 	return qrvm
+}
+
+// SetPrecompiles sets the precompiled contracts for the QRVM.
+// This method is only used through RPC calls.
+// It is not thread-safe.
+func (qrvm *QRVM) SetPrecompiles(precompiles PrecompiledContracts) {
+	qrvm.precompiles = precompiles
 }
 
 // Reset resets the QRVM with a new transaction context.Reset
