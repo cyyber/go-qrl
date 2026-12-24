@@ -955,8 +955,9 @@ func (api *API) traceTx(ctx context.Context, tx *types.Transaction, message *cor
 			return nil, err
 		}
 	}
+	tracingStateDB := state.NewHookedState(statedb, tracer.Hooks)
 	// The actual TxContext will be created as part of ApplyTransactionWithQRVM.
-	vmenv := vm.NewQRVM(vmctx, vm.TxContext{GasPrice: message.GasPrice}, statedb, api.backend.ChainConfig(), vm.Config{Tracer: tracer.Hooks, NoBaseFee: true})
+	vmenv := vm.NewQRVM(vmctx, vm.TxContext{GasPrice: message.GasPrice}, tracingStateDB, api.backend.ChainConfig(), vm.Config{Tracer: tracer.Hooks, NoBaseFee: true})
 
 	// Define a meaningful timeout of a single transaction trace
 	if config.Timeout != nil {
