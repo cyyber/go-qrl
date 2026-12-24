@@ -86,6 +86,10 @@ func (db *testDb) InsertPreimage(preimages map[common.Hash512][]byte) {
 	rawdb.WritePreimages(db.disk, preimages)
 }
 
+func (db *testDb) PreimageEnabled() bool {
+	return true
+}
+
 func (db *testDb) Scheme() string { return db.scheme }
 
 func (db *testDb) Update(root common.Hash512, parent common.Hash512, nodes *trienode.MergedNodeSet) error {
