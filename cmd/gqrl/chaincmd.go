@@ -183,7 +183,7 @@ func initGenesis(ctx *cli.Context) error {
 			return fmt.Errorf("failed to write genesis block: %w", err)
 		}
 		if compatErr != nil {
-			return fmt.Errorf("failed to write chain config: %w", err)
+			return fmt.Errorf("failed to write chain config: %w", compatErr)
 		}
 		log.Info("Successfully wrote genesis state", "database", name, "hash", hash)
 	}
