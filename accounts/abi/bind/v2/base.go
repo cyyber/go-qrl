@@ -34,7 +34,8 @@ import (
 const basefeeWiggleMultiplier = 2
 
 var (
-	errNoEventSignature = errors.New("no event signature")
+	// ErrNoEventSignature is returned when a log entry has no topics.
+	ErrNoEventSignature = errors.New("no event signature")
 
 	// ErrEventSignatureMismatch is returned when a log's topic[0] does not match
 	// the expected event signature.
@@ -459,7 +460,7 @@ func (c *BoundContract) WatchLogs(opts *WatchOpts, name string, query ...[]any) 
 func (c *BoundContract) UnpackLog(out any, event string, log types.Log) error {
 	// Anonymous events are not supported.
 	if len(log.Topics) == 0 {
-		return errNoEventSignature
+		return ErrNoEventSignature
 	}
 	if log.Topics[0] != common.Hash512ToLogTopic(c.abi.Events[event].ID) {
 		return ErrEventSignatureMismatch
@@ -482,7 +483,7 @@ func (c *BoundContract) UnpackLog(out any, event string, log types.Log) error {
 func (c *BoundContract) UnpackLogIntoMap(out map[string]any, event string, log types.Log) error {
 	// Anonymous events are not supported.
 	if len(log.Topics) == 0 {
-		return errNoEventSignature
+		return ErrNoEventSignature
 	}
 	if log.Topics[0] != common.Hash512ToLogTopic(c.abi.Events[event].ID) {
 		return ErrEventSignatureMismatch
