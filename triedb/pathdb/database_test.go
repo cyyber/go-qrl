@@ -133,7 +133,7 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 			snapStorages: make(map[common.Hash512]map[common.Hash512]map[common.Hash512][]byte),
 		}
 	)
-	for i := range 8 {
+	for i := range 12 {
 		var parent = types.EmptyRootHash
 		if len(obj.roots) != 0 {
 			parent = obj.roots[len(obj.roots)-1]
