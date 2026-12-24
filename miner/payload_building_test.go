@@ -73,6 +73,7 @@ func init() {
 		To:        &testUserAddress,
 		Value:     big.NewInt(1000),
 		Gas:       params.TxGas,
+		GasTipCap: big.NewInt(params.InitialBaseFee),
 		GasFeeCap: big.NewInt(params.InitialBaseFee),
 	})
 	pendingTxs = append(pendingTxs, tx1)
@@ -82,6 +83,7 @@ func init() {
 		To:        &testUserAddress,
 		Value:     big.NewInt(1000),
 		Gas:       params.TxGas,
+		GasTipCap: big.NewInt(params.InitialBaseFee),
 		GasFeeCap: big.NewInt(params.InitialBaseFee),
 	})
 	newTxs = append(newTxs, tx2)
@@ -125,7 +127,7 @@ func (b *testWorkerBackend) TxPool() *txpool.TxPool       { return b.txPool }
 
 func newTestWorker(t *testing.T, chainConfig *params.ChainConfig, engine consensus.Engine, db qrldb.Database, blocks int) (*Miner, *testWorkerBackend) {
 	backend := newTestWorkerBackend(t, chainConfig, engine, db, blocks)
-	backend.txPool.Add(pendingTxs, true, true)
+	backend.txPool.Add(pendingTxs, true)
 	w := New(backend, testConfig, engine)
 	return w, backend
 }
@@ -268,10 +270,11 @@ func TestReceiptBlockHash(t *testing.T) {
 		ChainID:   params.TestChainConfig.ChainID,
 		Nonce:     1,
 		Gas:       100_000,
+		GasTipCap: big.NewInt(params.InitialBaseFee),
 		GasFeeCap: big.NewInt(params.InitialBaseFee),
 		Data:      []byte{byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.LOG0), byte(vm.STOP)},
 	})
-	for i, err := range b.txPool.Add([]*types.Transaction{tx}, true, true) {
+	for i, err := range b.txPool.Add([]*types.Transaction{tx}, true) {
 		if err != nil {
 			t.Fatalf("Failed to add transaction %d: %v", i, err)
 		}

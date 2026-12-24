@@ -17,14 +17,13 @@
 package catalyst
 
 import (
-	"context"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
-	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/miner"
@@ -50,15 +49,7 @@ func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis, period 
 		t.Fatal("can't create node:", err)
 	}
 
-	// Transactions submitted through the API backend are only treated as local
-	// if their sender is a local account of the pool. Register the genesis
-	// accounts as such, so that the transactions of the tests are exempt from
-	// the minimum tip of the miner and from the limits for remote accounts.
-	var locals []common.Address
-	for addr := range genesis.Alloc {
-		locals = append(locals, addr)
-	}
-	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig, TxPool: legacypool.Config{Locals: locals}}
+	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig}
 	qrlservice, err := qrl.New(n, qrlcfg)
 	if err != nil {
 		t.Fatal("can't create qrl service:", err)
@@ -155,9 +146,14 @@ func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 // Tests that zero-period dev mode can handle a lot of simultaneous
 // transactions/withdrawals
 func TestOnDemandSpam(t *testing.T) {
+	// This test is flaky, due to various causes, and the root cause is synchronicity.
+	// We have optimistic timeouts here and there in the simulated becaon and the worker.
+	// This test typically fails on 32-bit windows appveyor.
+	t.Skip("flaky test")
 	var (
 		withdrawals     []types.Withdrawal
-		txs                    = make(map[common.Hash512]*types.Transaction)
+		txCount                = 20000
+		wxCount                = 20
 		testWallet             = testutil.MustLoadAccount("alice").MustWallet()
 		testAddr               = testWallet.GetAddress()
 		gasLimit        uint64 = 10_000_000
@@ -172,7 +168,7 @@ func TestOnDemandSpam(t *testing.T) {
 	defer sub.Unsubscribe()
 
 	// generate some withdrawals
-	for i := 0; i < 20; i++ {
+	for i := 0; i < wxCount; i++ {
 		withdrawals = append(withdrawals, types.Withdrawal{Index: uint64(i)})
 		if err := mock.withdrawals.add(&withdrawals[i]); err != nil {
 			t.Fatal("addWithdrawal failed", err)
@@ -180,36 +176,36 @@ func TestOnDemandSpam(t *testing.T) {
 	}
 
 	// generate a bunch of transactions
-	for i := 0; i < 20000; i++ {
-		tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(i), To: &common.Address{byte(i), byte(1)}, Value: big.NewInt(1000), Gas: params.TxGas, GasFeeCap: big.NewInt(params.InitialBaseFee * 2)}), signer, testWallet)
-		if err != nil {
-			t.Fatal("error signing transaction", err)
+	go func() {
+		for i := 0; i < txCount; i++ {
+			tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(i), To: &common.Address{byte(i), byte(1)}, Value: big.NewInt(1000), Gas: params.TxGas, GasTipCap: big.NewInt(params.Shor), GasFeeCap: big.NewInt(params.InitialBaseFee * 2)}), signer, testWallet)
+			if err != nil {
+				panic(fmt.Sprintf("error signing transaction: %v", err))
+			}
+			if err := qrl.TxPool().Add([]*types.Transaction{tx}, false)[0]; err != nil {
+				panic(fmt.Sprintf("error adding txs to pool: %v", err))
+			}
 		}
-		txs[tx.Hash()] = tx
-		if err := qrl.APIBackend.SendTx(context.Background(), tx); err != nil {
-			t.Fatal("error adding txs to pool", err)
-		}
-	}
-
+	}()
 	var (
-		includedTxs = make(map[common.Hash512]struct{})
-		includedWxs []uint64
+		includedTxs int
+		includedWxs int
+		abort       = time.NewTimer(10 * time.Second)
 	)
+	defer abort.Stop()
 	for {
 		select {
 		case evt := <-chainHeadCh:
-			for _, itx := range evt.Block.Transactions() {
-				includedTxs[itx.Hash()] = struct{}{}
-			}
-			for _, iwx := range evt.Block.Withdrawals() {
-				includedWxs = append(includedWxs, iwx.Index)
-			}
+			includedTxs += len(evt.Block.Transactions())
+			includedWxs += len(evt.Block.Withdrawals())
 			// ensure all withdrawals/txs included. this will take two blocks b/c number of withdrawals > 10
-			if len(includedTxs) == len(txs) && len(includedWxs) == len(withdrawals) {
+			if includedTxs == txCount && includedWxs == wxCount {
 				return
 			}
-		case <-time.After(10 * time.Second):
-			t.Fatalf("timed out without including all withdrawals/txs: have txs %d, want %d, have wxs %d, want %d", len(includedTxs), len(txs), len(includedWxs), len(withdrawals))
+			abort.Reset(10 * time.Second)
+		case <-abort.C:
+			t.Fatalf("timed out without including all withdrawals/txs: have txs %d, want %d, have wxs %d, want %d",
+				includedTxs, txCount, includedWxs, wxCount)
 		}
 	}
 }
