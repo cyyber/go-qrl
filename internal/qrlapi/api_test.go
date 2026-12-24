@@ -639,6 +639,17 @@ func TestEstimateGas(t *testing.T) {
 			expectErr: core.ErrInsufficientFunds,
 			want:      21000,
 		},
+		// block override gas limit should bound estimation search space.
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:  &accounts[0].addr,
+				Input: basefeeCheckerCode,
+				Gas:   func() *hexutil.Uint64 { v := hexutil.Uint64(0); return &v }(),
+			},
+			blockOverrides: override.BlockOverrides{GasLimit: func() *hexutil.Uint64 { v := hexutil.Uint64(50000); return &v }()},
+			expectErr:      errors.New("gas required exceeds allowance (50000)"),
+		},
 		// empty create
 		{
 			blockNumber: rpc.LatestBlockNumber,
@@ -840,7 +851,7 @@ func TestCall(t *testing.T) {
 					Balance: big.NewInt(params.Quanta),
 					Nonce:   1,
 					Storage: map[common.StorageKey]common.StorageValue64{
-						common.StorageKey{}: common.BytesToStorageValue64([]byte{1}),
+						{}: common.BytesToStorageValue64([]byte{1}),
 					},
 				},
 			},
