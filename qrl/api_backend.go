@@ -275,13 +275,26 @@ func (b *QRLAPIBackend) SubscribeLogsEvent(ch chan<- []*types.Log) event.Subscri
 func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
 	// Track only the accounts listed in --txpool.locals, so arbitrary callers
 	// cannot bloat the local journal.
-	if locals := b.qrl.localTxTracker; locals != nil {
+	locals := b.qrl.localTxTracker
+	if locals != nil {
 		from, err := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx)
-		if err == nil && slices.Contains(b.qrl.config.TxPool.Locals, from) {
-			locals.Track(signedTx)
+		if err != nil || !slices.Contains(b.qrl.config.TxPool.Locals, from) {
+			locals = nil
 		}
 	}
-	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, false)[0]
+	if locals != nil {
+		if err := locals.Track(signedTx); err != nil {
+			return err
+		}
+	}
+	// No error will be returned to user if the transaction fails stateful
+	// validation (e.g., no available slot), as the locally submitted transactions
+	// may be resubmitted later via the local tracker.
+	err := b.qrl.txPool.Add([]*types.Transaction{signedTx}, false)[0]
+	if err != nil && locals == nil {
+		return err
+	}
+	return nil
 }
 
 func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {
