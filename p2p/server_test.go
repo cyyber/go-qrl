@@ -748,7 +748,7 @@ func TestServerDiscoveryFailure(t *testing.T) {
 	if !strings.Contains(err.Error(), "bad bootstrap node") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if srv.DiscV5 != nil {
+	if srv.discv5 != nil {
 		t.Fatal("discovery is set after failure")
 	}
 	srv.Stop()
