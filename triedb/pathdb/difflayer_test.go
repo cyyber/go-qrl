@@ -22,7 +22,8 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
-	"github.com/theQRL/go-qrl/trie/testutil"
+	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/trie/trienode"
 )
 
@@ -65,8 +66,9 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 		nodes[common.Hash512{}] = make(map[string]*trienode.Node)
 		for range 3000 {
 			var (
-				path = testutil.RandBytes(32)
-				node = testutil.RandomNode()
+				path = testrand.Bytes(32)
+				blob = testrand.Bytes(100)
+				node = trienode.New(crypto.Keccak512Hash(blob), blob)
 			)
 			nodes[common.Hash512{}][string(path)] = node
 			if npath == nil && depth == index {
@@ -109,8 +111,9 @@ func BenchmarkPersist(b *testing.B) {
 		nodes[common.Hash512{}] = make(map[string]*trienode.Node)
 		for range 3000 {
 			var (
-				path = testutil.RandBytes(32)
-				node = testutil.RandomNode()
+				path = testrand.Bytes(32)
+				blob = testrand.Bytes(100)
+				node = trienode.New(crypto.Keccak512Hash(blob), blob)
 			)
 			nodes[common.Hash512{}][string(path)] = node
 		}
@@ -146,8 +149,9 @@ func BenchmarkJournal(b *testing.B) {
 		nodes[common.Hash512{}] = make(map[string]*trienode.Node)
 		for range 3000 {
 			var (
-				path = testutil.RandBytes(32)
-				node = testutil.RandomNode()
+				path = testrand.Bytes(32)
+				blob = testrand.Bytes(100)
+				node = trienode.New(crypto.Keccak512Hash(blob), blob)
 			)
 			nodes[common.Hash512{}][string(path)] = node
 		}
