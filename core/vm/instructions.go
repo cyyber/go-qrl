@@ -650,7 +650,7 @@ func opCreate(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 	)
 	// A value wider than 256 bits exceeds any balance.
 	if v, ok := stackToUint256(&value); ok {
-		res, addr, returnGas, suberr = interpreter.qrvm.Create(scope.Contract, input, gas, v)
+		res, addr, returnGas, suberr = interpreter.qrvm.Create(scope.Contract.Address(), input, gas, v)
 	}
 	// Push item on the stack based on the returned error.
 	if suberr != nil {
@@ -695,7 +695,7 @@ func opCreate2(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([
 	)
 	// A value wider than 256 bits exceeds any balance.
 	if v, ok := stackToUint256(&endowment); ok {
-		res, addr, returnGas, suberr = interpreter.qrvm.Create2(scope.Contract, input, gas,
+		res, addr, returnGas, suberr = interpreter.qrvm.Create2(scope.Contract.Address(), input, gas,
 			v, &salt)
 	}
 	// Push item on the stack based on the returned error.
@@ -741,7 +741,7 @@ func opCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]by
 	)
 	// A value wider than 256 bits exceeds any balance.
 	if v, ok := stackToUint256(&value); ok {
-		ret, returnGas, err = interpreter.qrvm.Call(scope.Contract, toAddr, args, gas, v)
+		ret, returnGas, err = interpreter.qrvm.Call(scope.Contract.Address(), toAddr, args, gas, v)
 	}
 
 	if err != nil {
@@ -772,7 +772,7 @@ func opDelegateCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContex
 	// Get arguments from the memory.
 	args := scope.Memory.GetPtr(int64(inOffset.Uint64()), int64(inSize.Uint64()))
 
-	ret, returnGas, err := interpreter.qrvm.DelegateCall(scope.Contract, toAddr, args, gas)
+	ret, returnGas, err := interpreter.qrvm.DelegateCall(scope.Contract.Caller(), scope.Contract.Address(), toAddr, args, gas, scope.Contract.value)
 	if err != nil {
 		temp.Clear()
 	} else {
@@ -801,7 +801,7 @@ func opStaticCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext)
 	// Get arguments from the memory.
 	args := scope.Memory.GetPtr(int64(inOffset.Uint64()), int64(inSize.Uint64()))
 
-	ret, returnGas, err := interpreter.qrvm.StaticCall(scope.Contract, toAddr, args, gas)
+	ret, returnGas, err := interpreter.qrvm.StaticCall(scope.Contract.Address(), toAddr, args, gas)
 	if err != nil {
 		temp.Clear()
 	} else {

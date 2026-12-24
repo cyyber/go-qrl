@@ -335,7 +335,6 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 
 	var (
 		msg              = st.msg
-		sender           = vm.AccountRef(msg.From)
 		contractCreation = msg.To == nil
 	)
 
@@ -376,11 +375,11 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 		vmerr error // vm errors do not effect consensus and are therefore not assigned to err
 	)
 	if contractCreation {
-		ret, _, st.gasRemaining, vmerr = st.qrvm.Create(sender, msg.Data, st.gasRemaining, value)
+		ret, _, st.gasRemaining, vmerr = st.qrvm.Create(msg.From, msg.Data, st.gasRemaining, value)
 	} else {
 		// Increment the nonce for the next transaction
-		st.state.SetNonce(msg.From, st.state.GetNonce(sender.Address())+1)
-		ret, st.gasRemaining, vmerr = st.qrvm.Call(sender, st.to(), msg.Data, st.gasRemaining, value)
+		st.state.SetNonce(msg.From, st.state.GetNonce(msg.From)+1)
+		ret, st.gasRemaining, vmerr = st.qrvm.Call(msg.From, st.to(), msg.Data, st.gasRemaining, value)
 	}
 
 	// After EIP-3529: refunds are capped to gasUsed / 5

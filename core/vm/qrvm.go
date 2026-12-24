@@ -86,25 +86,34 @@ type QRVM struct {
 	// Context provides auxiliary blockchain related information
 	Context BlockContext
 	TxContext
+
 	// StateDB gives access to the underlying state
 	StateDB StateDB
-	// Depth is the current call stack
+
+	// depth is the current call stack
 	depth int
 
 	// chainConfig contains information about the current chain
 	chainConfig *params.ChainConfig
-	// virtual machine configuration options used to initialise the
-	// qrvm.
+
+	// virtual machine configuration options used to initialise the qrvm
 	Config Config
-	// global (to this context) quantum resistant virtual machine
-	// used throughout the execution of the tx.
+
+	// global (to this context) quantum resistant virtual machine used throughout
+	// the execution of the tx
 	interpreter *QRVMInterpreter
+
 	// abort is used to abort the QRVM calling operations
 	abort atomic.Bool
+
 	// callGasTemp holds the gas available for the current call. This is needed because the
 	// available gas is calculated in gasCall* according to the 63/64 rule and later
 	// applied in opCall*.
 	callGasTemp uint64
+
+	// jumpDests is the aggregated result of JUMPDEST analysis made through
+	// the life cycle of QRVM.
+	jumpDests map[common.Hash512]bitvec
 }
 
 // NewQRVM constructs a QRVM instance with the supplied block context, state
@@ -117,6 +126,7 @@ func NewQRVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainCo
 		StateDB:     statedb,
 		Config:      config,
 		chainConfig: chainConfig,
+		jumpDests:   make(map[common.Hash512]bitvec),
 	}
 	qrvm.interpreter = NewQRVMInterpreter(qrvm)
 	return qrvm
@@ -153,10 +163,10 @@ func (qrvm *QRVM) SetBlockContext(blockCtx BlockContext) {
 // parameters. It also handles any necessary value transfer required and takes
 // the necessary steps to create accounts and reverses the state in case of an
 // execution error or failed value transfer.
-func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, gas uint64, value *uint256.Int) (ret []byte, leftOverGas uint64, err error) {
+func (qrvm *QRVM) Call(caller common.Address, addr common.Address, input []byte, gas uint64, value *uint256.Int) (ret []byte, leftOverGas uint64, err error) {
 	// Capture the tracer start/end events in debug mode
 	if qrvm.Config.Tracer != nil {
-		qrvm.captureBegin(qrvm.depth, CALL, caller.Address(), addr, input, gas, value.ToBig())
+		qrvm.captureBegin(qrvm.depth, CALL, caller, addr, input, gas, value.ToBig())
 		defer func(startGas uint64) {
 			qrvm.captureEnd(qrvm.depth, startGas, leftOverGas, ret, err)
 		}(gas)
@@ -166,7 +176,7 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 		return nil, gas, ErrDepth
 	}
 	// Fail if we're trying to transfer more than the available balance
-	if value.Sign() != 0 && !qrvm.Context.CanTransfer(qrvm.StateDB, caller.Address(), value) {
+	if value.Sign() != 0 && !qrvm.Context.CanTransfer(qrvm.StateDB, caller, value) {
 		return nil, gas, ErrInsufficientBalance
 	}
 	snapshot := qrvm.StateDB.Snapshot()
@@ -179,22 +189,19 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 		}
 		qrvm.StateDB.CreateAccount(addr)
 	}
-	qrvm.Context.Transfer(qrvm.StateDB, caller.Address(), addr, value)
+	qrvm.Context.Transfer(qrvm.StateDB, caller, addr, value)
 
 	if isPrecompile {
 		ret, gas, err = RunPrecompiledContract(p, input, gas, qrvm.Config.Tracer)
 	} else {
 		// Initialise a new contract and set the code that is to be used by the QRVM.
-		// The contract is a scoped environment for this execution context only.
 		code := qrvm.StateDB.GetCode(addr)
 		if len(code) == 0 {
 			ret, err = nil, nil // gas is unchanged
 		} else {
-			addrCopy := addr
-			// If the account has no code, we can abort here
-			// The depth-check is already done, and precompiles handled above
-			contract := NewContract(caller, AccountRef(addrCopy), value, gas)
-			contract.SetCallCode(&addrCopy, qrvm.StateDB.GetCodeHash(addrCopy), code)
+			// The contract is a scoped environment for this execution context only.
+			contract := NewContract(caller, addr, value, gas, qrvm.jumpDests)
+			contract.SetCallCode(qrvm.StateDB.GetCodeHash(addr), code)
 			ret, err = qrvm.interpreter.Run(contract, input, false)
 			gas = contract.Gas
 		}
@@ -223,14 +230,11 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 //
 // DelegateCall differs from CallCode in the sense that it executes the given address'
 // code with the caller as context and the caller is set to the caller of the caller.
-func (qrvm *QRVM) DelegateCall(caller ContractRef, addr common.Address, input []byte, gas uint64) (ret []byte, leftOverGas uint64, err error) {
+func (qrvm *QRVM) DelegateCall(originCaller common.Address, caller common.Address, addr common.Address, input []byte, gas uint64, value *uint256.Int) (ret []byte, leftOverGas uint64, err error) {
 	// Invoke tracer hooks that signal entering/exiting a call frame
 	if qrvm.Config.Tracer != nil {
-		// NOTE: caller must, at all times be a contract. It should never happen
-		// that caller is something other than a Contract.
-		parent := caller.(*Contract)
 		// DELEGATECALL inherits value from parent call
-		qrvm.captureBegin(qrvm.depth, DELEGATECALL, caller.Address(), addr, input, gas, parent.value.ToBig())
+		qrvm.captureBegin(qrvm.depth, DELEGATECALL, caller, addr, input, gas, value.ToBig())
 		defer func(startGas uint64) {
 			qrvm.captureEnd(qrvm.depth, startGas, leftOverGas, ret, err)
 		}(gas)
@@ -245,10 +249,11 @@ func (qrvm *QRVM) DelegateCall(caller ContractRef, addr common.Address, input []
 	if p, isPrecompile := qrvm.precompile(addr); isPrecompile {
 		ret, gas, err = RunPrecompiledContract(p, input, gas, qrvm.Config.Tracer)
 	} else {
-		addrCopy := addr
 		// Initialise a new contract and make initialise the delegate values
-		contract := NewContract(caller, AccountRef(caller.Address()), nil, gas).AsDelegate()
-		contract.SetCallCode(&addrCopy, qrvm.StateDB.GetCodeHash(addrCopy), qrvm.StateDB.GetCode(addrCopy))
+		//
+		// Note: The value refers to the original value from the parent call.
+		contract := NewContract(originCaller, caller, value, gas, qrvm.jumpDests)
+		contract.SetCallCode(qrvm.StateDB.GetCodeHash(addr), qrvm.StateDB.GetCode(addr))
 		ret, err = qrvm.interpreter.Run(contract, input, false)
 		gas = contract.Gas
 	}
@@ -268,10 +273,10 @@ func (qrvm *QRVM) DelegateCall(caller ContractRef, addr common.Address, input []
 // as parameters while disallowing any modifications to the state during the call.
 // Opcodes that attempt to perform such modifications will result in exceptions
 // instead of performing the modifications.
-func (qrvm *QRVM) StaticCall(caller ContractRef, addr common.Address, input []byte, gas uint64) (ret []byte, leftOverGas uint64, err error) {
+func (qrvm *QRVM) StaticCall(caller common.Address, addr common.Address, input []byte, gas uint64) (ret []byte, leftOverGas uint64, err error) {
 	// Invoke tracer hooks that signal entering/exiting a call frame
 	if qrvm.Config.Tracer != nil {
-		qrvm.captureBegin(qrvm.depth, STATICCALL, caller.Address(), addr, input, gas, nil)
+		qrvm.captureBegin(qrvm.depth, STATICCALL, caller, addr, input, gas, nil)
 		defer func(startGas uint64) {
 			qrvm.captureEnd(qrvm.depth, startGas, leftOverGas, ret, err)
 		}(gas)
@@ -290,14 +295,11 @@ func (qrvm *QRVM) StaticCall(caller ContractRef, addr common.Address, input []by
 	if p, isPrecompile := qrvm.precompile(addr); isPrecompile {
 		ret, gas, err = RunPrecompiledContract(p, input, gas, qrvm.Config.Tracer)
 	} else {
-		// At this point, we use a copy of address. If we don't, the go compiler will
-		// leak the 'contract' to the outer scope, and make allocation for 'contract'
-		// even if the actual execution ends on RunPrecompiled above.
-		addrCopy := addr
 		// Initialise a new contract and set the code that is to be used by the QRVM.
 		// The contract is a scoped environment for this execution context only.
-		contract := NewContract(caller, AccountRef(addrCopy), new(uint256.Int), gas)
-		contract.SetCallCode(&addrCopy, qrvm.StateDB.GetCodeHash(addrCopy), qrvm.StateDB.GetCode(addrCopy))
+		contract := NewContract(caller, addr, new(uint256.Int), gas, qrvm.jumpDests)
+		contract.SetCallCode(qrvm.StateDB.GetCodeHash(addr), qrvm.StateDB.GetCode(addr))
+
 		// When an error was returned by the QRVM or when setting the creation code
 		// above we revert to the snapshot and consume any gas remaining. This also
 		// counts for code storage gas errors.
@@ -317,22 +319,10 @@ func (qrvm *QRVM) StaticCall(caller ContractRef, addr common.Address, input []by
 	return ret, gas, err
 }
 
-type codeAndHash struct {
-	code []byte
-	hash common.Hash512
-}
-
-func (c *codeAndHash) Hash() common.Hash512 {
-	if c.hash == (common.Hash512{}) {
-		c.hash = crypto.Keccak512Hash(c.code)
-	}
-	return c.hash
-}
-
 // create creates a new contract using code as deployment code.
-func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint64, value *uint256.Int, address common.Address, typ OpCode) (ret []byte, createAddress common.Address, leftOverGas uint64, err error) {
+func (qrvm *QRVM) create(caller common.Address, code []byte, gas uint64, value *uint256.Int, address common.Address, typ OpCode) (ret []byte, createAddress common.Address, leftOverGas uint64, err error) {
 	if qrvm.Config.Tracer != nil {
-		qrvm.captureBegin(qrvm.depth, typ, caller.Address(), address, codeAndHash.code, gas, value.ToBig())
+		qrvm.captureBegin(qrvm.depth, typ, caller, address, code, gas, value.ToBig())
 		defer func(startGas uint64) {
 			qrvm.captureEnd(qrvm.depth, startGas, leftOverGas, ret, err)
 		}(gas)
@@ -342,14 +332,14 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 	if qrvm.depth > int(params.CallCreateDepth) {
 		return nil, common.Address{}, gas, ErrDepth
 	}
-	if !qrvm.Context.CanTransfer(qrvm.StateDB, caller.Address(), value) {
+	if !qrvm.Context.CanTransfer(qrvm.StateDB, caller, value) {
 		return nil, common.Address{}, gas, ErrInsufficientBalance
 	}
-	nonce := qrvm.StateDB.GetNonce(caller.Address())
+	nonce := qrvm.StateDB.GetNonce(caller)
 	if nonce+1 < nonce {
 		return nil, common.Address{}, gas, ErrNonceUintOverflow
 	}
-	qrvm.StateDB.SetNonce(caller.Address(), nonce+1)
+	qrvm.StateDB.SetNonce(caller, nonce+1)
 	// We add this to the access list _before_ taking a snapshot. Even if the creation fails,
 	// the access-list change should not be rolled back
 	qrvm.StateDB.AddAddressToAccessList(address)
@@ -366,12 +356,15 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 	snapshot := qrvm.StateDB.Snapshot()
 	qrvm.StateDB.CreateAccount(address)
 	qrvm.StateDB.SetNonce(address, 1)
-	qrvm.Context.Transfer(qrvm.StateDB, caller.Address(), address, value)
+	qrvm.Context.Transfer(qrvm.StateDB, caller, address, value)
 
 	// Initialise a new contract and set the code that is to be used by the QRVM.
 	// The contract is a scoped environment for this execution context only.
-	contract := NewContract(caller, AccountRef(address), value, gas)
-	contract.SetCodeOptionalHash(&address, codeAndHash)
+	contract := NewContract(caller, address, value, gas, qrvm.jumpDests)
+
+	// Explicitly set the code to a null hash to prevent caching of jump analysis
+	// for the initialization code.
+	contract.SetCallCode(common.Hash512{}, code)
 
 	ret, err = qrvm.interpreter.Run(contract, nil, false)
 
@@ -411,19 +404,18 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 }
 
 // Create creates a new contract using code as deployment code.
-func (qrvm *QRVM) Create(caller ContractRef, code []byte, gas uint64, value *uint256.Int) (ret []byte, contractAddr common.Address, leftOverGas uint64, err error) {
-	contractAddr = crypto.CreateAddress(caller.Address(), qrvm.StateDB.GetNonce(caller.Address()))
-	return qrvm.create(caller, &codeAndHash{code: code}, gas, value, contractAddr, CREATE)
+func (qrvm *QRVM) Create(caller common.Address, code []byte, gas uint64, value *uint256.Int) (ret []byte, contractAddr common.Address, leftOverGas uint64, err error) {
+	contractAddr = crypto.CreateAddress(caller, qrvm.StateDB.GetNonce(caller))
+	return qrvm.create(caller, code, gas, value, contractAddr, CREATE)
 }
 
 // Create2 creates a new contract using code as deployment code.
 //
 // The different between Create2 with Create is Create2 uses keccak256(0xff ++ msg.sender ++ salt ++ keccak256(init_code))[12:]
 // instead of the usual sender-and-nonce-hash as the address where the contract is initialized at.
-func (qrvm *QRVM) Create2(caller ContractRef, code []byte, gas uint64, endowment *uint256.Int, salt *uint512.Int) (ret []byte, contractAddr common.Address, leftOverGas uint64, err error) {
-	codeAndHash := &codeAndHash{code: code}
-	contractAddr = crypto.CreateAddress2(caller.Address(), salt.Bytes64(), codeAndHash.Hash())
-	return qrvm.create(caller, codeAndHash, gas, endowment, contractAddr, CREATE2)
+func (qrvm *QRVM) Create2(caller common.Address, code []byte, gas uint64, endowment *uint256.Int, salt *uint512.Int) (ret []byte, contractAddr common.Address, leftOverGas uint64, err error) {
+	contractAddr = crypto.CreateAddress2(caller, salt.Bytes64(), crypto.Keccak512Hash(code))
+	return qrvm.create(caller, code, gas, endowment, contractAddr, CREATE2)
 }
 
 // ChainConfig returns the environment's chain configuration
