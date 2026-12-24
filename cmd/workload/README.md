@@ -25,4 +25,5 @@ commands against a synced node:
 ```shell
 > go run . filtergen --queries filter_queries.json http://host:8545
 > go run . historygen --history-tests history_tests.json http://host:8545
+> go run . tracegen --trace-tests trace_tests.json http://host:8545
 ```
