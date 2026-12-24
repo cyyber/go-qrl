@@ -41,6 +41,10 @@ func (b *transactionLogsBackend) GetLogs(context.Context, common.Hash512, uint64
 	return b.logs, nil
 }
 
+func (b *transactionLogsBackend) HistoryPruningCutoff() uint64 {
+	return 0
+}
+
 func TestTransactionLogLimits(t *testing.T) {
 	for _, tt := range []struct {
 		name    string

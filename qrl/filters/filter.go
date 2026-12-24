@@ -28,6 +28,7 @@ import (
 	"github.com/theQRL/go-qrl/core/bloombits"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
+	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
@@ -162,6 +163,9 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 		if header == nil {
 			return nil, errUnknownBlock
 		}
+		if header.Number.Uint64() < f.sys.backend.HistoryPruningCutoff() {
+			return nil, &qrlconfig.PrunedHistoryError{}
+		}
 		logs, err := f.blockLogs(ctx, header)
 		if err != nil {
 			return nil, err
@@ -212,6 +216,12 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 			hdr, _ = f.sys.backend.HeaderByNumber(ctx, rpc.SafeBlockNumber)
 			if hdr == nil {
 				return 0, errors.New("safe header not found")
+			}
+		case rpc.EarliestBlockNumber.Int64():
+			earliest := f.sys.backend.HistoryPruningCutoff()
+			hdr, _ = f.sys.backend.HeaderByNumber(ctx, rpc.BlockNumber(earliest))
+			if hdr == nil {
+				return 0, errors.New("earliest header not found")
 			}
 		default:
 			return number, nil

@@ -73,6 +73,10 @@ type budgetBackend struct {
 	canceled               atomic.Bool
 }
 
+func (b *budgetBackend) HistoryPruningCutoff() uint64 {
+	return 0
+}
+
 func (b *budgetBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Header, error) {
 	b.headerCalls.Add(1)
 	if b.waiting != nil && number == 2 {
