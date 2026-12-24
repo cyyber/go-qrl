@@ -354,6 +354,14 @@ func TestT8nTracing(t *testing.T) {
 }`},
 			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.json"},
 		},
+		{
+			base: "./testdata/32",
+			input: t8nInput{
+				"alloc.json", "txs.json", "env.json", "Zond",
+			},
+			extraArgs:      []string{"--trace", "--trace.callframes"},
+			expectedTraces: []string{"trace-0-0xf6cf9afbdc4bc37f2925b29566b4c42feae3091e210c45332274b6146b0a0cdebfefa43f601aa9bf9469e356041b09247cecc4035cac5721fcc65ab414efe915.jsonl"},
+		},
 	} {
 		args := []string{"t8n"}
 		args = append(args, tc.input.get(tc.base)...)
