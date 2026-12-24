@@ -53,13 +53,12 @@ func newTestTransport(rpub *nodekey.PublicKey, fd net.Conn, dialDest *qnode.ID) 
 	return &testTransport{rpub: rpub, rlpxTransport: wrapped}
 }
 
-func (c *testTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
-	return c.rpub, nil
+func (c *testTransport) doEncHandshake(prv *nodekey.PrivateKey) (*qnode.Node, error) {
+	return qnode.NewUnsigned(qnode.PubkeyToID(c.rpub), nil, 0, 0), nil
 }
 
-func (c *testTransport) doProtoHandshake(our *protoHandshake) (*protoHandshake, error) {
-	id := qnode.PubkeyToID(c.rpub)
-	return &protoHandshake{ID: id[:], Name: "test"}, nil
+func (c *testTransport) doProtoHandshake(our *devp2pProtocolHandshake) (transportHello, error) {
+	return transportHello{NodeID: qnode.PubkeyToID(c.rpub), Name: "test"}, nil
 }
 
 func (c *testTransport) close(err error) {
@@ -317,8 +316,8 @@ func TestServerPeerLimits(t *testing.T) {
 
 	var tp = &setupTransport{
 		pubkey: clientkey.Public(),
-		phs: protoHandshake{
-			ID: clientID[:],
+		phs: transportHello{
+			NodeID: clientID,
 			// Force "DiscUselessPeer" due to unmatching caps
 			// Caps: []Cap{discard.cap()},
 		},
@@ -405,7 +404,7 @@ func TestServerSetupConn(t *testing.T) {
 			wantCloseErr: errEncHandshakeError,
 		},
 		{
-			tt:           &setupTransport{pubkey: clientpub, phs: protoHandshake{ID: randomID().Bytes()}},
+			tt:           &setupTransport{pubkey: clientpub, phs: transportHello{NodeID: randomID()}},
 			dialDest:     qnode.NewUnsigned(clientID, nil, 0, 0),
 			flags:        dynDialedConn,
 			wantCalls:    "doEncHandshake,doProtoHandshake,close,",
@@ -419,13 +418,13 @@ func TestServerSetupConn(t *testing.T) {
 			wantCloseErr: DiscTooManyPeers,
 		},
 		{
-			tt:           &setupTransport{pubkey: srvpub, phs: protoHandshake{ID: srvID[:]}},
+			tt:           &setupTransport{pubkey: srvpub, phs: transportHello{NodeID: srvID}},
 			flags:        inboundConn,
 			wantCalls:    "doEncHandshake,close,",
 			wantCloseErr: DiscSelf,
 		},
 		{
-			tt:           &setupTransport{pubkey: clientpub, phs: protoHandshake{ID: clientID[:]}},
+			tt:           &setupTransport{pubkey: clientpub, phs: transportHello{NodeID: clientID}},
 			flags:        inboundConn,
 			wantCalls:    "doEncHandshake,doProtoHandshake,close,",
 			wantCloseErr: DiscUselessPeer,
@@ -468,24 +467,27 @@ func TestServerSetupConn(t *testing.T) {
 type setupTransport struct {
 	pubkey            *nodekey.PublicKey
 	encHandshakeErr   error
-	phs               protoHandshake
+	phs               transportHello
 	protoHandshakeErr error
 
 	calls    string
 	closeErr error
 }
 
-func (c *setupTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
+func (c *setupTransport) doEncHandshake(prv *nodekey.PrivateKey) (*qnode.Node, error) {
 	c.calls += "doEncHandshake,"
-	return c.pubkey, c.encHandshakeErr
+	if c.encHandshakeErr != nil {
+		return nil, c.encHandshakeErr
+	}
+	return qnode.NewUnsigned(qnode.PubkeyToID(c.pubkey), nil, 0, 0), nil
 }
 
-func (c *setupTransport) doProtoHandshake(our *protoHandshake) (*protoHandshake, error) {
+func (c *setupTransport) doProtoHandshake(our *devp2pProtocolHandshake) (transportHello, error) {
 	c.calls += "doProtoHandshake,"
 	if c.protoHandshakeErr != nil {
-		return nil, c.protoHandshakeErr
+		return transportHello{}, c.protoHandshakeErr
 	}
-	return &c.phs, nil
+	return c.phs, nil
 }
 func (c *setupTransport) close(err error) {
 	c.calls += "close,"
@@ -651,10 +653,10 @@ type encHandshakeTransport struct {
 	result chan<- error
 }
 
-func (t *encHandshakeTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
-	pub, err := t.transport.doEncHandshake(prv)
+func (t *encHandshakeTransport) doEncHandshake(prv *nodekey.PrivateKey) (*qnode.Node, error) {
+	node, err := t.transport.doEncHandshake(prv)
 	t.result <- err
-	return pub, err
+	return node, err
 }
 
 // Real sockets, real crypto: this test checks that a connection is not set up with a
@@ -748,7 +750,7 @@ func TestServerDiscoveryFailure(t *testing.T) {
 	if !strings.Contains(err.Error(), "bad bootstrap node") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if srv.DiscV5 != nil {
+	if srv.discv5 != nil {
 		t.Fatal("discovery is set after failure")
 	}
 	srv.Stop()

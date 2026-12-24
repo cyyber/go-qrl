@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/rand"
 	"net"
+	"net/netip"
 	"reflect"
 	"slices"
 	"testing"
@@ -58,6 +59,11 @@ func TestUDPv5_lookupE2E(t *testing.T) {
 		node := startLocalhostV5(t, cfg)
 		nodes = append(nodes, node)
 		defer node.Close()
+		if len(nodes) == 1 {
+			// The bootstrap node doesn't add inbound nodes while its table is
+			// still initializing.
+			<-node.tab.initDone
+		}
 	}
 	last := nodes[N-1]
 	target := nodes[rand.Intn(N-2)].Self()
@@ -179,7 +185,7 @@ func TestUDPv5_talkRequestToIDE2E(t *testing.T) {
 	})
 
 	selfB := nodeB.Self()
-	addrB := &net.UDPAddr{IP: selfB.IP(), Port: selfB.UDP()}
+	addrB, _ := selfB.UDPEndpoint()
 	resp, err := nodeA.TalkRequestToID(selfB.ID(), addrB, "test", []byte("hello"))
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +236,7 @@ func TestUDPv5_pingHandling(t *testing.T) {
 	defer test.close()
 
 	test.packetIn(&v5wire.Ping{ReqID: []byte("foo")})
-	test.waitPacketOut(func(p *v5wire.Pong, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Pong, addr netip.AddrPort, _ v5wire.Nonce) {
 		if !bytes.Equal(p.ReqID, []byte("foo")) {
 			t.Error("wrong request ID in response:", p.ReqID)
 		}
@@ -250,24 +256,24 @@ func TestUDPv5_handshakeRecordChecks(t *testing.T) {
 	codec := &handshakeCodec{testCodec: test.udp.codec.(*testCodec)}
 	test.udp.codec = codec
 	for _, tt := range []struct {
-		addr    *net.UDPAddr
+		addr    netip.AddrPort
 		wantAdd bool
 	}{
-		{&net.UDPAddr{IP: net.IP{203, 0, 113, 1}, Port: 30303}, false}, // special network
-		{&net.UDPAddr{IP: net.IP{10, 0, 1, 99}, Port: 1000}, false},    // low port
+		{netip.MustParseAddrPort("203.0.113.1:30303"), false}, // special network
+		{netip.MustParseAddrPort("10.0.1.99:1000"), false},    // low port
 		{test.remoteaddr, true},
 	} {
 		key := newkey()
 		var r qnr.Record
-		r.Set(qnr.IP(tt.addr.IP))
-		r.Set(qnr.UDP(tt.addr.Port))
+		r.Set(qnr.IPv4Addr(tt.addr.Addr()))
+		r.Set(qnr.UDP(tt.addr.Port()))
 		if err := qnode.Sign(&r, key); err != nil {
 			t.Fatal(err)
 		}
 		codec.node, _ = qnode.New(qnode.ValidSchemes, &r)
 
 		test.packetInFrom(key, test.remoteaddr, &v5wire.Ping{ReqID: []byte("foo")})
-		test.waitPacketOut(func(p *v5wire.Pong, addr *net.UDPAddr, _ v5wire.Nonce) {})
+		test.waitPacketOut(func(p *v5wire.Pong, addr netip.AddrPort, _ v5wire.Nonce) {})
 		if added := test.table.getNode(codec.node.ID()) != nil; added != tt.wantAdd {
 			t.Errorf("record with endpoint %v: added = %v, want %v", tt.addr, added, tt.wantAdd)
 		}
@@ -307,7 +313,7 @@ func TestUDPv5_unknownPacket(t *testing.T) {
 
 	// Unknown packet from unknown node.
 	test.packetIn(&v5wire.Unknown{Nonce: nonce})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, _ v5wire.Nonce) {
 		check(p, 0)
 	})
 }
@@ -333,10 +339,10 @@ func TestUDPv5_unknownPacketKnownNode(t *testing.T) {
 
 	// Make node known.
 	n := test.getNode(test.remotekey, test.remoteaddr).Node()
-	test.table.addSeenNode(wrapNode(n))
+	test.table.addFoundNode(n, false)
 
 	test.packetIn(&v5wire.Unknown{Nonce: nonce})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, _ v5wire.Nonce) {
 		check(p, n.Seq())
 	})
 }
@@ -349,11 +355,11 @@ func TestUDPv5_unknownPacketNodeWithoutRecord(t *testing.T) {
 	defer test.close()
 
 	n := test.getNode(test.remotekey, test.remoteaddr).Node()
-	test.table.addSeenNode(wrapNode(qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP())))
+	test.table.addFoundNode(qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP()), false)
 
 	nonce := v5wire.Nonce{1, 2, 3}
 	test.packetIn(&v5wire.Unknown{Nonce: nonce})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, _ v5wire.Nonce) {
 		if p.RecordSeq != 0 {
 			t.Errorf("wrong record seq %d in WHOAREYOU, want 0", p.RecordSeq)
 		}
@@ -388,19 +394,19 @@ func TestUDPv5_handshakeRepeatChallenge(t *testing.T) {
 
 	// Unknown packet from unknown node.
 	test.packetIn(&v5wire.Unknown{Nonce: nonce1})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, authTag v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, authTag v5wire.Nonce) {
 		check(p, authTag, nonce1)
 	})
 
 	// Second unknown packet. Here we expect the response to reference the
 	// first unknown packet.
 	test.packetIn(&v5wire.Unknown{Nonce: nonce2})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, authTag v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, authTag v5wire.Nonce) {
 		check(p, authTag, nonce1)
 	})
 	// Third unknown packet. This should still return the first nonce.
 	test.packetIn(&v5wire.Unknown{Nonce: nonce3})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, authTag v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, authTag v5wire.Nonce) {
 		check(p, authTag, nonce1)
 	})
 }
@@ -415,9 +421,9 @@ func TestUDPv5_findnodeHandling(t *testing.T) {
 	nodes509 := nodesAtDistance(test.table.self().ID(), 509, 16)
 	nodes505 := nodesAtDistance(test.table.self().ID(), 505, 4)
 	nodes504 := nodesAtDistance(test.table.self().ID(), 504, 10)
-	fillTable(test.table, wrapNodes(nodes509), true)
-	fillTable(test.table, wrapNodes(nodes505), true)
-	fillTable(test.table, wrapNodes(nodes504), true)
+	fillTable(test.table, nodes509, true)
+	fillTable(test.table, nodes505, true)
+	fillTable(test.table, nodes504, true)
 
 	// Requesting with distance zero should return the node itself.
 	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{0}})
@@ -459,8 +465,8 @@ func TestUDPv5_findnodeLivenessCheck(t *testing.T) {
 	// Insert nodes at the same distance, only half of them verified live.
 	nodes := nodesAtDistance(test.table.self().ID(), 509, 10)
 	live, unverified := nodes[:5], nodes[5:]
-	fillTable(test.table, wrapNodes(live), true)
-	fillTable(test.table, wrapNodes(unverified), false)
+	fillTable(test.table, live, true)
+	fillTable(test.table, unverified, false)
 
 	// By default, the unverified nodes are left out of the response.
 	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{509}})
@@ -538,7 +544,7 @@ func (test *udpV5Test) expectNodes(wantReqID []byte, wantTotal uint8, wantNodes 
 	}
 
 	for {
-		test.waitPacketOut(func(p *v5wire.Nodes, addr *net.UDPAddr, _ v5wire.Nonce) {
+		test.waitPacketOut(func(p *v5wire.Nodes, addr netip.AddrPort, _ v5wire.Nonce) {
 			if !bytes.Equal(p.ReqID, wantReqID) {
 				test.t.Fatalf("wrong request ID %v in response, want %v", p.ReqID, wantReqID)
 			}
@@ -576,7 +582,7 @@ func TestUDPv5_pingCall(t *testing.T) {
 		_, err := test.udp.ping(remote)
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {})
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {})
 	if err := <-done; err != errTimeout {
 		t.Fatalf("want errTimeout, got %q", err)
 	}
@@ -586,10 +592,10 @@ func TestUDPv5_pingCall(t *testing.T) {
 		_, err := test.udp.ping(remote)
 		done <- err
 	}()
-	if test.db.LastPongReceived(remote.ID(), remote.IP()).Unix() != 0 {
+	if test.db.LastPongReceived(remote.ID(), remote.IPAddr()).Unix() != 0 {
 		t.Fatal("pong time is set before any pong was received")
 	}
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		test.packetInFrom(test.remotekey, test.remoteaddr, &v5wire.Pong{ReqID: p.ReqID})
 	})
 	if err := <-done; err != nil {
@@ -597,7 +603,7 @@ func TestUDPv5_pingCall(t *testing.T) {
 	}
 	// The time of the pong is stored. Nodes are taken from the database to fill
 	// the table at startup only if it is.
-	if time.Since(test.db.LastPongReceived(remote.ID(), remote.IP())) > time.Minute {
+	if time.Since(test.db.LastPongReceived(remote.ID(), remote.IPAddr())) > time.Minute {
 		t.Fatal("pong time was not stored in the database")
 	}
 
@@ -606,8 +612,8 @@ func TestUDPv5_pingCall(t *testing.T) {
 		_, err := test.udp.ping(remote)
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
-		wrongAddr := &net.UDPAddr{IP: net.IP{33, 44, 55, 22}, Port: 10101}
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
+		wrongAddr := netip.MustParseAddrPort("33.44.55.22:10101")
 		test.packetInFrom(test.remotekey, wrongAddr, &v5wire.Pong{ReqID: p.ReqID})
 	})
 	if err := <-done; err != errTimeout {
@@ -646,7 +652,7 @@ func TestUDPv5_findnodeCall(t *testing.T) {
 	}()
 
 	// Serve the responses:
-	test.waitPacketOut(func(p *v5wire.Findnode, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Findnode, addr netip.AddrPort, _ v5wire.Nonce) {
 		if !reflect.DeepEqual(p.Distances, distances) {
 			t.Fatalf("wrong distances in request: %v", p.Distances)
 		}
@@ -801,7 +807,7 @@ func TestUDPv5_findnodeCall_InvalidNodes(t *testing.T) {
 			}()
 
 			// Handle request.
-			test.waitPacketOut(func(p *v5wire.Findnode, _ *net.UDPAddr, _ v5wire.Nonce) {
+			test.waitPacketOut(func(p *v5wire.Findnode, _ netip.AddrPort, _ v5wire.Nonce) {
 				test.packetIn(&v5wire.Nodes{ReqID: p.ReqID, RespCount: 1, Nodes: entries})
 			})
 			if err := <-done; err != nil {
@@ -869,7 +875,7 @@ func TestUDPv5_callNodeWithoutRecord(t *testing.T) {
 	}
 	// The record of another node.
 	otherKey := newkey()
-	other := test.getNode(otherKey, &net.UDPAddr{IP: net.IP{10, 0, 1, 98}, Port: 30303}).Node()
+	other := test.getNode(otherKey, netip.MustParseAddrPort("10.0.1.98:30303")).Node()
 
 	go func() {
 		_, err := test.udp.ping(unsigned)
@@ -877,22 +883,22 @@ func TestUDPv5_callNodeWithoutRecord(t *testing.T) {
 	}()
 
 	// Ping answered by WHOAREYOU.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: idnonce})
 	})
 	// The record is requested.
-	test.waitPacketOut(func(p *v5wire.RecordRequest, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.RecordRequest, addr netip.AddrPort, nonce v5wire.Nonce) {
 		if p.IDNonce != idnonce {
 			t.Errorf("wrong ID nonce in record request: %x", p.IDNonce)
 		}
-		if !sameEndpoint(addr, test.remoteaddr) {
+		if addr != test.remoteaddr {
 			t.Errorf("record request sent to %v", addr)
 		}
 		// These packets don't answer the request and are ignored: a record with
 		// another nonce, and a record from another endpoint.
 		test.packetIn(&v5wire.Record{Nonce: v5wire.Nonce{9, 9, 9}, Record: later.Record()})
 		test.packetIn(&v5wire.Record{Record: later.Record()})
-		wrongAddr := &net.UDPAddr{IP: net.IP{10, 0, 1, 97}, Port: 30303}
+		wrongAddr := netip.MustParseAddrPort("10.0.1.97:30303")
 		test.packetInFrom(test.remotekey, wrongAddr, &v5wire.Record{Nonce: nonce, Record: later.Record()})
 		// These records are not accepted, and the call keeps waiting: a record
 		// with an invalid signature, and a valid record of another node.
@@ -904,7 +910,7 @@ func TestUDPv5_callNodeWithoutRecord(t *testing.T) {
 		test.packetIn(&v5wire.Record{Nonce: nonce, Record: remote.Record()})
 	})
 	// Ping is re-sent as handshake packet.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		// The record is not accepted a second time.
 		test.packetIn(&v5wire.Record{Nonce: nonce, Record: later.Record()})
 		test.expectNoPacketOut()
@@ -928,10 +934,10 @@ func TestUDPv5_callNodeWithoutRecord(t *testing.T) {
 		_, err := test.udp.ping(unsigned)
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: idnonce})
 	})
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		test.packetIn(&v5wire.Pong{ReqID: p.ReqID})
 	})
 	if err := <-done; err != nil {
@@ -954,10 +960,10 @@ func TestUDPv5_callNodeWithoutRecordTimeout(t *testing.T) {
 		done <- err
 	}()
 
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: [32]byte{1}})
 	})
-	test.waitPacketOut(func(p *v5wire.RecordRequest, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.RecordRequest, addr netip.AddrPort, nonce v5wire.Nonce) {
 		// A challenge for the record request is not answered.
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: [32]byte{2}})
 		test.expectNoPacketOut()
@@ -998,19 +1004,19 @@ func TestUDPv5_requestQNR(t *testing.T) {
 
 	// The request starts with a packet which makes the node send a challenge.
 	go request()
-	test.waitPacketOut(func(p *v5wire.Unknown, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Unknown, addr netip.AddrPort, nonce v5wire.Nonce) {
 		// The challenge says that the caller's record is known. Its record is
 		// requested in any case.
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: idnonce})
 	})
-	test.waitPacketOut(func(p *v5wire.RecordRequest, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.RecordRequest, addr netip.AddrPort, nonce v5wire.Nonce) {
 		if p.IDNonce != idnonce {
 			t.Errorf("wrong ID nonce in record request: %x", p.IDNonce)
 		}
 		test.packetIn(&v5wire.Record{Nonce: nonce, Record: later.Record()})
 	})
 	// The handshake is completed with a ping.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		test.packetIn(&v5wire.Pong{ReqID: p.ReqID})
 	})
 	res := <-done
@@ -1027,20 +1033,20 @@ func TestUDPv5_requestQNR(t *testing.T) {
 	// The record is not returned if the node does not complete the handshake.
 	// Nothing shows that the node which sent it holds the key of the record.
 	go request()
-	test.waitPacketOut(func(p *v5wire.Unknown, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Unknown, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: idnonce})
 	})
-	test.waitPacketOut(func(p *v5wire.RecordRequest, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.RecordRequest, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Record{Nonce: nonce, Record: later.Record()})
 	})
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {})
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {})
 	if res := <-done; res.err != errTimeout || res.n != nil {
 		t.Fatalf("RequestQNR without pong: got node %v, error %v", res.n, res.err)
 	}
 
 	// Nothing is returned if the node does not answer at all.
 	go request()
-	test.waitPacketOut(func(p *v5wire.Unknown, addr *net.UDPAddr, nonce v5wire.Nonce) {})
+	test.waitPacketOut(func(p *v5wire.Unknown, addr netip.AddrPort, nonce v5wire.Nonce) {})
 	if res := <-done; res.err != errTimeout || res.n != nil {
 		t.Fatalf("RequestQNR without answer: got node %v, error %v", res.n, res.err)
 	}
@@ -1049,13 +1055,13 @@ func TestUDPv5_requestQNR(t *testing.T) {
 	ln.SetStaticIP(net.IP{127, 0, 0, 1})
 	loopback := ln.Node()
 	go request()
-	test.waitPacketOut(func(p *v5wire.Unknown, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Unknown, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: idnonce})
 	})
-	test.waitPacketOut(func(p *v5wire.RecordRequest, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.RecordRequest, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Record{Nonce: nonce, Record: loopback.Record()})
 	})
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		test.packetIn(&v5wire.Pong{ReqID: p.ReqID})
 	})
 	if res := <-done; res.err == nil || res.n != nil {
@@ -1083,7 +1089,7 @@ func TestUDPv5_requestRecord(t *testing.T) {
 		_, err := test.udp.requestRecord(remote, remote.Seq()+1)
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.Unknown, addr *net.UDPAddr, nonce v5wire.Nonce) {})
+	test.waitPacketOut(func(p *v5wire.Unknown, addr netip.AddrPort, nonce v5wire.Nonce) {})
 	if err := <-done; err != errTimeout {
 		t.Fatalf("want errTimeout, got %v", err)
 	}
@@ -1099,15 +1105,15 @@ func TestUDPv5_recordRequestHandling(t *testing.T) {
 	// was sent a challenge.
 	var challenge *v5wire.Whoareyou
 	test.packetIn(&v5wire.Unknown{Nonce: v5wire.Nonce{1}})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, _ v5wire.Nonce) {
 		challenge = p
 	})
 	nonce := test.packetInChallenge(test.remotekey, test.remoteaddr, &v5wire.RecordRequest{}, challenge)
-	test.waitPacketOut(func(p *v5wire.Record, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Record, addr netip.AddrPort, _ v5wire.Nonce) {
 		if p.Nonce != nonce {
 			t.Errorf("wrong nonce in record packet: %x, want %x", p.Nonce, nonce)
 		}
-		if !sameEndpoint(addr, test.remoteaddr) {
+		if addr != test.remoteaddr {
 			t.Errorf("record sent to %v", addr)
 		}
 		n, err := qnode.New(qnode.ValidSchemes, p.Record)
@@ -1132,7 +1138,7 @@ func split(fid v5wire.FragmentID, enc []byte, n int) []*v5wire.Fragment {
 }
 
 // encodeFrom encodes a packet of the node with the given key.
-func (test *udpV5Test) encodeFrom(key *nodekey.PrivateKey, addr *net.UDPAddr, packet v5wire.Packet) []byte {
+func (test *udpV5Test) encodeFrom(key *nodekey.PrivateKey, addr netip.AddrPort, packet v5wire.Packet) []byte {
 	test.t.Helper()
 	codec := &testCodec{test: test, id: test.getNode(key, addr).ID()}
 	enc, _, err := codec.Encode(test.udp.Self().ID(), addr.String(), packet, nil)
@@ -1155,7 +1161,7 @@ func TestUDPv5_fragments(t *testing.T) {
 	}
 	expectPong := func(reqid string) {
 		t.Helper()
-		test.waitPacketOut(func(p *v5wire.Pong, addr *net.UDPAddr, _ v5wire.Nonce) {
+		test.waitPacketOut(func(p *v5wire.Pong, addr netip.AddrPort, _ v5wire.Nonce) {
 			if string(p.ReqID) != reqid {
 				t.Fatalf("got pong for %q, want %q", p.ReqID, reqid)
 			}
@@ -1171,7 +1177,7 @@ func TestUDPv5_fragments(t *testing.T) {
 	// The node sends a packet which starts a handshake.
 	var fid v5wire.FragmentID
 	test.packetIn(&v5wire.Unknown{Nonce: v5wire.Nonce{1}})
-	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, _ v5wire.Nonce) {
 		fid = p.FragmentID()
 	})
 	if fid == (v5wire.FragmentID{}) {
@@ -1188,7 +1194,7 @@ func TestUDPv5_fragments(t *testing.T) {
 
 	// Fragments from another node or another address are not accepted.
 	otherKey := newkey()
-	otherAddr := &net.UDPAddr{IP: net.IP{10, 0, 1, 98}, Port: 30303}
+	otherAddr := netip.MustParseAddrPort("10.0.1.98:30303")
 	for _, f := range split(fid, test.encodeFrom(otherKey, otherAddr, &v5wire.Ping{ReqID: []byte("othnode")}), 3) {
 		test.packetInFrom(otherKey, otherAddr, f)
 	}
@@ -1238,16 +1244,16 @@ func TestUDPv5_fragmentBufferLimit(t *testing.T) {
 
 	type remoteNode struct {
 		key   *nodekey.PrivateKey
-		addr  *net.UDPAddr
+		addr  netip.AddrPort
 		fid   v5wire.FragmentID
 		parts []*v5wire.Fragment
 	}
 	// One node more than there are buffers. All of them have started a handshake.
 	nodes := make([]*remoteNode, maxFragmentBuffers+1)
 	for i := range nodes {
-		n := &remoteNode{key: newkey(), addr: &net.UDPAddr{IP: net.IP{10, 0, 2, byte(i)}, Port: 30303}}
+		n := &remoteNode{key: newkey(), addr: netip.AddrPortFrom(netip.AddrFrom4([4]byte{10, 0, 2, byte(i)}), 30303)}
 		test.packetInFrom(n.key, n.addr, &v5wire.Unknown{Nonce: v5wire.Nonce{byte(i)}})
-		test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
+		test.waitPacketOut(func(p *v5wire.Whoareyou, addr netip.AddrPort, _ v5wire.Nonce) {
 			n.fid = p.FragmentID()
 		})
 		n.parts = split(n.fid, test.encodeFrom(n.key, n.addr, &v5wire.Ping{ReqID: []byte{byte(i)}}), 2)
@@ -1258,8 +1264,8 @@ func TestUDPv5_fragmentBufferLimit(t *testing.T) {
 	}
 	expectPong := func(i int) {
 		t.Helper()
-		test.waitPacketOut(func(p *v5wire.Pong, addr *net.UDPAddr, _ v5wire.Nonce) {
-			if !bytes.Equal(p.ReqID, []byte{byte(i)}) || !sameEndpoint(addr, nodes[i].addr) {
+		test.waitPacketOut(func(p *v5wire.Pong, addr netip.AddrPort, _ v5wire.Nonce) {
+			if !bytes.Equal(p.ReqID, []byte{byte(i)}) || addr != nodes[i].addr {
 				t.Fatalf("got pong for %x to %v, want the one for node %d", p.ReqID, addr, i)
 			}
 		})
@@ -1320,7 +1326,7 @@ func TestUDPv5_recordInFragments(t *testing.T) {
 		_, err := test.udp.ping(unsigned)
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		// Not after the call was sent either.
 		for _, f := range split(fid, record(nonce), 4) {
 			test.packetIn(f)
@@ -1328,9 +1334,9 @@ func TestUDPv5_recordInFragments(t *testing.T) {
 		test.expectNoPacketOut()
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce, IDNonce: idnonce})
 	})
-	test.waitPacketOut(func(p *v5wire.RecordRequest, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.RecordRequest, addr netip.AddrPort, nonce v5wire.Nonce) {
 		// Fragments from another address or with another ID are not accepted.
-		wrongAddr := &net.UDPAddr{IP: net.IP{10, 0, 1, 97}, Port: 30303}
+		wrongAddr := netip.MustParseAddrPort("10.0.1.97:30303")
 		for _, f := range split(fid, record(nonce), 4) {
 			test.packetInFrom(test.remotekey, wrongAddr, f)
 		}
@@ -1343,7 +1349,7 @@ func TestUDPv5_recordInFragments(t *testing.T) {
 			test.packetIn(f)
 		}
 	})
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		// The handshake packet has been sent. Fragments are not expected any more.
 		for _, f := range split(fid, test.encodeFrom(test.remotekey, test.remoteaddr, &v5wire.Ping{ReqID: []byte("x")}), 2) {
 			test.packetIn(f)
@@ -1374,15 +1380,15 @@ func TestUDPv5_callResend(t *testing.T) {
 	}()
 
 	// Ping answered by WHOAREYOU.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce})
 	})
 	// Ping should be re-sent.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		test.packetIn(&v5wire.Pong{ReqID: p.ReqID})
 	})
 	// Answer the other ping.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, _ v5wire.Nonce) {
 		test.packetIn(&v5wire.Pong{ReqID: p.ReqID})
 	})
 	if err := <-done; err != nil {
@@ -1407,11 +1413,11 @@ func TestUDPv5_multipleHandshakeRounds(t *testing.T) {
 	}()
 
 	// Ping answered by WHOAREYOU.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce})
 	})
 	// Ping answered by WHOAREYOU again.
-	test.waitPacketOut(func(p *v5wire.Ping, addr *net.UDPAddr, nonce v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Ping, addr netip.AddrPort, nonce v5wire.Nonce) {
 		test.packetIn(&v5wire.Whoareyou{Nonce: nonce})
 	})
 	if err := <-done; err != errTimeout {
@@ -1438,7 +1444,7 @@ func TestUDPv5_callTimeoutReset(t *testing.T) {
 	}()
 
 	// Serve two responses, slowly.
-	test.waitPacketOut(func(p *v5wire.Findnode, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Findnode, addr netip.AddrPort, _ v5wire.Nonce) {
 		time.Sleep(test.udp.respTimeout - 50*time.Millisecond)
 		test.packetIn(&v5wire.Nodes{
 			ReqID:     p.ReqID,
@@ -1476,7 +1482,7 @@ func TestUDPv5_talkHandling(t *testing.T) {
 		Protocol: "test",
 		Message:  []byte("test request"),
 	})
-	test.waitPacketOut(func(p *v5wire.TalkResponse, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.TalkResponse, addr netip.AddrPort, _ v5wire.Nonce) {
 		if !bytes.Equal(p.ReqID, []byte("foo")) {
 			t.Error("wrong request ID in response:", p.ReqID)
 		}
@@ -1495,7 +1501,7 @@ func TestUDPv5_talkHandling(t *testing.T) {
 		Protocol: "wrong",
 		Message:  []byte("test request"),
 	})
-	test.waitPacketOut(func(p *v5wire.TalkResponse, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.TalkResponse, addr netip.AddrPort, _ v5wire.Nonce) {
 		if !bytes.Equal(p.ReqID, []byte("2")) {
 			t.Error("wrong request ID in response:", p.ReqID)
 		}
@@ -1522,7 +1528,7 @@ func TestUDPv5_talkRequest(t *testing.T) {
 		_, err := test.udp.TalkRequest(remote, "test", []byte("test request"))
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.TalkRequest, addr *net.UDPAddr, _ v5wire.Nonce) {})
+	test.waitPacketOut(func(p *v5wire.TalkRequest, addr netip.AddrPort, _ v5wire.Nonce) {})
 	if err := <-done; err != errTimeout {
 		t.Fatalf("want errTimeout, got %q", err)
 	}
@@ -1532,7 +1538,7 @@ func TestUDPv5_talkRequest(t *testing.T) {
 		_, err := test.udp.TalkRequest(remote, "test", []byte("test request"))
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.TalkRequest, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.TalkRequest, addr netip.AddrPort, _ v5wire.Nonce) {
 		if p.Protocol != "test" {
 			t.Errorf("wrong protocol ID in talk request: %q", p.Protocol)
 		}
@@ -1553,7 +1559,7 @@ func TestUDPv5_talkRequest(t *testing.T) {
 		_, err := test.udp.TalkRequestToID(remote.ID(), test.remoteaddr, "test", []byte("test request 2"))
 		done <- err
 	}()
-	test.waitPacketOut(func(p *v5wire.TalkRequest, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.TalkRequest, addr netip.AddrPort, _ v5wire.Nonce) {
 		if p.Protocol != "test" {
 			t.Errorf("wrong protocol ID in talk request: %q", p.Protocol)
 		}
@@ -1612,7 +1618,7 @@ func TestUDPv5_lookupDistances(t *testing.T) {
 func serveTestnet(test *udpV5Test, testnet *preminedTestnet, silent func(*qnode.Node) bool) (asked map[qnode.ID]int) {
 	asked = make(map[qnode.ID]int)
 	for done := false; !done; {
-		done = test.waitPacketOut(func(p v5wire.Packet, to *net.UDPAddr, nonce v5wire.Nonce) {
+		done = test.waitPacketOut(func(p v5wire.Packet, to netip.AddrPort, nonce v5wire.Nonce) {
 			recipient, key := testnet.nodeByAddr(to)
 			if silent != nil && silent(recipient) {
 				return
@@ -1642,7 +1648,8 @@ func registerTestnet(test *udpV5Test, testnet *preminedTestnet) {
 	for d, nn := range testnet.dists {
 		for i, key := range nn {
 			n := testnet.node(d, i)
-			test.getNode(key, &net.UDPAddr{IP: n.IP(), Port: n.UDP()})
+			addr, _ := n.UDPEndpoint()
+			test.getNode(key, addr)
 		}
 	}
 }
@@ -1660,7 +1667,7 @@ func TestUDPv5_lookup(t *testing.T) {
 
 	// Seed table with initial node.
 	initialNode := lookupTestnet.node(hashBits, 0)
-	fillTable(test.table, []*node{wrapNode(initialNode)}, true)
+	fillTable(test.table, []*qnode.Node{initialNode}, true)
 
 	// Start the lookup.
 	resultC := make(chan []*qnode.Node, 1)
@@ -1698,7 +1705,7 @@ func TestUDPv5_lookupUnresolved(t *testing.T) {
 	registerTestnet(test, lookupTestnet)
 
 	initialNode := lookupTestnet.node(hashBits, 0)
-	fillTable(test.table, []*node{wrapNode(initialNode)}, true)
+	fillTable(test.table, []*qnode.Node{initialNode}, true)
 
 	resultC := make(chan []*qnode.Node, 1)
 	go func() {
@@ -1732,10 +1739,10 @@ func TestUDPv5_lookupIterator(t *testing.T) {
 	registerTestnet(test, lookupTestnet)
 
 	// Seed table with initial nodes, which are known by ID and endpoint.
-	bootnodes := make([]*node, len(lookupTestnet.dists[hashBits]))
+	bootnodes := make([]*qnode.Node, len(lookupTestnet.dists[hashBits]))
 	for i := range lookupTestnet.dists[hashBits] {
 		n := lookupTestnet.node(hashBits, i)
-		bootnodes[i] = wrapNode(qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP()))
+		bootnodes[i] = qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP())
 	}
 	fillTable(test.table, bootnodes, true)
 	served := make(chan struct{})
@@ -1818,11 +1825,8 @@ func TestUDPv5_PingWithIPV4MappedAddress(t *testing.T) {
 	test := newUDPV5Test(t)
 	defer test.close()
 
-	rawIP := net.IPv4(0xFF, 0x12, 0x33, 0xE5)
-	test.remoteaddr = &net.UDPAddr{
-		IP:   rawIP.To16(),
-		Port: 0,
-	}
+	rawIP := netip.AddrFrom4([4]byte{0xFF, 0x12, 0x33, 0xE5})
+	test.remoteaddr = netip.AddrPortFrom(netip.AddrFrom16(rawIP.As16()), 0)
 	remote := test.getNode(test.remotekey, test.remoteaddr).Node()
 	done := make(chan struct{}, 1)
 
@@ -1831,14 +1835,14 @@ func TestUDPv5_PingWithIPV4MappedAddress(t *testing.T) {
 		test.udp.handlePing(&v5wire.Ping{QNRSeq: 1}, remote.ID(), test.remoteaddr)
 		done <- struct{}{}
 	}()
-	test.waitPacketOut(func(p *v5wire.Pong, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p *v5wire.Pong, addr netip.AddrPort, _ v5wire.Nonce) {
 		if len(p.ToIP) == net.IPv6len {
 			t.Error("Received untruncated ip address")
 		}
 		if len(p.ToIP) != net.IPv4len {
 			t.Errorf("Received ip address with incorrect length: %d", len(p.ToIP))
 		}
-		if !p.ToIP.Equal(rawIP) {
+		if !p.ToIP.Equal(rawIP.AsSlice()) {
 			t.Errorf("Received incorrect ip address: wanted %s but received %s", rawIP.String(), p.ToIP.String())
 		}
 	})
@@ -1854,9 +1858,9 @@ type udpV5Test struct {
 	db                  *qnode.DB
 	udp                 *UDPv5
 	localkey, remotekey *nodekey.PrivateKey
-	remoteaddr          *net.UDPAddr
+	remoteaddr          netip.AddrPort
 	nodesByID           map[qnode.ID]*qnode.LocalNode
-	nodesByIP           map[string]*qnode.LocalNode
+	nodesByIP           map[netip.Addr]*qnode.LocalNode
 }
 
 // testCodec is the packet encoding used by protocol tests. This codec does not perform encryption.
@@ -1981,9 +1985,9 @@ func newUDPV5TestClock(t *testing.T, clock mclock.Clock) *udpV5Test {
 		pipe:       newpipe(),
 		localkey:   newkey(),
 		remotekey:  newkey(),
-		remoteaddr: &net.UDPAddr{IP: net.IP{10, 0, 1, 99}, Port: 30303},
+		remoteaddr: netip.MustParseAddrPort("10.0.1.99:30303"),
 		nodesByID:  make(map[qnode.ID]*qnode.LocalNode),
-		nodesByIP:  make(map[string]*qnode.LocalNode),
+		nodesByIP:  make(map[netip.Addr]*qnode.LocalNode),
 	}
 	test.db, _ = qnode.OpenDB("")
 	ln := qnode.NewLocalNode(test.db, test.localkey)
@@ -2011,14 +2015,14 @@ func (test *udpV5Test) packetIn(packet v5wire.Packet) {
 }
 
 // packetInFrom handles a packet as if it had been sent to the transport by the key/endpoint.
-func (test *udpV5Test) packetInFrom(key *nodekey.PrivateKey, addr *net.UDPAddr, packet v5wire.Packet) {
+func (test *udpV5Test) packetInFrom(key *nodekey.PrivateKey, addr netip.AddrPort, packet v5wire.Packet) {
 	test.t.Helper()
 	test.packetInChallenge(key, addr, packet, nil)
 }
 
 // packetInChallenge handles a packet as if it had been sent to the transport by the
 // key/endpoint in answer to the given challenge. It returns the nonce of the packet.
-func (test *udpV5Test) packetInChallenge(key *nodekey.PrivateKey, addr *net.UDPAddr, packet v5wire.Packet, challenge *v5wire.Whoareyou) v5wire.Nonce {
+func (test *udpV5Test) packetInChallenge(key *nodekey.PrivateKey, addr netip.AddrPort, packet v5wire.Packet, challenge *v5wire.Whoareyou) v5wire.Nonce {
 	test.t.Helper()
 
 	ln := test.getNode(key, addr)
@@ -2032,7 +2036,7 @@ func (test *udpV5Test) packetInChallenge(key *nodekey.PrivateKey, addr *net.UDPA
 }
 
 // rawPacketIn handles an encoded packet as if it had been received from addr.
-func (test *udpV5Test) rawPacketIn(addr *net.UDPAddr, enc []byte) {
+func (test *udpV5Test) rawPacketIn(addr netip.AddrPort, enc []byte) {
 	if test.udp.dispatchReadPacket(addr, enc) {
 		<-test.udp.readNextCh // unblock UDPv5.dispatch
 	}
@@ -2046,7 +2050,7 @@ func (test *udpV5Test) expectNoPacketOut() {
 
 	reqid := []byte("nopacket")
 	test.packetIn(&v5wire.Ping{ReqID: reqid})
-	test.waitPacketOut(func(p v5wire.Packet, addr *net.UDPAddr, _ v5wire.Nonce) {
+	test.waitPacketOut(func(p v5wire.Packet, addr netip.AddrPort, _ v5wire.Nonce) {
 		if pong, ok := p.(*v5wire.Pong); !ok || !bytes.Equal(pong.ReqID, reqid) {
 			test.t.Fatalf("unexpected %s sent", p.Name())
 		}
@@ -2054,22 +2058,22 @@ func (test *udpV5Test) expectNoPacketOut() {
 }
 
 // getNode ensures the test knows about a node at the given endpoint.
-func (test *udpV5Test) getNode(key *nodekey.PrivateKey, addr *net.UDPAddr) *qnode.LocalNode {
+func (test *udpV5Test) getNode(key *nodekey.PrivateKey, addr netip.AddrPort) *qnode.LocalNode {
 	id := qnode.PubkeyToID(key.Public())
 	ln := test.nodesByID[id]
 	if ln == nil {
 		db, _ := qnode.OpenDB("")
 		ln = qnode.NewLocalNode(db, key)
-		ln.SetStaticIP(addr.IP)
-		ln.Set(qnr.UDP(addr.Port))
+		ln.SetStaticIP(addr.Addr().AsSlice())
+		ln.Set(qnr.UDP(addr.Port()))
 		test.nodesByID[id] = ln
 	}
-	test.nodesByIP[string(addr.IP)] = ln
+	test.nodesByIP[addr.Addr()] = ln
 	return ln
 }
 
 // waitPacketOut waits for the next output packet and handles it using the given 'validate'
-// function. The function must be of type func (X, *net.UDPAddr, v5wire.Nonce) where X is
+// function. The function must be of type func (X, netip.AddrPort, v5wire.Nonce) where X is
 // assignable to packetV5.
 func (test *udpV5Test) waitPacketOut(validate any) (closed bool) {
 	test.t.Helper()
@@ -2085,7 +2089,7 @@ func (test *udpV5Test) waitPacketOut(validate any) (closed bool) {
 		test.t.Fatalf("timed out waiting for %v", exptype)
 		return false
 	}
-	ln := test.nodesByIP[string(dgram.to.IP)]
+	ln := test.nodesByIP[dgram.to.Addr()]
 	if ln == nil {
 		test.t.Fatalf("attempt to send to non-existing node %v", &dgram.to)
 		return false
@@ -2100,7 +2104,7 @@ func (test *udpV5Test) waitPacketOut(validate any) (closed bool) {
 		test.t.Errorf("sent packet type mismatch, got: %v, want: %v", reflect.TypeOf(p), exptype)
 		return false
 	}
-	fn.Call([]reflect.Value{reflect.ValueOf(p), reflect.ValueOf(&dgram.to), reflect.ValueOf(frame.AuthTag)})
+	fn.Call([]reflect.Value{reflect.ValueOf(p), reflect.ValueOf(dgram.to), reflect.ValueOf(frame.AuthTag)})
 	return false
 }
 

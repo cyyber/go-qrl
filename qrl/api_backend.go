@@ -32,6 +32,7 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/txpool"
+	"github.com/theQRL/go-qrl/core/txpool/locals"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
@@ -273,18 +274,31 @@ func (b *QRLAPIBackend) SubscribeLogsEvent(ch chan<- []*types.Log) event.Subscri
 }
 
 func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	// Submit RPC transactions as remote so arbitrary callers cannot bypass
-	// txpool slot/queue/eviction limits or bloat the local journal; operators
-	// can still grant local privileges explicitly via --txpool.locals.
-	//
-	// The pool checks the minimum tip against the flag passed here before it
-	// looks at its own set of local accounts, so a sender that is already
-	// local has to be submitted as such to keep its fee exemption.
-	local := false
-	if from, err := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx); err == nil {
-		local = slices.Contains(b.qrl.txPool.Locals(), from)
+	err := b.qrl.txPool.Add([]*types.Transaction{signedTx}, false)[0]
+
+	// If the local transaction tracker is not configured, returns whatever
+	// returned from the txpool.
+	if b.qrl.localTxTracker == nil {
+		return err
 	}
-	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, local, false)[0]
+	// Track only the accounts listed in --txpool.locals, so arbitrary callers
+	// cannot bloat the local journal.
+	from, senderErr := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx)
+	if senderErr != nil || !slices.Contains(b.qrl.config.TxPool.Locals, from) {
+		return err
+	}
+	// If the transaction fails with an error indicating it is invalid, or if there is
+	// very little chance it will be accepted later (e.g., the gas price is below the
+	// configured minimum, or the sender has insufficient funds to cover the cost),
+	// propagate the error to the user.
+	if err != nil && !locals.IsTemporaryReject(err) {
+		return err
+	}
+	// No error will be returned to user if the transaction fails with a temporary
+	// error and might be accepted later (e.g., the transaction pool is full).
+	// Locally submitted transactions will be resubmitted later via the local tracker.
+	b.qrl.localTxTracker.Track(signedTx)
+	return nil
 }
 
 func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {
@@ -326,7 +340,7 @@ func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash51
 }
 
 func (b *QRLAPIBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
-	return b.qrl.txPool.Nonce(addr), nil
+	return b.qrl.txPool.PoolNonce(addr), nil
 }
 
 func (b *QRLAPIBackend) Stats() (runnable int, blocked int) {
