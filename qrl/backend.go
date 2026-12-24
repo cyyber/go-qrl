@@ -349,8 +349,8 @@ func (s *QRL) Start() error {
 	// Start the networking layer if requested
 	s.handler.Start(maxPeers)
 
-	// Start the connection manager
-	s.dropper.Start(s.p2pServer, func() bool { return !s.Synced() })
+	// Start the connection manager with inclusion-based peer protection.
+	s.dropper.Start(s.p2pServer, func() bool { return !s.Synced() }, s.handler.txTracker.GetAllPeerStats)
 
 	return nil
 }
@@ -362,6 +362,7 @@ func (s *QRL) Stop() error {
 	s.qrlDialCandidates.Close()
 	s.snapDialCandidates.Close()
 	s.dropper.Stop()
+	s.handler.txTracker.Stop()
 	s.handler.Stop()
 
 	// Then stop everything else.
