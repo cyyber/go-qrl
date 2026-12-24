@@ -113,6 +113,13 @@ func (st *Stack) swap16() {
 	st.data[st.len()-17], st.data[st.len()-1] = st.data[st.len()-1], st.data[st.len()-17]
 }
 
+// swap exchanges the top of the stack with the n'th item below it. The generated
+// dispatch calls this in place of swap1 through swap16, whose n is baked in.
+func (st *Stack) swap(n int) {
+	top := st.len() - 1
+	st.data[top-n], st.data[top] = st.data[top], st.data[top-n]
+}
+
 func (st *Stack) dup(n int) {
 	st.push(&st.data[st.len()-n])
 }
