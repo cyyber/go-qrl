@@ -82,7 +82,7 @@ func (p *StateProcessor) Process(ctx context.Context, block *types.Block, stated
 		statedb.SetTxContext(tx.Hash(), i)
 		_, _, spanEnd := telemetry.StartSpan(ctx, "core.applyTransaction",
 			telemetry.StringAttribute("tx.hash", tx.Hash().Hex()),
-			telemetry.Int64Attribute("tx.index", int64(i)),
+			telemetry.IntAttribute("tx.index", i),
 		)
 		receipt, err := applyTransaction(msg, gp, statedb, blockNumber, blockHash, tx, usedGas, vmenv)
 		spanEnd(&err)

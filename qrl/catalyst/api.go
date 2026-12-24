@@ -393,7 +393,7 @@ func (api *ConsensusAPI) newPayload(ctx context.Context, params engine.Executabl
 	var attrs = []telemetry.Attribute{
 		telemetry.Int64Attribute("block.number", int64(params.Number)),
 		telemetry.StringAttribute("block.hash", params.BlockHash.Hex()),
-		telemetry.Int64Attribute("tx.count", int64(len(params.Transactions))),
+		telemetry.IntAttribute("tx.count", len(params.Transactions)),
 	}
 	ctx, _, spanEnd := telemetry.StartSpan(ctx, "engine.newPayload", attrs...)
 	defer spanEnd(&err)

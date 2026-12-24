@@ -100,7 +100,7 @@ func (miner *Miner) generateWork(ctx context.Context, params *generateParams) (r
 	defer func() {
 		if result != nil && result.err == nil {
 			span.SetAttributes(
-				telemetry.Int64Attribute("txs.count", int64(len(result.block.Transactions()))),
+				telemetry.IntAttribute("txs.count", len(result.block.Transactions())),
 				telemetry.Int64Attribute("gas.used", int64(result.block.GasUsed())),
 				telemetry.StringAttribute("fees", result.fees.String()),
 			)
@@ -349,7 +349,7 @@ func (miner *Miner) fillTransactions(ctx context.Context, interrupt *atomic.Int3
 	}
 	pendingTxs, plainTxCount := miner.txpool.Pending(filter)
 	span.SetAttributes(
-		telemetry.Int64Attribute("pending.plain.count", int64(plainTxCount)),
+		telemetry.IntAttribute("pending.plain.count", plainTxCount),
 	)
 
 	// Split the pending transactions into locals and remotes.
