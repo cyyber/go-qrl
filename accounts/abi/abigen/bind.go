@@ -14,11 +14,11 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
 
-// Package bind generates QRL contract Go bindings.
+// Package abigen generates QRL contract Go bindings.
 //
 // Detailed usage document and tutorial available on the go-ethereum Wiki page:
-// https://github.com/ethereum/go-ethereum/wiki/Native-DApps:-Go-bindings-to-Ethereum-contracts
-package bind
+// https://geth.ethereum.org/docs/developers/dapp-developer/native-bindings
+package abigen
 
 import (
 	"bytes"
@@ -120,7 +120,10 @@ func Bind(types []string, abis []string, bytecodes []string, fsigs []map[string]
 			eventIdentifiers    = make(map[string]bool)
 		)
 
-		for _, input := range qrvmABI.Constructor.Inputs {
+		for j, input := range qrvmABI.Constructor.Inputs {
+			if input.Name == "" || isKeyWord(input.Name) {
+				qrvmABI.Constructor.Inputs[j].Name = fmt.Sprintf("arg%d", j)
+			}
 			if hasStruct(input.Type) {
 				bindStructType(input.Type, structs)
 			}
@@ -230,6 +233,7 @@ func Bind(types []string, abis []string, bytecodes []string, fsigs []map[string]
 		if qrvmABI.HasReceive() {
 			receive = &tmplMethod{Original: qrvmABI.Receive}
 		}
+
 		contracts[types[i]] = &tmplContract{
 			Type:        abi.ToCamelCase(types[i]),
 			InputABI:    strings.ReplaceAll(strippedABI, "\"", "\\\""),
@@ -242,6 +246,7 @@ func Bind(types []string, abis []string, bytecodes []string, fsigs []map[string]
 			Events:      events,
 			Libraries:   make(map[string]string),
 		}
+
 		// Function 4-byte signatures are stored in the same sequence
 		// as types, if available.
 		if len(fsigs) > i {
@@ -267,6 +272,7 @@ func Bind(types []string, abis []string, bytecodes []string, fsigs []map[string]
 		_, ok := isLib[types[i]]
 		contracts[types[i]].Library = ok
 	}
+
 	// Generate the contract template data content and render it
 	data := &tmplData{
 		Package:   pkg,
