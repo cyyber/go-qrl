@@ -24,14 +24,14 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
 // hasherPool512 holds LegacyKeccak512 hashers for rlpHash512, prefixedRlpHash
 // and bloom filters.
 var hasherPool512 = sync.Pool{
-	New: func() any { return sha3.NewLegacyKeccak512() },
+	New: func() any { return keccak.NewLegacyKeccak512() },
 }
 
 // encodeBufferPool holds temporary encoder buffers for DeriveSha and TX encoding.
