@@ -212,7 +212,7 @@ func (t *testHelper) makeStorageTrie(owner common.Hash512, keys []string, vals [
 	if !commit {
 		return stTrie.Hash()
 	}
-	root, nodes, _ := stTrie.Commit(false)
+	root, nodes := stTrie.Commit(false)
 	if nodes != nil {
 		t.nodes.Merge(nodes)
 	}
@@ -220,7 +220,7 @@ func (t *testHelper) makeStorageTrie(owner common.Hash512, keys []string, vals [
 }
 
 func (t *testHelper) Commit() common.Hash512 {
-	root, nodes, _ := t.accTrie.Commit(true)
+	root, nodes := t.accTrie.Commit(true)
 	if nodes != nil {
 		t.nodes.Merge(nodes)
 	}
