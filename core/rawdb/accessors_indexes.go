@@ -308,10 +308,8 @@ func WriteFilterMapBaseRows(db qrldb.KeyValueWriter, mapRowIndex uint64, rows []
 	}
 }
 
-func DeleteFilterMapRows(db qrldb.KeyValueRangeDeleter, mapRows common.Range[uint64]) {
-	if err := db.DeleteRange(filterMapRowKey(mapRows.First(), false), filterMapRowKey(mapRows.AfterLast(), false)); err != nil {
-		log.Crit("Failed to delete range of filter map rows", "err", err)
-	}
+func DeleteFilterMapRows(db qrldb.KeyValueStore, mapRows common.Range[uint64], hashScheme bool, stopCallback func(bool) bool) error {
+	return SafeDeleteRange(db, filterMapRowKey(mapRows.First(), false), filterMapRowKey(mapRows.AfterLast(), false), hashScheme, stopCallback)
 }
 
 // ReadFilterMapLastBlock retrieves the number of the block that generated the
@@ -322,7 +320,7 @@ func ReadFilterMapLastBlock(db qrldb.KeyValueReader, mapIndex uint32) (uint64, c
 		return 0, common.Hash512{}, err
 	}
 	if len(enc) != 8+common.Hash512Length {
-		return 0, common.Hash512{}, errors.New("Invalid block number and id encoding")
+		return 0, common.Hash512{}, errors.New("invalid block number and id encoding")
 	}
 	var id common.Hash512
 	copy(id[:], enc[8:])
@@ -348,10 +346,8 @@ func DeleteFilterMapLastBlock(db qrldb.KeyValueWriter, mapIndex uint32) {
 	}
 }
 
-func DeleteFilterMapLastBlocks(db qrldb.KeyValueRangeDeleter, maps common.Range[uint32]) {
-	if err := db.DeleteRange(filterMapLastBlockKey(maps.First()), filterMapLastBlockKey(maps.AfterLast())); err != nil {
-		log.Crit("Failed to delete range of filter map last block pointers", "err", err)
-	}
+func DeleteFilterMapLastBlocks(db qrldb.KeyValueStore, maps common.Range[uint32], hashScheme bool, stopCallback func(bool) bool) error {
+	return SafeDeleteRange(db, filterMapLastBlockKey(maps.First()), filterMapLastBlockKey(maps.AfterLast()), hashScheme, stopCallback)
 }
 
 // ReadBlockLvPointer retrieves the starting log value index where the log values
@@ -362,7 +358,7 @@ func ReadBlockLvPointer(db qrldb.KeyValueReader, blockNumber uint64) (uint64, er
 		return 0, err
 	}
 	if len(encPtr) != 8 {
-		return 0, errors.New("Invalid log value pointer encoding")
+		return 0, errors.New("invalid log value pointer encoding")
 	}
 	return binary.BigEndian.Uint64(encPtr), nil
 }
@@ -385,10 +381,8 @@ func DeleteBlockLvPointer(db qrldb.KeyValueWriter, blockNumber uint64) {
 	}
 }
 
-func DeleteBlockLvPointers(db qrldb.KeyValueRangeDeleter, blocks common.Range[uint64]) {
-	if err := db.DeleteRange(filterMapBlockLVKey(blocks.First()), filterMapBlockLVKey(blocks.AfterLast())); err != nil {
-		log.Crit("Failed to delete range of block log value pointers", "err", err)
-	}
+func DeleteBlockLvPointers(db qrldb.KeyValueStore, blocks common.Range[uint64], hashScheme bool, stopCallback func(bool) bool) error {
+	return SafeDeleteRange(db, filterMapBlockLVKey(blocks.First()), filterMapBlockLVKey(blocks.AfterLast()), hashScheme, stopCallback)
 }
 
 // FilterMapsRange is a storage representation of the block range covered by the
@@ -439,22 +433,22 @@ func DeleteFilterMapsRange(db qrldb.KeyValueWriter) {
 }
 
 // deletePrefixRange deletes everything with the given prefix from the database.
-func deletePrefixRange(db qrldb.KeyValueRangeDeleter, prefix []byte) error {
+func deletePrefixRange(db qrldb.KeyValueStore, prefix []byte, hashScheme bool, stopCallback func(bool) bool) error {
 	end := bytes.Clone(prefix)
 	end[len(end)-1]++
-	return db.DeleteRange(prefix, end)
+	return SafeDeleteRange(db, prefix, end, hashScheme, stopCallback)
 }
 
 // DeleteFilterMapsDb removes the entire filter maps database
-func DeleteFilterMapsDb(db qrldb.KeyValueRangeDeleter) error {
-	return deletePrefixRange(db, []byte(filterMapsPrefix))
+func DeleteFilterMapsDb(db qrldb.KeyValueStore, hashScheme bool, stopCallback func(bool) bool) error {
+	return deletePrefixRange(db, []byte(filterMapsPrefix), hashScheme, stopCallback)
 }
 
-// DeleteFilterMapsDb removes the old bloombits database and the associated
+// DeleteBloomBitsDb removes the old bloombits database and the associated
 // chain indexer database.
-func DeleteBloomBitsDb(db qrldb.KeyValueRangeDeleter) error {
-	if err := deletePrefixRange(db, bloomBitsPrefix); err != nil {
+func DeleteBloomBitsDb(db qrldb.KeyValueStore, hashScheme bool, stopCallback func(bool) bool) error {
+	if err := deletePrefixRange(db, bloomBitsPrefix, hashScheme, stopCallback); err != nil {
 		return err
 	}
-	return deletePrefixRange(db, bloomBitsIndexPrefix)
+	return deletePrefixRange(db, bloomBitsIndexPrefix, hashScheme, stopCallback)
 }

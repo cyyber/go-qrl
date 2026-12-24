@@ -194,7 +194,12 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmConfig := filtermaps.Config{History: config.LogHistory, Disabled: config.LogNoHistory, ExportFileName: config.LogExportCheckpoints}
+	fmConfig := filtermaps.Config{
+		History:        config.LogHistory,
+		Disabled:       config.LogNoHistory,
+		ExportFileName: config.LogExportCheckpoints,
+		HashScheme:     scheme == rawdb.HashScheme,
+	}
 	chainView := qrl.newChainView(qrl.blockchain.CurrentBlock())
 	var finalBlock uint64
 	if fb := qrl.blockchain.CurrentFinalBlock(); fb != nil {
