@@ -320,5 +320,6 @@ func RegisterSimulatedBeaconAPIs(stack *node.Node, sim *SimulatedBeacon) {
 			Namespace: "dev",
 			Service:   api,
 		},
+		newTestingAPI(sim.qrl),
 	})
 }
