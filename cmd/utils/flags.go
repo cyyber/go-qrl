@@ -346,6 +346,11 @@ var (
 		Usage:    "Disable heuristic state prefetch during block import (less CPU and disk IO, more time waiting for data)",
 		Category: flags.PerfCategory,
 	}
+	CacheNoPrecompileFlag = &cli.BoolFlag{
+		Name:     "cache.noprecompile",
+		Usage:    "Disable precompile result caching",
+		Category: flags.PerfCategory,
+	}
 	CachePreimagesFlag = &cli.BoolFlag{
 		Name:     "cache.preimages",
 		Usage:    "Enable recording the SHA3/keccak preimages of trie keys",
@@ -1469,6 +1474,9 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	if ctx.IsSet(CacheNoPrefetchFlag.Name) {
 		cfg.NoPrefetch = ctx.Bool(CacheNoPrefetchFlag.Name)
 	}
+	if ctx.IsSet(CacheNoPrecompileFlag.Name) {
+		cfg.NoPrecompileCache = ctx.Bool(CacheNoPrecompileFlag.Name)
+	}
 	if ctx.IsSet(CachePreimagesFlag.Name) {
 		cfg.Preimages = ctx.Bool(CachePreimagesFlag.Name)
 	}
@@ -1892,15 +1900,16 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 		Fatalf("Archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
 	}
 	options := &core.BlockChainConfig{
-		TrieCleanLimit: qrlconfig.Defaults.TrieCleanCache,
-		NoPrefetch:     ctx.Bool(CacheNoPrefetchFlag.Name),
-		TrieDirtyLimit: qrlconfig.Defaults.TrieDirtyCache,
-		ArchiveMode:    archive,
-		TrieTimeLimit:  qrlconfig.Defaults.TrieTimeout,
-		SnapshotLimit:  qrlconfig.Defaults.SnapshotCache,
-		Preimages:      ctx.Bool(CachePreimagesFlag.Name),
-		StateScheme:    scheme,
-		StateHistory:   ctx.Uint64(StateHistoryFlag.Name),
+		TrieCleanLimit:    qrlconfig.Defaults.TrieCleanCache,
+		NoPrefetch:        ctx.Bool(CacheNoPrefetchFlag.Name),
+		NoPrecompileCache: ctx.Bool(CacheNoPrecompileFlag.Name),
+		TrieDirtyLimit:    qrlconfig.Defaults.TrieDirtyCache,
+		ArchiveMode:       archive,
+		TrieTimeLimit:     qrlconfig.Defaults.TrieTimeout,
+		SnapshotLimit:     qrlconfig.Defaults.SnapshotCache,
+		Preimages:         ctx.Bool(CachePreimagesFlag.Name),
+		StateScheme:       scheme,
+		StateHistory:      ctx.Uint64(StateHistoryFlag.Name),
 		// Disable transaction indexing/unindexing.
 		TxLookupLimit: -1,
 	}
