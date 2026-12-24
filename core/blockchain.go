@@ -119,6 +119,7 @@ type CacheConfig struct {
 	TrieDirtyLimit       int           // Memory limit (MB) at which to start flushing dirty trie nodes to disk
 	TrieDirtyDisabled    bool          // Whether to disable trie write caching and GC altogether (archive node)
 	TrieTimeLimit        time.Duration // Time limit after which to flush the current in-memory trie to disk
+	TrieNoAsyncFlush     bool          // Whether the asynchronous buffer flushing is disallowed
 	TrieJournalDirectory string        // Directory path to the journal used for persisting trie data across node restarts
 	SnapshotLimit        int           // Memory allowance (MB) to use for caching snapshot entries in memory
 	Preimages            bool          // Whether to store preimage of trie key to the disk
@@ -148,6 +149,7 @@ func (c *CacheConfig) triedbConfig() *triedb.Config {
 			// for flushing both trie data and state data to disk. The config name
 			// should be updated to eliminate the confusion.
 			WriteBufferSize: c.TrieDirtyLimit * 1024 * 1024,
+			NoAsyncFlush:    c.TrieNoAsyncFlush,
 		}
 	}
 	return config
