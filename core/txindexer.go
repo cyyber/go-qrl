@@ -68,9 +68,10 @@ type txIndexer struct {
 
 // newTxIndexer initializes the transaction indexer.
 func newTxIndexer(limit uint64, chain *BlockChain) *txIndexer {
+	cutoff, _ := chain.HistoryPruningCutoff()
 	indexer := &txIndexer{
 		limit:  limit,
-		cutoff: chain.HistoryPruningCutoff(),
+		cutoff: cutoff,
 		db:     chain.db,
 		term:   make(chan chan struct{}),
 		closed: make(chan struct{}),
