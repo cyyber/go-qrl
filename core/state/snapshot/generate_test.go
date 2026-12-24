@@ -136,7 +136,7 @@ func checkSnapRoot(t *testing.T, snap *diskLayer, trieRoot common.Hash512) {
 
 	snapRoot, err := generateTrieRoot(nil, "", accIt, common.Hash512{}, stackTrieGenerate,
 		func(db qrldb.KeyValueWriter, accountHash, codeHash common.Hash512, stat *generateStats) (common.Hash512, error) {
-			storageIt, _ := snap.StorageIterator(accountHash, common.Hash512{})
+			storageIt := snap.StorageIterator(accountHash, common.Hash512{})
 			defer storageIt.Release()
 
 			hash, err := generateTrieRoot(nil, "", storageIt, accountHash, stackTrieGenerate, nil, stat, false)
