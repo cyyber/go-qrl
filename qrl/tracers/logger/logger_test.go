@@ -57,7 +57,7 @@ func TestStoreCapture(t *testing.T) {
 	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
 	var index common.Hash512
 	logger.OnTxStart(qrvm.GetVMContext(), nil, common.Address{})
-	_, err := qrvm.Interpreter().Run(contract, []byte{}, false)
+	_, err := qrvm.Run(contract, []byte{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestHaltedStoreCapture(t *testing.T) {
 	statedb.AddAddressToAccessList(contract.Address())
 	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
 	logger.OnTxStart(env.GetVMContext(), nil, common.Address{})
-	if _, err := env.Interpreter().Run(contract, []byte{}, false); err == nil {
+	if _, err := env.Run(contract, []byte{}, false); err == nil {
 		t.Fatal("expected SSTORE to halt")
 	}
 	if len(logger.logs) == 0 {

@@ -26,6 +26,7 @@ import (
 	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
 )
 
@@ -90,6 +91,9 @@ type QRVM struct {
 	// StateDB gives access to the underlying state
 	StateDB StateDB
 
+	// table holds the opcode specific handlers
+	table *JumpTable
+
 	// depth is the current call stack
 	depth int
 
@@ -98,10 +102,6 @@ type QRVM struct {
 
 	// virtual machine configuration options used to initialise the qrvm
 	Config Config
-
-	// global (to this context) quantum resistant virtual machine used throughout
-	// the execution of the tx
-	interpreter *QRVMInterpreter
 
 	// abort is used to abort the QRVM calling operations
 	abort atomic.Bool
@@ -114,6 +114,14 @@ type QRVM struct {
 	// jumpDests is the aggregated result of JUMPDEST analysis made through
 	// the life cycle of QRVM.
 	jumpDests map[common.Hash512]bitvec
+
+	hasher       crypto.KeccakState // Keccak256 hasher instance shared across opcodes
+	hasherBuf    common.Hash        // Keccak256 hasher result array shared across opcodes
+	hasher512    crypto.KeccakState // Keccak512 hasher for full-width storage slot derivation
+	hasherBuf512 common.Hash512
+
+	readOnly   bool   // Whether to throw on stateful modifications
+	returnData []byte // Last CALL's return data for subsequent reuse
 }
 
 // NewQRVM constructs a QRVM instance with the supplied block context, state
@@ -128,7 +136,22 @@ func NewQRVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainCo
 		chainConfig: chainConfig,
 		jumpDests:   make(map[common.Hash512]bitvec),
 	}
-	qrvm.interpreter = NewQRVMInterpreter(qrvm)
+
+	qrvm.table = &zondInstructionSet
+	var extraQips []int
+	if len(qrvm.Config.ExtraQips) > 0 {
+		// Deep-copy jumptable to prevent modification of opcodes in other tables
+		qrvm.table = copyJumpTable(qrvm.table)
+	}
+	for _, qip := range qrvm.Config.ExtraQips {
+		if err := EnableQIP(qip, qrvm.table); err != nil {
+			// Disable it, so caller can check if it's activated or not
+			log.Error("QIP activation failed", "qip", qip, "error", err)
+		} else {
+			extraQips = append(extraQips, qip)
+		}
+	}
+	qrvm.Config.ExtraQips = extraQips
 	return qrvm
 }
 
@@ -147,11 +170,6 @@ func (qrvm *QRVM) Cancel() {
 // Cancelled returns true if Cancel has been called
 func (qrvm *QRVM) Cancelled() bool {
 	return qrvm.abort.Load()
-}
-
-// Interpreter returns the current interpreter
-func (qrvm *QRVM) Interpreter() *QRVMInterpreter {
-	return qrvm.interpreter
 }
 
 // SetBlockContext updates the block context of the QRVM.
@@ -202,7 +220,7 @@ func (qrvm *QRVM) Call(caller common.Address, addr common.Address, input []byte,
 			// The contract is a scoped environment for this execution context only.
 			contract := NewContract(caller, addr, value, gas, qrvm.jumpDests)
 			contract.SetCallCode(qrvm.StateDB.GetCodeHash(addr), code)
-			ret, err = qrvm.interpreter.Run(contract, input, false)
+			ret, err = qrvm.Run(contract, input, false)
 			gas = contract.Gas
 		}
 	}
@@ -254,7 +272,7 @@ func (qrvm *QRVM) DelegateCall(originCaller common.Address, caller common.Addres
 		// Note: The value refers to the original value from the parent call.
 		contract := NewContract(originCaller, caller, value, gas, qrvm.jumpDests)
 		contract.SetCallCode(qrvm.StateDB.GetCodeHash(addr), qrvm.StateDB.GetCode(addr))
-		ret, err = qrvm.interpreter.Run(contract, input, false)
+		ret, err = qrvm.Run(contract, input, false)
 		gas = contract.Gas
 	}
 	if err != nil {
@@ -303,7 +321,7 @@ func (qrvm *QRVM) StaticCall(caller common.Address, addr common.Address, input [
 		// When an error was returned by the QRVM or when setting the creation code
 		// above we revert to the snapshot and consume any gas remaining. This also
 		// counts for code storage gas errors.
-		ret, err = qrvm.interpreter.Run(contract, input, true)
+		ret, err = qrvm.Run(contract, input, true)
 		gas = contract.Gas
 	}
 	if err != nil {
@@ -366,7 +384,7 @@ func (qrvm *QRVM) create(caller common.Address, code []byte, gas uint64, value *
 	// for the initialization code.
 	contract.SetCallCode(common.Hash512{}, code)
 
-	ret, err = qrvm.interpreter.Run(contract, nil, false)
+	ret, err = qrvm.Run(contract, nil, false)
 
 	// Check whether the max code size has been exceeded, assign err if the case.
 	if err == nil && len(ret) > params.MaxCodeSize {
