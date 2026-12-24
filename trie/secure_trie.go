@@ -46,7 +46,7 @@ type preimageStore interface {
 // StateTrie is not safe for concurrent use.
 type StateTrie struct {
 	trie        Trie
-	db          database.Database
+	db          database.NodeDatabase
 	preimages   preimageStore
 	hashKeyBuf  [common.Hash512Length]byte
 	secKeyCache map[string][]byte
@@ -57,7 +57,7 @@ type StateTrie struct {
 // If root is the zero hash or the sha3 hash of an empty string, the
 // trie is initially empty. Otherwise, New will panic if db is nil
 // and returns MissingNodeError if the root node cannot be found.
-func NewStateTrie(id *ID, db database.Database) (*StateTrie, error) {
+func NewStateTrie(id *ID, db database.NodeDatabase) (*StateTrie, error) {
 	if db == nil {
 		panic("trie.NewStateTrie called without a database")
 	}
