@@ -6,6 +6,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/trie"
@@ -30,7 +31,7 @@ func TestState512PersistenceAndProofs(t *testing.T) {
 			addresses := []common.Address{{63: 1}, {0: 0x80, 63: 1}}
 			keys := []common.StorageKey{{63: 5}, {31: 1, 63: 5}, {0: 0x80, 63: 5}}
 			for i, addr := range addresses {
-				s.SetCode(addr, []byte{byte(i + 1)})
+				s.SetCode(addr, []byte{byte(i + 1)}, tracing.CodeChangeUnspecified)
 				for j, key := range keys {
 					s.SetState(addr, key, common.StorageValue64{0: byte(i + 1), 63: byte(j + 1)})
 				}

@@ -471,14 +471,15 @@ func (s *stateObject) CodeSize() int {
 	return size
 }
 
-func (s *stateObject) SetCode(codeHash common.Hash512, code []byte) {
-	prevcode := s.Code()
+func (s *stateObject) SetCode(codeHash common.Hash512, code []byte) (prev []byte) {
+	prev = s.Code()
 	s.db.journal.append(codeChange{
 		account:  &s.address,
 		prevhash: s.CodeHash(),
-		prevcode: prevcode,
+		prevcode: prev,
 	})
 	s.setCode(codeHash, code)
+	return prev
 }
 
 func (s *stateObject) setCode(codeHash common.Hash512, code []byte) {

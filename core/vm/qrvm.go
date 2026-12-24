@@ -392,7 +392,7 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 	if err == nil {
 		createDataGas := uint64(len(ret)) * params.CreateDataGas
 		if contract.UseGas(createDataGas, qrvm.Config.Tracer, tracing.GasChangeCallCodeStorage) {
-			qrvm.StateDB.SetCode(address, ret)
+			qrvm.StateDB.SetCode(address, ret, tracing.CodeChangeContractCreation)
 		} else {
 			err = ErrCodeStoreOutOfGas
 		}

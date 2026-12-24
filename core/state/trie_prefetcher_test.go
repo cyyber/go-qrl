@@ -37,7 +37,7 @@ func filledStateDB() *StateDB {
 	sval := common.HexToStorageValue64("bbb")
 
 	state.SetBalance(addr, uint256.NewInt(42), tracing.BalanceChangeUnspecified) // Change the account trie
-	state.SetCode(addr, []byte("hello"))                                         // Change an external metadata
+	state.SetCode(addr, []byte("hello"), tracing.CodeChangeUnspecified)          // Change an external metadata
 	state.SetState(addr, skey, sval)                                             // Change the storage trie
 	for i := range 100 {
 		sk := common.BigToHash512(big.NewInt(int64(i)))
