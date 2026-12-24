@@ -158,6 +158,8 @@ func (c testChain) GetCanonicalHash(number uint64) common.Hash512 {
 
 func (c testChain) GetReceiptsByHash(common.Hash512) types.Receipts { return nil }
 
+func (c testChain) GetRawReceiptsByHash(common.Hash512) types.Receipts { return nil }
+
 // testMatcher stands for a log index of the given state. The tests have no log
 // criteria, so a search never reads the rows of the index.
 type testMatcher struct {
