@@ -23,17 +23,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/theQRL/go-qrl/accounts/abi/bind"
+	"github.com/theQRL/go-qrl/accounts/abi/bind/v2"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
-	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrlclient/simulated"
 )
-
-var testWallet = testutil.MustLoadAccount("dave").MustWallet()
 
 // wantedAddr is CreateAddress(dave, nonce=0) — the address of the first
 // contract dave deploys. Recomputed at init time so it stays in sync with
@@ -94,7 +91,7 @@ func TestWaitDeployed(t *testing.T) {
 			mined   = make(chan struct{})
 		)
 		go func() {
-			address, err = bind.WaitDeployed(t.Context(), backend.Client(), tx)
+			address, err = bind.WaitDeployed(t.Context(), backend.Client(), tx.Hash())
 			close(mined)
 		}()
 
@@ -149,9 +146,8 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		t.Errorf("failed to send transaction: %q", err)
 	}
 	backend.Commit()
-	notContractCreation := errors.New("tx is not contract creation")
-	if _, err := bind.WaitDeployed(ctx, backend.Client(), tx); err.Error() != notContractCreation.Error() {
-		t.Errorf("error mismatch: want %q, got %q, ", notContractCreation, err)
+	if _, err := bind.WaitDeployed(ctx, backend.Client(), tx.Hash()); err != bind.ErrNoAddressInReceipt {
+		t.Errorf("error mismatch: want %q, got %q, ", bind.ErrNoAddressInReceipt, err)
 	}
 
 	// Create a transaction that is not mined.
@@ -171,7 +167,7 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 	go func() {
 		defer close(done)
 		contextCanceled := errors.New("context canceled")
-		if _, err := bind.WaitDeployed(ctx, backend.Client(), tx); err.Error() != contextCanceled.Error() {
+		if _, err := bind.WaitDeployed(ctx, backend.Client(), tx.Hash()); err.Error() != contextCanceled.Error() {
 			t.Errorf("error missmatch: want %q, got %q, ", contextCanceled, err)
 		}
 	}()
