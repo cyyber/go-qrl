@@ -37,7 +37,6 @@ import (
 	"github.com/theQRL/go-qrl/core/bloombits"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
-	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
@@ -628,7 +627,7 @@ func (b *SimulatedBackend) callContract(ctx context.Context, call qrl.CallMsg, h
 
 	// Set infinite balance to the fake caller account.
 	from := stateDB.GetOrNewStateObject(call.From)
-	from.SetBalance(uint256.MustFromBig(math.MaxBig256), tracing.BalanceChangeUnspecified)
+	from.SetBalance(uint256.MustFromBig(math.MaxBig256))
 
 	// Execute the call.
 	msg := &core.Message{

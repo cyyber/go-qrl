@@ -86,9 +86,13 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 		receipts = append(receipts, receipt)
 		allLogs = append(allLogs, receipt.Logs...)
 	}
+	var tracingStateDB = vm.StateDB(statedb)
+	if hooks := cfg.Tracer; hooks != nil {
+		tracingStateDB = state.NewHookedState(statedb, hooks)
+	}
 
 	// Finalize the block, applying any consensus engine specific extras (e.g. block rewards)
-	p.engine.Finalize(p.bc, header, statedb, block.Body())
+	p.engine.Finalize(p.bc, header, tracingStateDB, block.Body())
 
 	return receipts, allLogs, *usedGas, nil
 }
@@ -97,17 +101,20 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 // and uses the input parameters for its environment similar to ApplyTransaction. However,
 // this method takes an already created QRVM instance as input.
 func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (receipt *types.Receipt, err error) {
-	if qrvm.Config.Tracer != nil && qrvm.Config.Tracer.OnTxStart != nil {
-		qrvm.Config.Tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
-		if qrvm.Config.Tracer.OnTxEnd != nil {
-			defer func() {
-				qrvm.Config.Tracer.OnTxEnd(receipt, err)
-			}()
+	var tracingStateDB = vm.StateDB(statedb)
+	if hooks := qrvm.Config.Tracer; hooks != nil {
+		tracingStateDB = state.NewHookedState(statedb, hooks)
+		if hooks.OnTxStart != nil {
+			hooks.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
+		}
+		if hooks.OnTxEnd != nil {
+			defer func() { hooks.OnTxEnd(receipt, err) }()
 		}
 	}
+
 	// Create a new context to be used in the QRVM environment.
 	txContext := NewQRVMTxContext(msg)
-	qrvm.Reset(txContext, statedb)
+	qrvm.Reset(txContext, tracingStateDB)
 
 	// Apply the transaction to the current state (included in the env).
 	result, err := ApplyMessage(qrvm, msg, gp)
@@ -116,7 +123,7 @@ func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB,
 	}
 
 	// Update the state with pending changes.
-	statedb.Finalise(true)
+	tracingStateDB.Finalise(true)
 	*usedGas += result.UsedGas
 
 	// Create a new receipt for the transaction, storing the status and gas used

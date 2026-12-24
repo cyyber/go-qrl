@@ -31,6 +31,7 @@ import (
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/internal/testutil"
@@ -134,7 +135,7 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 					GasLimit:    uint64(test.Context.GasLimit),
 					BaseFee:     test.Genesis.BaseFee,
 				}
-				triedb, _, statedb = tests.MakePreState(rawdb.NewMemoryDatabase(), test.Genesis.Alloc, false, rawdb.HashScheme)
+				triedb, _, st = tests.MakePreState(rawdb.NewMemoryDatabase(), test.Genesis.Alloc, false, rawdb.HashScheme)
 			)
 			triedb.Close()
 
@@ -142,9 +143,11 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create call tracer: %v", err)
 			}
-
-			statedb.SetLogger(tracer.Hooks)
-			qrvm := vm.NewQRVM(context, txContext, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
+			logState := vm.StateDB(st)
+			if tracer.Hooks != nil {
+				logState = state.NewHookedState(st, tracer.Hooks)
+			}
+			qrvm := vm.NewQRVM(context, txContext, logState, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
 			msg, err := core.TransactionToMessage(tx, signer, nil)
 			if err != nil {
 				t.Fatalf("failed to prepare transaction for tracing: %v", err)
@@ -561,7 +564,7 @@ func TestInternals(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			triedb, _, statedb := tests.MakePreState(rawdb.NewMemoryDatabase(),
+			triedb, _, st := tests.MakePreState(rawdb.NewMemoryDatabase(),
 				types.GenesisAlloc{
 					to: types.Account{
 						Code: tc.code,
@@ -572,7 +575,11 @@ func TestInternals(t *testing.T) {
 				}, false, rawdb.HashScheme)
 			defer triedb.Close()
 
-			statedb.SetLogger(tc.tracer.Hooks)
+			logState := vm.StateDB(st)
+			if hooks := tc.tracer.Hooks; hooks != nil {
+				logState = state.NewHookedState(st, hooks)
+			}
+
 			tx, err := types.SignNewTx(wallet, signer, &types.DynamicFeeTx{
 				To:        &to,
 				Value:     big.NewInt(0),
@@ -587,7 +594,7 @@ func TestInternals(t *testing.T) {
 				Origin:   origin,
 				GasPrice: tx.GasPrice(),
 			}
-			qrvm := vm.NewQRVM(context, txContext, statedb, config, vm.Config{Tracer: tc.tracer.Hooks})
+			qrvm := vm.NewQRVM(context, txContext, logState, config, vm.Config{Tracer: tc.tracer.Hooks})
 			msg, err := core.TransactionToMessage(tx, signer, big.NewInt(0))
 			if err != nil {
 				t.Fatalf("test %v: failed to create message: %v", tc.name, err)
