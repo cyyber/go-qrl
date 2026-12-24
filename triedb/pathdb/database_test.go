@@ -34,7 +34,6 @@ import (
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/testutil"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"github.com/theQRL/go-qrl/trie/triestate"
 )
 
 func updateTrie(db *Database, stateRoot common.Hash512, addrHash common.Hash512, root common.Hash512, dirties map[common.Hash512][]byte) (common.Hash512, *trienode.NodeSet) {
@@ -116,9 +115,9 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 	var (
 		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{
-			StateHistory:   historyLimit,
-			CleanCacheSize: 256 * 1024,
-			DirtyCacheSize: 256 * 1024,
+			StateHistory:    historyLimit,
+			CleanCacheSize:  256 * 1024,
+			WriteBufferSize: 256 * 1024,
 		})
 		obj = &tester{
 			db:           db,
@@ -225,7 +224,7 @@ func (t *tester) clearStorage(ctx *genctx, addr common.Address, root common.Hash
 	return root
 }
 
-func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.MergedNodeSet, *triestate.Set) {
+func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.MergedNodeSet, *StateSetWithOrigin) {
 	var (
 		ctx     = newCtx(parent)
 		dirties = make(map[common.Hash512]struct{})
@@ -323,7 +322,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 			delete(t.storages, addrHash)
 		}
 	}
-	return root, ctx.nodes, triestate.New(ctx.accountOrigin, ctx.storageOrigin)
+	return root, ctx.nodes, NewStateSetWithOrigin(ctx.accountOrigin, ctx.storageOrigin)
 }
 
 // lastHash returns the latest root hash, or empty if nothing is cached.
@@ -635,7 +634,7 @@ func TestReactivationCrash(t *testing.T) {
 	}
 	defer disk.Close()
 
-	db := New(disk, &Config{CleanCacheSize: 256 * 1024, DirtyCacheSize: 256 * 1024})
+	db := New(disk, &Config{CleanCacheSize: 256 * 1024, WriteBufferSize: 256 * 1024})
 	defer db.Close()
 
 	if db.tree.bottom().stateID() != 0 {

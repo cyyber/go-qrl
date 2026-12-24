@@ -20,6 +20,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/trie/trienode"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 // contractCode represents a contract code with associated metadata.
@@ -129,5 +130,19 @@ func newStateUpdate(originRoot common.Hash512, root common.Hash512, deletes map[
 		storagesOrigin: storagesOrigin,
 		codes:          codes,
 		nodes:          nodes,
+	}
+}
+
+// stateSet converts the current stateUpdate object into a triedb.StateSet
+// object. This function extracts the necessary data from the stateUpdate
+// struct and formats it into the StateSet structure consumed by the triedb
+// package.
+func (sc *stateUpdate) stateSet() *triedb.StateSet {
+	return &triedb.StateSet{
+		Destructs:      sc.destructs,
+		Accounts:       sc.accounts,
+		AccountsOrigin: sc.accountsOrigin,
+		Storages:       sc.storages,
+		StoragesOrigin: sc.storagesOrigin,
 	}
 }

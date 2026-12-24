@@ -361,11 +361,9 @@ func (dl *diskLayer) generateRange(ctx *generatorContext, trieId *trie.ID, prefi
 			tr.Update(key, result.vals[i])
 		}
 		_, nodes := tr.Commit(false)
-		if nodes != nil {
-			hashSet := nodes.HashSet()
-			resolver = func(owner common.Hash512, path []byte, hash common.Hash512) []byte {
-				return hashSet[hash]
-			}
+		hashSet := nodes.HashSet()
+		resolver = func(owner common.Hash512, path []byte, hash common.Hash512) []byte {
+			return hashSet[hash]
 		}
 	}
 	// Construct the trie for state iteration, reuse the trie

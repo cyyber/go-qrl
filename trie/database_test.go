@@ -73,7 +73,7 @@ func newTestDatabase(diskdb qrldb.Database, scheme string) *testDb {
 	}
 }
 
-func (db *testDb) Reader(stateRoot common.Hash512) (database.Reader, error) {
+func (db *testDb) NodeReader(stateRoot common.Hash512) (database.NodeReader, error) {
 	nodes, _ := db.dirties(stateRoot, true)
 	return &testReader{db: db.disk, scheme: db.scheme, nodes: nodes}, nil
 }
