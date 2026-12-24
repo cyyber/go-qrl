@@ -317,7 +317,7 @@ func MakePreState(db qrldb.Database, accounts core.GenesisAlloc, snapshotter boo
 	root, _ := statedb.Commit(0, false)
 
 	var snaps *snapshot.Tree
-	if snapshotter {
+	if snapshotter && scheme == rawdb.HashScheme {
 		snapconfig := snapshot.Config{
 			CacheSize:  1,
 			Recovery:   false,
