@@ -17,6 +17,7 @@
 package miner
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/big"
@@ -30,6 +31,7 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/internal/telemetry"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
 )
@@ -93,8 +95,23 @@ type generateParams struct {
 }
 
 // generateWork generates a sealing block based on the given parameters.
-func (miner *Miner) generateWork(params *generateParams) *newPayloadResult {
-	work, err := miner.prepareWork(params)
+func (miner *Miner) generateWork(ctx context.Context, params *generateParams) (result *newPayloadResult) {
+	ctx, span, spanEnd := telemetry.StartSpan(ctx, "miner.generateWork")
+	defer func() {
+		if result != nil && result.err == nil {
+			span.SetAttributes(
+				telemetry.Int64Attribute("txs.count", int64(len(result.block.Transactions()))),
+				telemetry.Int64Attribute("gas.used", int64(result.block.GasUsed())),
+				telemetry.StringAttribute("fees", result.fees.String()),
+			)
+		}
+		if result != nil {
+			spanEnd(&result.err)
+		} else {
+			spanEnd(nil)
+		}
+	}()
+	work, err := miner.prepareWork(ctx, params)
 	if err != nil {
 		return &newPayloadResult{err: err}
 	}
@@ -115,13 +132,13 @@ func (miner *Miner) generateWork(params *generateParams) *newPayloadResult {
 		})
 		defer timer.Stop()
 
-		err := miner.fillTransactions(interrupt, work)
+		err := miner.fillTransactions(ctx, interrupt, work)
 		if errors.Is(err, errBlockInterruptedByTimeout) {
 			log.Warn("Block building is interrupted", "allowance", common.PrettyDuration(miner.config.Recommit))
 		}
 	}
 	body := types.Body{Transactions: work.txs, Withdrawals: params.withdrawals}
-	block, err := miner.engine.FinalizeAndAssemble(miner.chain, work.header, work.state, &body, work.receipts)
+	block, err := miner.engine.FinalizeAndAssemble(ctx, miner.chain, work.header, work.state, &body, work.receipts)
 	if err != nil {
 		return &newPayloadResult{err: err}
 	}
@@ -141,7 +158,9 @@ func (miner *Miner) generateWork(params *generateParams) *newPayloadResult {
 // prepareWork constructs the sealing task according to the given parameters,
 // either based on the last chain head or specified parent. In this function
 // the pending transactions are not filled yet, only the empty task returned.
-func (miner *Miner) prepareWork(genParams *generateParams) (*environment, error) {
+func (miner *Miner) prepareWork(ctx context.Context, genParams *generateParams) (result *environment, err error) {
+	_, _, spanEnd := telemetry.StartSpan(ctx, "miner.prepareWork")
+	defer spanEnd(&err)
 	miner.confMu.RLock()
 	defer miner.confMu.RUnlock()
 
@@ -208,7 +227,9 @@ func (miner *Miner) makeEnv(parent *types.Header, header *types.Header, coinbase
 	}, nil
 }
 
-func (miner *Miner) commitTransaction(env *environment, tx *types.Transaction) error {
+func (miner *Miner) commitTransaction(ctx context.Context, env *environment, tx *types.Transaction) (err error) {
+	_, _, spanEnd := telemetry.StartSpan(ctx, "miner.commitTransaction")
+	defer spanEnd(&err)
 	receipt, err := miner.applyTransaction(env, tx)
 	if err != nil {
 		return err
@@ -234,7 +255,9 @@ func (miner *Miner) applyTransaction(env *environment, tx *types.Transaction) (*
 	return receipt, err
 }
 
-func (miner *Miner) commitTransactions(env *environment, txs *transactionsByPriceAndNonce, interrupt *atomic.Int32) error {
+func (miner *Miner) commitTransactions(ctx context.Context, env *environment, txs *transactionsByPriceAndNonce, interrupt *atomic.Int32) error {
+	ctx, _, spanEnd := telemetry.StartSpan(ctx, "miner.commitTransactions")
+	defer spanEnd(nil)
 	gasLimit := env.header.GasLimit
 	if env.gasPool == nil {
 		env.gasPool = new(core.GasPool).AddGas(gasLimit)
@@ -285,7 +308,7 @@ func (miner *Miner) commitTransactions(env *environment, txs *transactionsByPric
 		// Start executing the transaction
 		env.state.SetTxContext(tx.Hash(), env.tcount)
 
-		err := miner.commitTransaction(env, tx)
+		err := miner.commitTransaction(ctx, env, tx)
 		switch {
 		case errors.Is(err, core.ErrNonceTooLow):
 			// New head notification data race between the transaction pool and miner, shift
@@ -310,7 +333,9 @@ func (miner *Miner) commitTransactions(env *environment, txs *transactionsByPric
 // fillTransactions retrieves the pending transactions from the txpool and fills them
 // into the given sealing block. The transaction selection and ordering strategy can
 // be customized with the plugin in the future.
-func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) error {
+func (miner *Miner) fillTransactions(ctx context.Context, interrupt *atomic.Int32, env *environment) (err error) {
+	ctx, span, spanEnd := telemetry.StartSpan(ctx, "miner.fillTransactions")
+	defer spanEnd(&err)
 	miner.confMu.RLock()
 	tip := miner.config.GasPrice
 	miner.confMu.RUnlock()
@@ -322,7 +347,10 @@ func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) 
 	if env.header.BaseFee != nil {
 		filter.BaseFee = env.header.BaseFee
 	}
-	pendingTxs := miner.txpool.Pending(filter)
+	pendingTxs, plainTxCount := miner.txpool.Pending(filter)
+	span.SetAttributes(
+		telemetry.Int64Attribute("pending.plain.count", int64(plainTxCount)),
+	)
 
 	// Split the pending transactions into locals and remotes.
 	localTxs, remoteTxs := make(map[common.Address][]*txpool.LazyTransaction), pendingTxs
@@ -335,13 +363,13 @@ func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) 
 	// Fill the block with all available pending transactions.
 	if len(localTxs) > 0 {
 		txs := newTransactionsByPriceAndNonce(env.signer, localTxs, env.header.BaseFee)
-		if err := miner.commitTransactions(env, txs, interrupt); err != nil {
+		if err := miner.commitTransactions(ctx, env, txs, interrupt); err != nil {
 			return err
 		}
 	}
 	if len(remoteTxs) > 0 {
 		txs := newTransactionsByPriceAndNonce(env.signer, remoteTxs, env.header.BaseFee)
-		if err := miner.commitTransactions(env, txs, interrupt); err != nil {
+		if err := miner.commitTransactions(ctx, env, txs, interrupt); err != nil {
 			return err
 		}
 	}

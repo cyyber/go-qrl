@@ -17,6 +17,7 @@
 package miner
 
 import (
+	"context"
 	"math/big"
 	"reflect"
 	"testing"
@@ -144,7 +145,7 @@ func TestBuildPayload(t *testing.T) {
 		Random:       common.Hash512{},
 		FeeRecipient: recipient,
 	}
-	payload, err := w.buildPayload(args)
+	payload, err := w.buildPayload(context.Background(), args)
 	if err != nil {
 		t.Fatalf("Failed to build payload %v", err)
 	}

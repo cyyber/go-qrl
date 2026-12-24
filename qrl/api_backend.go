@@ -286,7 +286,7 @@ func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction)
 }
 
 func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {
-	pending := b.qrl.txPool.Pending(txpool.PendingFilter{})
+	pending, _ := b.qrl.txPool.Pending(txpool.PendingFilter{})
 	var txs types.Transactions
 	for _, batch := range pending {
 		for _, lazy := range batch {

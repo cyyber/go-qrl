@@ -102,7 +102,7 @@ func NewSimulatedBeacon(period uint64, qrl *qrl.QRL) (*SimulatedBeacon, error) {
 
 	// if genesis block, send forkchoiceUpdated to trigger transition to PoS
 	if block.Number.Sign() == 0 {
-		if _, err := engineAPI.ForkchoiceUpdatedV2(current, nil); err != nil {
+		if _, err := engineAPI.ForkchoiceUpdatedV2(context.Background(), current, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -161,19 +161,37 @@ func (c *SimulatedBeacon) sealBlock(withdrawals []*types.Withdrawal, timestamp u
 
 	var random [64]byte
 	rand.Read(random[:])
-	fcResponse, err := c.engineAPI.ForkchoiceUpdatedV2(c.curForkchoiceState, &engine.PayloadAttributes{
+
+	// Create a server span for forkchoiceUpdated with payload attributes,
+	// simulating an incoming engine API request from a real consensus client.
+	fcCtx, fcSpanEnd := telemetry.StartServerSpan(context.Background(), tracer, telemetry.RPCInfo{
+		System:  "jsonrpc",
+		Service: "engine",
+		Method:  "forkchoiceUpdatedV2",
+	})
+	fcResponse, err := c.engineAPI.ForkchoiceUpdatedV2(fcCtx, c.curForkchoiceState, &engine.PayloadAttributes{
 		Timestamp:             timestamp,
 		SuggestedFeeRecipient: feeRecipient,
 		Withdrawals:           withdrawals,
 		Random:                random,
 	})
+	fcSpanEnd(&err)
 	if err != nil {
 		return err
 	}
 	if fcResponse == engine.STATUS_SYNCING {
 		return errors.New("chain rewind prevented invocation of payload creation")
 	}
+
+	// Create a server span for getPayload, simulating the consensus client
+	// coming back to retrieve the built payload.
+	_, gpSpanEnd := telemetry.StartServerSpan(context.Background(), tracer, telemetry.RPCInfo{
+		System:  "jsonrpc",
+		Service: "engine",
+		Method:  "getPayloadV2",
+	})
 	envelope, err := c.engineAPI.getPayload(*fcResponse.PayloadID, true)
+	gpSpanEnd(&err)
 	if err != nil {
 		return err
 	}
@@ -197,6 +215,7 @@ func (c *SimulatedBeacon) sealBlock(withdrawals []*types.Withdrawal, timestamp u
 		Service: "engine",
 		Method:  "newPayloadV2",
 	})
+
 	// Mark the payload as canon
 	_, err = c.engineAPI.NewPayloadV2(npCtx, *payload)
 	npSpanEnd(&err)
@@ -204,8 +223,17 @@ func (c *SimulatedBeacon) sealBlock(withdrawals []*types.Withdrawal, timestamp u
 		return err
 	}
 	c.setCurrentState(payload.BlockHash, finalizedHash)
-	// Mark the block containing the payload as canonical
-	if _, err = c.engineAPI.ForkchoiceUpdatedV2(c.curForkchoiceState, nil); err != nil {
+
+	// Create a server span for the final forkchoiceUpdated (no payload attributes),
+	// which sets the new block as the canonical chain head.
+	fcuCtx, fcuSpanEnd := telemetry.StartServerSpan(context.Background(), tracer, telemetry.RPCInfo{
+		System:  "jsonrpc",
+		Service: "engine",
+		Method:  "forkchoiceUpdatedV2",
+	})
+	_, err = c.engineAPI.ForkchoiceUpdatedV2(fcuCtx, c.curForkchoiceState, nil)
+	fcuSpanEnd(&err)
+	if err != nil {
 		return err
 	}
 	c.lastBlockTime = payload.Timestamp
@@ -278,7 +306,7 @@ func (c *SimulatedBeacon) Rollback() {
 func (c *SimulatedBeacon) Fork(parentHash common.Hash512) error {
 	// Ensure no pending transactions.
 	c.qrl.TxPool().Sync()
-	if len(c.qrl.TxPool().Pending(txpool.PendingFilter{})) != 0 {
+	if pending, _ := c.qrl.TxPool().Pending(txpool.PendingFilter{}); len(pending) != 0 {
 		return errors.New("pending block dirty")
 	}
 
@@ -291,7 +319,7 @@ func (c *SimulatedBeacon) Fork(parentHash common.Hash512) error {
 
 // AdjustTime creates a new block with an adjusted timestamp.
 func (c *SimulatedBeacon) AdjustTime(adjustment time.Duration) error {
-	if len(c.qrl.TxPool().Pending(txpool.PendingFilter{})) != 0 {
+	if pending, _ := c.qrl.TxPool().Pending(txpool.PendingFilter{}); len(pending) != 0 {
 		return errors.New("could not adjust time on non-empty block")
 	}
 	parent := c.qrl.BlockChain().CurrentBlock()
