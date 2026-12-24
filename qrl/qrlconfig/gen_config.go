@@ -20,7 +20,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		Genesis                 *core.Genesis `toml:",omitempty"`
 		NetworkId               uint64
 		SyncMode                downloader.SyncMode
-		HistoryMode             history.HistoryMode
+		HistoryMode             history.HistoryPolicy
 		QRLDiscoveryURLs        []string
 		SnapDiscoveryURLs       []string
 		NoPruning               bool
@@ -98,7 +98,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		Genesis                 *core.Genesis `toml:",omitempty"`
 		NetworkId               *uint64
 		SyncMode                *downloader.SyncMode
-		HistoryMode             *history.HistoryMode
+		HistoryMode             *history.HistoryPolicy
 		QRLDiscoveryURLs        []string
 		SnapDiscoveryURLs       []string
 		NoPruning               *bool

@@ -17,7 +17,10 @@
 package history
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/theQRL/go-qrl/common"
 )
@@ -31,10 +34,14 @@ const (
 
 	// KeepPostMerge sets the history pruning point to the merge activation block.
 	KeepPostMerge
+
+	// KeepCustom sets the history pruning point to a block number and hash supplied
+	// by the operator, in place of one of the built-in points.
+	KeepCustom
 )
 
 func (m HistoryMode) IsValid() bool {
-	return m <= KeepPostMerge
+	return m <= KeepCustom
 }
 
 func (m HistoryMode) String() string {
@@ -43,6 +50,8 @@ func (m HistoryMode) String() string {
 		return "all"
 	case KeepPostMerge:
 		return "postmerge"
+	case KeepCustom:
+		return "custom"
 	default:
 		return fmt.Sprintf("invalid HistoryMode(%d)", m)
 	}
@@ -63,16 +72,73 @@ func (m *HistoryMode) UnmarshalText(text []byte) error {
 		*m = KeepAll
 	case "postmerge":
 		*m = KeepPostMerge
+	case "custom":
+		*m = KeepCustom
 	default:
-		return fmt.Errorf(`unknown history mode %q, want "all" or "postmerge"`, text)
+		return fmt.Errorf(`unknown history mode %q, want "all", "postmerge", or "custom"`, text)
 	}
 	return nil
+}
+
+// HistoryModeNames returns the accepted values for a history mode, for use in
+// flag usage strings and error messages.
+func HistoryModeNames() []string {
+	return []string{"all", "postmerge", "custom"}
 }
 
 // PrunePoint identifies a specific block for history pruning.
 type PrunePoint struct {
 	BlockNumber uint64
 	BlockHash   common.Hash512
+}
+
+// String formats the prune point in the "number:hash" form that ParsePrunePoint
+// accepts, so a configured point can be echoed back as a command-line argument.
+func (p *PrunePoint) String() string {
+	if p == nil {
+		return ""
+	}
+	return fmt.Sprintf("%d:%s", p.BlockNumber, p.BlockHash.Hex())
+}
+
+// ParsePrunePoint parses a history pruning point given as "<number>:<hash>", the
+// form accepted by the --history.chain flag.
+//
+// Both halves are required. The number alone cannot be trusted as a pruning point
+// because nothing guarantees the canonical chain includes it (a reorged block has
+// a number too); the hash alone says nothing about where to cut. The pair is
+// checked against the canonical chain when pruning runs.
+func ParsePrunePoint(input string) (*PrunePoint, error) {
+	number, hash, ok := strings.Cut(input, ":")
+	if !ok {
+		return nil, fmt.Errorf(`invalid prune point %q, want "<block number>:<block hash>"`, input)
+	}
+	block, err := strconv.ParseUint(number, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid block number %q in prune point: %v", number, err)
+	}
+	if block == 0 {
+		return nil, errors.New("prune point must be above the genesis block")
+	}
+	var point common.Hash512
+	if err := point.UnmarshalText([]byte(hash)); err != nil {
+		return nil, fmt.Errorf("invalid block hash %q in prune point: %v", hash, err)
+	}
+	if point == (common.Hash512{}) {
+		return nil, errors.New("prune point block hash must not be zero")
+	}
+	return &PrunePoint{BlockNumber: block, BlockHash: point}, nil
+}
+
+// ChainHistoryNames lists the named values of the --history.chain flag.
+func ChainHistoryNames() string {
+	var names []string
+	for _, name := range HistoryModeNames() {
+		if name != KeepCustom.String() {
+			names = append(names, name)
+		}
+	}
+	return `"` + strings.Join(names, `", "`) + `"`
 }
 
 // staticPrunePoints contains the pre-defined history pruning cutoff blocks for
@@ -87,26 +153,93 @@ var staticPrunePoints = map[HistoryMode]map[common.Hash512]*PrunePoint{
 // HistoryPolicy describes the configured history pruning strategy. It captures
 // user intent as opposed to the actual DB state.
 type HistoryPolicy struct {
-	Mode HistoryMode
-	// Static prune point for PostMerge, nil otherwise.
+	Mode   HistoryMode
 	Target *PrunePoint
 }
 
-// NewPolicy constructs a HistoryPolicy from the given mode and genesis hash.
-func NewPolicy(mode HistoryMode, genesisHash common.Hash512) (HistoryPolicy, error) {
-	switch mode {
+// String implements fmt.Stringer.
+func (p HistoryPolicy) String() string {
+	if p.Mode == KeepCustom {
+		return p.Target.String()
+	}
+	return p.Mode.String()
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (p HistoryPolicy) MarshalText() ([]byte, error) {
+	if p.Mode == KeepCustom && p.Target == nil {
+		return nil, errors.New("custom history retention without a prune point")
+	}
+	if !p.Mode.IsValid() {
+		return nil, fmt.Errorf("unknown history mode %d", p.Mode)
+	}
+	return []byte(p.String()), nil
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (p *HistoryPolicy) UnmarshalText(text []byte) error {
+	var (
+		value = string(text)
+		mode  HistoryMode
+	)
+	if err := mode.UnmarshalText(text); err == nil {
+		if mode == KeepCustom {
+			return errors.New(`custom history retention is given as "<block number>:<block hash>"`)
+		}
+		*p = HistoryPolicy{Mode: mode}
+		return nil
+	}
+	if !strings.Contains(value, ":") {
+		return fmt.Errorf(`unknown history retention %q, want %s, or "<block number>:<block hash>"`, value, ChainHistoryNames())
+	}
+	point, err := ParsePrunePoint(value)
+	if err != nil {
+		return err
+	}
+	*p = HistoryPolicy{
+		Mode:   KeepCustom,
+		Target: point,
+	}
+	return nil
+}
+
+// Resolve returns the policy for the network with the given genesis hash,
+// filling in the built-in prune point for the fork-based modes.
+//
+// A prune point is only accepted for KeepCustom, or for a fork-based mode when it
+// equals the built-in one, so that resolving an already resolved policy works.
+func (p HistoryPolicy) Resolve(genesisHash common.Hash512) (HistoryPolicy, error) {
+	switch p.Mode {
 	case KeepAll:
+		if p.Target != nil {
+			return HistoryPolicy{}, fmt.Errorf("history mode %q does not take a prune point", p.Mode)
+		}
 		return HistoryPolicy{Mode: KeepAll}, nil
 
 	case KeepPostMerge:
-		point := staticPrunePoints[mode][genesisHash]
+		point := staticPrunePoints[p.Mode][genesisHash]
 		if point == nil {
-			return HistoryPolicy{}, fmt.Errorf("%s history pruning not available for network %s", mode, genesisHash.Hex())
+			return HistoryPolicy{}, fmt.Errorf("%s history pruning not available for network %s", p.Mode, genesisHash.Hex())
 		}
-		return HistoryPolicy{Mode: mode, Target: point}, nil
+		if p.Target != nil && *p.Target != *point {
+			return HistoryPolicy{}, fmt.Errorf("history mode %q prunes to %s, not %s", p.Mode, point, p.Target)
+		}
+		return HistoryPolicy{Mode: p.Mode, Target: point}, nil
+
+	case KeepCustom:
+		if p.Target == nil {
+			return HistoryPolicy{}, fmt.Errorf("history mode %q requires a prune point, given as \"<block number>:<block hash>\"", p.Mode)
+		}
+		if p.Target.BlockNumber == 0 {
+			return HistoryPolicy{}, fmt.Errorf("history mode %q: prune point must be above the genesis block", p.Mode)
+		}
+		if p.Target.BlockHash == (common.Hash512{}) {
+			return HistoryPolicy{}, fmt.Errorf("history mode %q: prune point block hash must not be zero", p.Mode)
+		}
+		return p, nil
 
 	default:
-		return HistoryPolicy{}, fmt.Errorf("invalid history mode: %d", mode)
+		return HistoryPolicy{}, fmt.Errorf("invalid history mode: %d", p.Mode)
 	}
 }
 
