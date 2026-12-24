@@ -446,12 +446,12 @@ func decodeStorageKey(s string) (h common.Hash512, inputLength int, err error) {
 	if (len(s) & 1) > 0 {
 		s = "0" + s
 	}
+	if len(s) > 128 {
+		return common.Hash512{}, len(s) / 2, errors.New("storage key too long (want at most 64 bytes)")
+	}
 	b, err := hex.DecodeString(s)
 	if err != nil {
 		return common.Hash512{}, 0, errors.New("invalid hex in storage key")
-	}
-	if len(b) > common.Hash512Length {
-		return common.Hash512{}, len(b), errors.New("storage key too long (want at most 64 bytes)")
 	}
 	return common.BytesToHash512(b), len(b), nil
 }
