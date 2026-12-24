@@ -635,3 +635,9 @@ func (reader *reader) Node(owner common.Hash512, path []byte, hash common.Hash51
 	blob, _ := reader.db.node(hash)
 	return blob, nil
 }
+
+// StateReader returns a reader that allows access to the state data associated
+// with the specified state.
+func (db *Database) StateReader(root common.Hash512) (database.StateReader, error) {
+	return nil, errors.New("not implemented")
+}
