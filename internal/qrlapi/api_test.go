@@ -2408,6 +2408,121 @@ func TestSimulateV1LogIndex(t *testing.T) {
 	}
 }
 
+// TestSimulateV1ReceiptsEqualHash checks that the receipt of a call holds only the logs
+// of that call when an earlier call has the same transaction hash. Each case runs twice:
+// with equal hashes, and with a different gas limit in the last call, which changes its
+// hash but not its receipt, because the gas used is the same. Both runs must give the
+// same receipts root and bloom.
+func TestSimulateV1ReceiptsEqualHash(t *testing.T) {
+	t.Parallel()
+
+	var (
+		accounts = newAccounts(2)
+		sender1  = accounts[0].addr
+		sender2  = accounts[1].addr
+		emitter  = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000001"))
+		reverter = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000002"))
+		// CALLER PUSH0 PUSH0 LOG1 STOP
+		emitterCode = hex2Bytes("335f5fc100")
+		// CALLER PUSH0 PUSH0 LOG1, then REVERT if CALLER is sender2, else STOP
+		reverterCode = hex2Bytes("335f5fc1339f" + strings.TrimPrefix(sender2.Hex(), "Q") + "14604b57005b5f5ffd")
+		gas          = hexutil.Uint64(100_000)
+	)
+
+	for _, tc := range []struct {
+		name   string
+		config *params.ChainConfig
+		// blocks returns the simulated blocks. The last call has the given gas limit.
+		blocks func(last *hexutil.Uint64) []simBlock
+		// lastStatus is the status of the last call.
+		lastStatus uint64
+	}{
+		{
+			name:   "one block",
+			config: params.TestChainConfig,
+			blocks: func(last *hexutil.Uint64) []simBlock {
+				return []simBlock{{Calls: []TransactionArgs{
+					{From: &sender1, To: &emitter, Gas: &gas},
+					{From: &sender2, To: &emitter, Gas: last},
+				}}}
+			},
+			lastStatus: types.ReceiptStatusSuccessful,
+		},
+		{
+			name:   "two blocks",
+			config: params.TestChainConfig,
+			blocks: func(last *hexutil.Uint64) []simBlock {
+				return []simBlock{
+					{Calls: []TransactionArgs{{From: &sender1, To: &emitter, Gas: &gas}}},
+					{Calls: []TransactionArgs{{From: &sender2, To: &emitter, Gas: last}}},
+				}
+			},
+			lastStatus: types.ReceiptStatusSuccessful,
+		},
+		{
+			name:   "second call reverts",
+			config: params.TestChainConfig,
+			blocks: func(last *hexutil.Uint64) []simBlock {
+				return []simBlock{{Calls: []TransactionArgs{
+					{From: &sender1, To: &reverter, Gas: &gas},
+					{From: &sender2, To: &reverter, Gas: last},
+				}}}
+			},
+			lastStatus: types.ReceiptStatusFailed,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gspec := &core.Genesis{
+				Config: tc.config,
+				Alloc: types.GenesisAlloc{
+					sender1: {Balance: big.NewInt(params.Quanta)},
+					sender2: {Balance: big.NewInt(params.Quanta)},
+				},
+			}
+			backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+			run := func(lastGas hexutil.Uint64) []*simBlockResult {
+				stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(t.Context(), rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+				if err != nil {
+					t.Fatalf("failed to get state and header: %v", err)
+				}
+				sim := &simulator{
+					b:           backend,
+					state:       stateDB,
+					base:        baseHeader,
+					chainConfig: backend.ChainConfig(),
+					gp:          new(core.GasPool).AddGas(math.MaxUint64),
+				}
+				blocks := tc.blocks(&lastGas)
+				blocks[0].StateOverrides = &override.StateOverride{
+					emitter:  override.OverrideAccount{Code: emitterCode},
+					reverter: override.OverrideAccount{Code: reverterCode},
+				}
+				results, err := sim.execute(t.Context(), blocks)
+				if err != nil {
+					t.Fatalf("simulation execution failed: %v", err)
+				}
+				return results
+			}
+			var (
+				equal   = run(100_000)
+				control = run(100_001)
+				hashes  = make(map[common.Hash512]struct{})
+			)
+			for i := range equal {
+				for _, tx := range equal[i].Block.Transactions() {
+					hashes[tx.Hash()] = struct{}{}
+				}
+				require.Equal(t, control[i].Block.ReceiptHash(), equal[i].Block.ReceiptHash(), "block %d receipts root", i)
+				require.Equal(t, control[i].Block.Bloom(), equal[i].Block.Bloom(), "block %d bloom", i)
+			}
+			require.Len(t, hashes, 1, "expected equal transaction hashes")
+			require.Len(t, equal[0].Calls[0].Logs, 1)
+			lastBlock := equal[len(equal)-1]
+			require.Equal(t, hexutil.Uint64(tc.lastStatus), lastBlock.Calls[len(lastBlock.Calls)-1].Status)
+		})
+	}
+}
+
 // TestSimulateV1NonceLimit checks that a call from a sender whose nonce is 2^64-1 fails in
 // both validation modes (EIP-2681), instead of wrapping the nonce when validation is off.
 func TestSimulateV1NonceLimit(t *testing.T) {

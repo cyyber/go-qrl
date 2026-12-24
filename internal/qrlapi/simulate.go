@@ -360,6 +360,10 @@ func (sim *simulator) processBlock(ctx context.Context, block *simBlock, header,
 		senders[txHash] = call.from()
 		tracer.reset(txHash, uint(i))
 		sim.state.SetTxContext(txHash, i)
+		// Simulated transactions are unsigned, so an earlier call can have the same
+		// hash. The state keys logs by transaction hash and still holds the logs of
+		// that call. Count them, so that the receipt keeps only the logs of this call.
+		earlierLogs := len(sim.state.GetLogs(txHash, blockContext.BlockNumber.Uint64(), common.Hash512{}, blockContext.Time))
 		// EoA check is always skipped, even in validation mode.
 		msg := call.ToMessage(header.BaseFee, !sim.validate, true)
 		qrvm.Reset(core.NewQRVMTxContext(msg), sim.state)
@@ -372,6 +376,10 @@ func (sim *simulator) processBlock(ctx context.Context, block *simBlock, header,
 		sim.state.Finalise(true)
 		gasUsed += result.UsedGas
 		receipts[i] = core.MakeReceipt(qrvm, result, sim.state, blockContext.BlockNumber, common.Hash512{}, blockContext.Time, tx, gasUsed)
+		if earlierLogs > 0 {
+			receipts[i].Logs = receipts[i].Logs[earlierLogs:]
+			receipts[i].Bloom = types.CreateBloom(types.Receipts{receipts[i]})
+		}
 		logs := tracer.Logs()
 		callRes := simCallResult{ReturnValue: result.Return(), Logs: logs, GasUsed: hexutil.Uint64(result.UsedGas), MaxUsedGas: hexutil.Uint64(result.MaxUsedGas)}
 		if result.Failed() {
