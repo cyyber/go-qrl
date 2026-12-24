@@ -67,7 +67,7 @@ func TestGenerateWorkStateReadFailure(t *testing.T) {
 				testUserAddress: {Code: code},
 			},
 		}
-		chain, err := core.NewBlockChain(db, &core.CacheConfig{TrieDirtyDisabled: true}, gspec, engine, vm.Config{}, nil)
+		chain, err := core.NewBlockChain(db, gspec, engine, &core.BlockChainConfig{ArchiveMode: true})
 		if err != nil {
 			t.Fatalf("core.NewBlockChain failed: %v", err)
 		}
