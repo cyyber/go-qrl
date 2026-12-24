@@ -42,6 +42,7 @@ type StateDB interface {
 	GetBalance(common.Address) *uint256.Int
 	GetNonce(common.Address) uint64
 	GetCode(common.Address) []byte
+	GetCodeHash(common.Address) common.Hash512
 	GetState(common.Address, common.Hash512) common.StorageValue64
 	Exist(common.Address) bool
 	GetRefund() uint64
