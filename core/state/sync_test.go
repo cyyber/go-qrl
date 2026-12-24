@@ -58,7 +58,7 @@ func makeTestState(scheme string) (qrldb.Database, Database, *triedb.Database, c
 	// Fill it with some arbitrary data
 	var accounts []*testAccount
 	for i := range byte(96) {
-		obj := state.GetOrNewStateObject(common.BytesToAddress([]byte{i}))
+		obj := state.getOrNewStateObject(common.BytesToAddress([]byte{i}))
 		acc := &testAccount{address: common.BytesToAddress([]byte{i})}
 
 		obj.AddBalance(big.NewInt(int64(11 * i)))
