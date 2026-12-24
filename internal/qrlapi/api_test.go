@@ -2319,6 +2319,95 @@ func TestSimulateV1TxSender(t *testing.T) {
 	require.Equal(t, sender2, summary[1].Transactions[0].From, "sender address mismatch")
 }
 
+// TestSimulateV1LogIndex checks that logs which are dropped because their call or call frame
+// failed do not use a log index, so the indices match the ones in receipts.
+func TestSimulateV1LogIndex(t *testing.T) {
+	t.Parallel()
+
+	var (
+		sender   = newAccounts(1)[0].addr
+		reverter = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000001"))
+		emitter  = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000002"))
+		outer    = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000003"))
+		invalid  = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000004"))
+		// PUSH0 PUSH0 LOG0 PUSH0 PUSH0 REVERT
+		reverterCode = hex2Bytes("5f5fc05f5ffd")
+		// PUSH0 PUSH0 LOG0 STOP
+		emitterCode = hex2Bytes("5f5fc000")
+		// LOG0, CALL(gas, reverter, 0, 0, 0, 0, 0) POP, LOG0, STOP
+		outerCode = hex2Bytes("5f5fc05f5f5f5f5f9f" + strings.TrimPrefix(reverter.Hex(), "Q") + "5af1505f5fc000")
+		// PUSH0 PUSH0 LOG0 INVALID
+		invalidCode = hex2Bytes("5f5fc0fe")
+		// INVALID uses all the gas of its call.
+		invalidGas = hexutil.Uint64(100_000)
+	)
+	gspec := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc:  types.GenesisAlloc{sender: {Balance: big.NewInt(params.Quanta)}},
+	}
+	for _, tc := range []struct {
+		name  string
+		calls []TransactionArgs
+		want  []uint
+	}{
+		{
+			name:  "failed call before a successful one",
+			calls: []TransactionArgs{{From: &sender, To: &reverter}, {From: &sender, To: &emitter}},
+			want:  []uint{0},
+		},
+		{
+			name:  "failed call without revert",
+			calls: []TransactionArgs{{From: &sender, To: &invalid, Gas: &invalidGas}, {From: &sender, To: &emitter}},
+			want:  []uint{0},
+		},
+		{
+			name:  "reverted inner frame",
+			calls: []TransactionArgs{{From: &sender, To: &outer}},
+			want:  []uint{0, 1},
+		},
+		{
+			name:  "indices continue across calls",
+			calls: []TransactionArgs{{From: &sender, To: &emitter}, {From: &sender, To: &reverter}, {From: &sender, To: &emitter}},
+			want:  []uint{0, 1},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+			stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(t.Context(), rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+			if err != nil {
+				t.Fatalf("failed to get state and header: %v", err)
+			}
+			sim := &simulator{
+				b:           backend,
+				state:       stateDB,
+				base:        baseHeader,
+				chainConfig: backend.ChainConfig(),
+				gp:          new(core.GasPool).AddGas(math.MaxUint64),
+			}
+			results, err := sim.execute(t.Context(), []simBlock{{
+				StateOverrides: &override.StateOverride{
+					reverter: override.OverrideAccount{Code: reverterCode},
+					emitter:  override.OverrideAccount{Code: emitterCode},
+					outer:    override.OverrideAccount{Code: outerCode},
+					invalid:  override.OverrideAccount{Code: invalidCode},
+				},
+				Calls: tc.calls,
+			}})
+			if err != nil {
+				t.Fatalf("simulation execution failed: %v", err)
+			}
+			require.Len(t, results, 1)
+			var have []uint
+			for _, call := range results[0].Calls {
+				for _, log := range call.Logs {
+					have = append(have, log.Index)
+				}
+			}
+			require.Equal(t, tc.want, have)
+		})
+	}
+}
+
 // TestSimulateV1NonceLimit checks that a call from a sender whose nonce is 2^64-1 fails in
 // both validation modes (EIP-2681), instead of wrapping the nonce when validation is off.
 func TestSimulateV1NonceLimit(t *testing.T) {
