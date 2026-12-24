@@ -21,7 +21,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
 	gomath "math"
 	"math/big"
 	"strings"
@@ -245,7 +244,7 @@ func (s *TxPoolAPI) Inspect() map[string]map[string]map[string]string {
 	}
 
 	// Define a formatter to flatten a transaction into a string
-	var format = func(tx *types.Transaction) string {
+	format := func(tx *types.Transaction) string {
 		if to := tx.To(); to != nil {
 			return fmt.Sprintf("%s: %v planck + %v gas × %v planck", tx.To().Hex(), tx.Value(), tx.Gas(), tx.GasPrice())
 		}
@@ -667,7 +666,7 @@ func doCall(ctx context.Context, b Backend, args TransactionArgs, state *state.S
 	if blockOverrides != nil {
 		blockOverrides.Apply(&blockCtx)
 	}
-	precompiles := maps.Clone(vm.ActivePrecompiledContracts())
+	precompiles := vm.ActivePrecompiledContracts()
 	if err := overrides.Apply(state, precompiles); err != nil {
 		return nil, err
 	}
