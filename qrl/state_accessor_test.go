@@ -81,11 +81,15 @@ func TestStateAtTransaction(t *testing.T) {
 	qrl, blocks := newAccessorChain(t, 2)
 
 	for idx, want := range []uint64{0, 1} {
-		msg, _, statedb, release, err := qrl.stateAtTransaction(t.Context(), blocks[0], idx, 0)
+		tx, _, statedb, release, err := qrl.stateAtTransaction(t.Context(), blocks[0], idx, 0)
 		if err != nil {
 			t.Fatalf("tx %d: %v", idx, err)
 		}
-		if have := statedb.GetNonce(msg.From); have != want {
+		from, err := types.Sender(types.NewZondSigner(qrl.blockchain.Config().ChainID), tx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if have := statedb.GetNonce(from); have != want {
 			t.Errorf("tx %d: sender nonce: have %d, want %d", idx, have, want)
 		}
 		release()

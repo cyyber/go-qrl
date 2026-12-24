@@ -51,6 +51,7 @@ import (
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/internal/blocktest"
+	"github.com/theQRL/go-qrl/internal/qrlapi/override"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -113,7 +114,7 @@ func TestGetProofStorageValue64Quantity(t *testing.T) {
 		value   = common.BytesToStorageValue64(bytes.Repeat([]byte{0x42}, common.StorageValue64Length))
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				addr: {
 					Balance: big.NewInt(1),
 					Storage: map[common.StorageKey]common.StorageValue64{
@@ -155,7 +156,7 @@ func TestGetProofKeyLimit(t *testing.T) {
 		addr    = common.BytesToAddress(bytes.Repeat([]byte{0x11}, common.AddressLength))
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc:  core.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
+			Alloc:  types.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
 		}
 		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
 		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
@@ -191,7 +192,7 @@ func TestGetProofCanceled(t *testing.T) {
 		addr    = common.BytesToAddress(bytes.Repeat([]byte{0x11}, common.AddressLength))
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc:  core.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
+			Alloc:  types.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
 		}
 		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
 		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
@@ -449,7 +450,8 @@ func (b testBackend) HeaderByNumberOrHash(ctx context.Context, blockNrOrHash rpc
 	}
 	panic("unknown type rpc.BlockNumberOrHash")
 }
-func (b testBackend) CurrentHeader() *types.Header { return b.chain.CurrentBlock() }
+
+func (b testBackend) CurrentHeader() *types.Header { return b.chain.CurrentHeader() }
 func (b testBackend) CurrentBlock() *types.Header  { return b.chain.CurrentBlock() }
 func (b testBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Block, error) {
 	if number == rpc.LatestBlockNumber {
@@ -581,7 +583,7 @@ func TestEstimateGas(t *testing.T) {
 		accounts = newAccounts(2)
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 			},
@@ -608,11 +610,12 @@ func TestEstimateGas(t *testing.T) {
 		byte(vm.JUMPDEST), byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.REVERT), // 0x12: revert
 	}
 	var testSuite = []struct {
-		blockNumber rpc.BlockNumber
-		call        TransactionArgs
-		overrides   StateOverride
-		expectErr   error
-		want        uint64
+		blockNumber    rpc.BlockNumber
+		call           TransactionArgs
+		overrides      override.StateOverride
+		blockOverrides override.BlockOverrides
+		expectErr      error
+		want           uint64
 	}{
 		// simple transfer on latest block
 		{
@@ -636,6 +639,17 @@ func TestEstimateGas(t *testing.T) {
 			expectErr: core.ErrInsufficientFunds,
 			want:      21000,
 		},
+		// block override gas limit should bound estimation search space.
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:  &accounts[0].addr,
+				Input: basefeeCheckerCode,
+				Gas:   func() *hexutil.Uint64 { v := hexutil.Uint64(0); return &v }(),
+			},
+			blockOverrides: override.BlockOverrides{GasLimit: func() *hexutil.Uint64 { v := hexutil.Uint64(50000); return &v }()},
+			expectErr:      errors.New("gas required exceeds allowance (50000)"),
+		},
 		// empty create
 		{
 			blockNumber: rpc.LatestBlockNumber,
@@ -646,8 +660,8 @@ func TestEstimateGas(t *testing.T) {
 		{
 			blockNumber: rpc.LatestBlockNumber,
 			call:        TransactionArgs{},
-			overrides: StateOverride{
-				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
+			overrides: override.StateOverride{
+				randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
 			},
 			expectErr: nil,
 			want:      53000,
@@ -659,8 +673,8 @@ func TestEstimateGas(t *testing.T) {
 				To:    &randomAccounts[1].addr,
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
-			overrides: StateOverride{
-				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(big.NewInt(0))},
+			overrides: override.StateOverride{
+				randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(big.NewInt(0))},
 			},
 			expectErr: core.ErrInsufficientFunds,
 		},
@@ -696,16 +710,47 @@ func TestEstimateGas(t *testing.T) {
 			expectErr: nil,
 			want:      53381,
 		},
+		// The upstream test deploys a Solidity contract that returns
+		// block.number from call() and reverts with "block <number>" from
+		// estimate(). Solidity output assumes 32-byte words, so this is a
+		// hand-written QRVM equivalent that returns or reverts with the
+		// low 32 bytes of the 64-byte NUMBER word:
+		//   43             NUMBER
+		//   60 00 52       PUSH1 0, MSTORE
+		//   60 00 35       PUSH1 0, CALLDATALOAD
+		//   61 01e0 1c     PUSH2 480, SHR    ; 4-byte selector
+		//   63 3592d016 14 PUSH4 estimate(), EQ
+		//   60 19 57       PUSH1 25, JUMPI
+		//   60 20 60 20 f3 PUSH1 32, PUSH1 32, RETURN
+		//   5b             JUMPDEST
+		//   60 20 60 20 fd PUSH1 32, PUSH1 32, REVERT
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From: &accounts[0].addr,
+				To:   &accounts[1].addr,
+				Data: hex2Bytes("3592d016"), //estimate
+			},
+			overrides: override.StateOverride{
+				accounts[1].addr: override.OverrideAccount{
+					Code: hex2Bytes("436000526000356101e01c633592d0161460195760206020f35b60206020fd"),
+				},
+			},
+			blockOverrides: override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
+			expectErr:      newRevertError(common.LeftPadBytes([]byte{11}, 32)),
+		},
 	}
 	for i, tc := range testSuite {
-		result, err := api.EstimateGas(t.Context(), tc.call, &rpc.BlockNumberOrHash{BlockNumber: &tc.blockNumber}, &tc.overrides)
+		result, err := api.EstimateGas(t.Context(), tc.call, &rpc.BlockNumberOrHash{BlockNumber: &tc.blockNumber}, &tc.overrides, &tc.blockOverrides)
 		if tc.expectErr != nil {
 			if err == nil {
 				t.Errorf("test %d: want error %v, have nothing", i, tc.expectErr)
 				continue
 			}
 			if !errors.Is(err, tc.expectErr) {
-				t.Errorf("test %d: error mismatch, want %v, have %v", i, tc.expectErr, err)
+				if !reflect.DeepEqual(err, tc.expectErr) {
+					t.Errorf("test %d: error mismatch, want %v, have %v", i, tc.expectErr, err)
+				}
 			}
 			continue
 		}
@@ -713,7 +758,7 @@ func TestEstimateGas(t *testing.T) {
 			t.Errorf("test %d: want no error, have %v", i, err)
 			continue
 		}
-		if uint64(result) != tc.want {
+		if float64(result) > float64(tc.want)*(1+estimateGasErrorRatio) {
 			t.Errorf("test %d, result mismatch, have\n%v\n, want\n%v\n", i, uint64(result), tc.want)
 		}
 	}
@@ -754,7 +799,7 @@ func TestRevertWithoutReason(t *testing.T) {
 	}
 	_, err := api.Call(t.Context(), args, &latest, nil, nil)
 	check("call", err)
-	_, err = api.EstimateGas(t.Context(), args, &latest, nil)
+	_, err = api.EstimateGas(t.Context(), args, &latest, nil, nil)
 	check("estimateGas", err)
 }
 
@@ -780,7 +825,7 @@ func TestEstimateGasHighLimit(t *testing.T) {
 		Value: (*hexutil.Big)(big.NewInt(1000)),
 		Gas:   &gas,
 	}
-	have, err := DoEstimateGas(t.Context(), backend, args, latest, nil, 0)
+	have, err := DoEstimateGas(t.Context(), backend, args, latest, nil, nil, 0)
 	if err != nil {
 		t.Fatalf("failed to estimate gas: %v", err)
 	}
@@ -791,15 +836,24 @@ func TestEstimateGasHighLimit(t *testing.T) {
 
 func TestCall(t *testing.T) {
 	t.Parallel()
+
 	// Initialize test accounts
 	var (
 		accounts = newAccounts(3)
+		dad      = common.BytesToAddress(common.FromHex("0x0dad"))
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
+				dad: {
+					Balance: big.NewInt(params.Quanta),
+					Nonce:   1,
+					Storage: map[common.StorageKey]common.StorageValue64{
+						{}: common.BytesToStorageValue64([]byte{1}),
+					},
+				},
 			},
 		}
 		genBlocks = 10
@@ -813,16 +867,21 @@ func TestCall(t *testing.T) {
 		b.AddTx(tx)
 	}))
 	randomAccounts := newAccounts(3)
+	var clearStorage override.OverrideAccount
+	require.NoError(t, json.Unmarshal([]byte(`{"state":{}}`), &clearStorage))
 	var testSuite = []struct {
+		name           string
 		blockNumber    rpc.BlockNumber
-		overrides      StateOverride
+		overrides      override.StateOverride
 		call           TransactionArgs
-		blockOverrides BlockOverrides
+		blockOverrides override.BlockOverrides
 		expectErr      error
+		expectErrCode  int
 		want           string
 	}{
 		// transfer on genesis
 		{
+			name:        "transfer-on-genesis",
 			blockNumber: rpc.BlockNumber(0),
 			call: TransactionArgs{
 				From:  &accounts[0].addr,
@@ -834,6 +893,7 @@ func TestCall(t *testing.T) {
 		},
 		// transfer on the head
 		{
+			name:        "transfer-on-the-head",
 			blockNumber: rpc.BlockNumber(genBlocks),
 			call: TransactionArgs{
 				From:  &accounts[0].addr,
@@ -845,6 +905,7 @@ func TestCall(t *testing.T) {
 		},
 		// transfer on a non-existent block, error expects
 		{
+			name:        "transfer-non-existent-block",
 			blockNumber: rpc.BlockNumber(genBlocks + 1),
 			call: TransactionArgs{
 				From:  &accounts[0].addr,
@@ -855,6 +916,7 @@ func TestCall(t *testing.T) {
 		},
 		// transfer on the latest block
 		{
+			name:        "transfer-latest-block",
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From:  &accounts[0].addr,
@@ -866,19 +928,21 @@ func TestCall(t *testing.T) {
 		},
 		// Call which can only succeed if state is state overridden
 		{
+			name:        "state-override-success",
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From:  &randomAccounts[0].addr,
 				To:    &randomAccounts[1].addr,
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
-			overrides: StateOverride{
-				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
+			overrides: override.StateOverride{
+				randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
 			},
 			want: "0x",
 		},
 		// Invalid call without state overriding
 		{
+			name:        "insufficient-funds-simple",
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From:  &randomAccounts[0].addr,
@@ -898,37 +962,43 @@ func TestCall(t *testing.T) {
 		//   60 20    PUSH1 32 ; return offset 32 (skip leading 32 zero bytes)
 		//   f3       RETURN
 		{
+			name:        "simple-contract-call",
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From: &randomAccounts[0].addr,
 				To:   &randomAccounts[2].addr,
 			},
-			overrides: StateOverride{
-				randomAccounts[2].addr: OverrideAccount{
+			overrides: override.StateOverride{
+				randomAccounts[2].addr: override.OverrideAccount{
 					Code:      hex2Bytes("60005460005260206020f3"),
 					StateDiff: &map[common.StorageKey]common.StorageValue64{{}: common.BytesToStorageValue64(common.BigToHash(big.NewInt(123)).Bytes())},
 				},
 			},
 			want: "0x000000000000000000000000000000000000000000000000000000000000007b",
 		},
-		// Block overrides should work. MSTORE now writes a full 64-byte
-		// word, so the RETURN offset moves to 32 to pick up the low half.
+		// Block overrides with a state override. This deploys the hand-written
+		// QRVM contract from TestEstimateGas, whose call() returns the low
+		// 32 bytes of NUMBER.
 		{
+			name:        "block-override",
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From: &accounts[1].addr,
-				Input: &hexutil.Bytes{
-					0x43,             // NUMBER
-					0x60, 0x00, 0x52, // PUSH1 0, MSTORE
-					0x60, 0x20, 0x60, 0x20, 0xf3, // PUSH1 32, PUSH1 32, RETURN
+				To:   &accounts[2].addr,
+				Data: hex2Bytes("28b5e32b"), //call
+			},
+			overrides: override.StateOverride{
+				accounts[2].addr: override.OverrideAccount{
+					Code: hex2Bytes("436000526000356101e01c633592d0161460195760206020f35b60206020fd"),
 				},
 			},
-			blockOverrides: BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
+			blockOverrides: override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
 			want:           "0x000000000000000000000000000000000000000000000000000000000000000b",
 		},
 		// The gas price should be derived from the overridden base fee:
 		// min(tip + baseFee, feeCap) = min(1 + 1000, 2000) = 1001.
 		{
+			name:        "base-fee-override",
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
 				From:                 &accounts[1].addr,
@@ -940,47 +1010,1598 @@ func TestCall(t *testing.T) {
 					0x60, 0x20, 0x60, 0x20, 0xf3, // PUSH1 32, PUSH1 32, RETURN
 				},
 			},
-			blockOverrides: BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
+			blockOverrides: override.BlockOverrides{BaseFeePerGas: (*hexutil.Big)(big.NewInt(1000))},
 			want:           "0x00000000000000000000000000000000000000000000000000000000000003e9",
 		},
+		// Clear storage trie
+		{
+			name:        "clear-storage-trie",
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From: &accounts[1].addr,
+				// Yul:
+				// object "Test" {
+				//    code {
+				//        let dad := 0x0000000000000000000000000000000000000dad
+				//        if eq(balance(dad), 0) {
+				//            revert(0, 0)
+				//        }
+				//        let slot := sload(0)
+				//        mstore(0, slot)
+				//        return(32, 32)
+				//    }
+				// }
+				Input: hex2Bytes("610dad6000a13103600f576000a0fd5b600054a060005260206020f3"),
+			},
+			overrides: override.StateOverride{
+				dad: clearStorage,
+			},
+			want: "0x0000000000000000000000000000000000000000000000000000000000000000",
+		},
+		{
+			name:        "unsupported block override withdrawals",
+			blockNumber: rpc.LatestBlockNumber,
+			call:        TransactionArgs{},
+			blockOverrides: override.BlockOverrides{
+				Withdrawals: &types.Withdrawals{},
+			},
+			expectErr:     errors.New(`block override "withdrawals" is not supported for this RPC method`),
+			expectErrCode: errCodeInvalidParams,
+		},
 	}
-	for i, tc := range testSuite {
+	for _, tc := range testSuite {
 		result, err := api.Call(t.Context(), tc.call, &rpc.BlockNumberOrHash{BlockNumber: &tc.blockNumber}, &tc.overrides, &tc.blockOverrides)
 		if tc.expectErr != nil {
 			if err == nil {
-				t.Errorf("test %d: want error %v, have nothing", i, tc.expectErr)
+				t.Errorf("test %s: want error %v, have nothing", tc.name, tc.expectErr)
 				continue
 			}
 			if !errors.Is(err, tc.expectErr) {
 				// Second try
-				if !reflect.DeepEqual(err, tc.expectErr) {
-					t.Errorf("test %d: error mismatch, want %v, have %v", i, tc.expectErr, err)
+				if err.Error() != tc.expectErr.Error() {
+					t.Errorf("test %s: error mismatch, want %v, have %v", tc.name, tc.expectErr, err)
+				}
+			}
+			if tc.expectErrCode != 0 {
+				if rpcErr, ok := err.(rpc.Error); !ok || rpcErr.ErrorCode() != tc.expectErrCode {
+					t.Errorf("test %s: want error code %d, have %v", tc.name, tc.expectErrCode, err)
 				}
 			}
 			continue
 		}
 		if err != nil {
-			t.Errorf("test %d: want no error, have %v", i, err)
+			t.Errorf("test %s: want no error, have %v", tc.name, err)
 			continue
 		}
 		if !reflect.DeepEqual(result.String(), tc.want) {
-			t.Errorf("test %d, result mismatch, have\n%v\n, want\n%v\n", i, result.String(), tc.want)
+			t.Errorf("test %s, result mismatch, have\n%v\n, want\n%v\n", tc.name, result.String(), tc.want)
 		}
 	}
 }
 
-type Account struct {
+func TestSimulateV1(t *testing.T) {
+	t.Parallel()
+	// Initialize test accounts
+	var (
+		accounts     = newAccounts(3)
+		fixedAccount = newTestAccount(t)
+		genBlocks    = 10
+		signer       = types.ZondSigner{ChainId: big.NewInt(1)}
+		cac          = common.BytesToAddress(common.FromHex("0x0cac"))
+		bab          = common.BytesToAddress(common.FromHex("0x0bab"))
+		coinbase     = "Q0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000fFfF"
+		genesis      = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: types.GenesisAlloc{
+				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+				accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
+				accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
+				cac:              {Balance: big.NewInt(params.Quanta)},
+				bab: {
+					Balance: big.NewInt(1),
+					// object "Test" {
+					//    code {
+					//        let value1 := sload(1)
+					//        let value2 := sload(2)
+					//
+					//        // Shift value1 by 256 bits to the left by multiplying it with 2^256
+					//        value1 := mul(value1, 0x10000000000000000000000000000000000000000000000000000000000000000)
+					//
+					//        // Concatenate value1 and value2
+					//        let concatenatedValue := add(value1, value2)
+					//
+					//        // Store the result in memory and return it
+					//        mstore(0, concatenatedValue)
+					//        return(0, 0x40)
+					//    }
+					// }
+					Code: common.FromHex("0x60015460025480010000000000000000000000000000000000000000000000000000000000000000a202b150a0a201a060005260406000f3"),
+					Storage: map[common.StorageKey]common.StorageValue64{
+						common.StorageKey(common.BigToHash512(big.NewInt(1))): common.BytesToStorageValue64([]byte{10}),
+						common.StorageKey(common.BigToHash512(big.NewInt(2))): common.BytesToStorageValue64([]byte{12}),
+					},
+				},
+			},
+		}
+		sha256Address = common.BytesToAddress([]byte{0x02})
+	)
+	api := NewBlockChainAPI(newTestBackend(t, genBlocks, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {
+		b.SetCoinbase(common.MustParseAddress(coinbase))
+		// Transfer from account[0] to account[1]
+		//    value: 1000 planck
+		//    fee:   0 planck
+		tx, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{
+			Nonce:     uint64(i),
+			To:        &accounts[1].addr,
+			Value:     big.NewInt(1000),
+			Gas:       params.TxGas,
+			GasFeeCap: b.BaseFee(),
+			Data:      nil,
+		}), signer, accounts[0].wallet)
+		b.AddTx(tx)
+	}))
+	var (
+		randomAccounts   = newAccounts(4)
+		latest           = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+		includeTransfers = true
+		validation       = true
+	)
+	type log struct {
+		Address        common.Address    `json:"address"`
+		Topics         []common.LogTopic `json:"topics"`
+		Data           hexutil.Bytes     `json:"data"`
+		BlockNumber    hexutil.Uint64    `json:"blockNumber"`
+		BlockTimestamp hexutil.Uint64    `json:"blockTimestamp"`
+		// Skip txHash
+		//TxHash common.Hash512 `json:"transactionHash" gencodec:"required"`
+		TxIndex hexutil.Uint `json:"transactionIndex"`
+		//BlockHash common.Hash512  `json:"blockHash"`
+		Index hexutil.Uint `json:"logIndex"`
+	}
+	type callErr struct {
+		Message string
+		Code    int
+	}
+	type callRes struct {
+		ReturnValue string `json:"returnData"`
+		Error       callErr
+		Logs        []log
+		GasUsed     string
+		Status      string
+	}
+	type blockRes struct {
+		Number string
+		//Hash   string
+		// Ignore timestamp
+		GasLimit      string
+		GasUsed       string
+		Miner         string
+		BaseFeePerGas string
+		Calls         []callRes
+	}
+	var testSuite = []struct {
+		name             string
+		blocks           []simBlock
+		tag              rpc.BlockNumberOrHash
+		includeTransfers *bool
+		validation       *bool
+		expectErr        error
+		want             []blockRes
+	}{
+		// State build-up over calls:
+		// First value transfer OK after state override.
+		// Second one should succeed because of first transfer.
+		{
+			name: "simple",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(big.NewInt(1000))},
+				},
+				Calls: []TransactionArgs{{
+					From:  &randomAccounts[0].addr,
+					To:    &randomAccounts[1].addr,
+					Value: (*hexutil.Big)(big.NewInt(1000)),
+				}, {
+					From:  &randomAccounts[1].addr,
+					To:    &randomAccounts[2].addr,
+					Value: (*hexutil.Big)(big.NewInt(1000)),
+				}, {
+					To: &randomAccounts[3].addr,
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xf618",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		}, {
+			// State build-up over blocks.
+			name: "simple-multi-block",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(big.NewInt(2000))},
+				},
+				Calls: []TransactionArgs{
+					{
+						From:  &randomAccounts[0].addr,
+						To:    &randomAccounts[1].addr,
+						Value: (*hexutil.Big)(big.NewInt(1000)),
+					}, {
+						From:  &randomAccounts[0].addr,
+						To:    &randomAccounts[3].addr,
+						Value: (*hexutil.Big)(big.NewInt(1000)),
+					},
+				},
+			}, {
+				StateOverrides: &override.StateOverride{
+					randomAccounts[3].addr: override.OverrideAccount{Balance: newRPCBalance(big.NewInt(0))},
+				},
+				Calls: []TransactionArgs{
+					{
+						From:  &randomAccounts[1].addr,
+						To:    &randomAccounts[2].addr,
+						Value: (*hexutil.Big)(big.NewInt(1000)),
+					},
+				},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xa410",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}, {
+				Number:        "0xc",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x5208",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		}, {
+			// insufficient funds
+			name: "insufficient-funds",
+			tag:  latest,
+			blocks: []simBlock{{
+				Calls: []TransactionArgs{{
+					From:  &randomAccounts[0].addr,
+					To:    &randomAccounts[1].addr,
+					Value: (*hexutil.Big)(big.NewInt(1000)),
+				}},
+			}},
+			want:      nil,
+			expectErr: &invalidTxError{Message: fmt.Sprintf("err: insufficient funds for gas * price + value: address %s have 0 want 1000 (supplied gas 4712388)", randomAccounts[0].addr.String()), Code: errCodeInsufficientFunds},
+		}, {
+			// QRVM error
+			name: "qrvm-error",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{Code: hex2Bytes("f3")},
+				},
+				Calls: []TransactionArgs{{
+					From: &randomAccounts[0].addr,
+					To:   &randomAccounts[2].addr,
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x47e7c4",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					Error:       callErr{Message: "stack underflow (0 <=> 2)", Code: errCodeVMError},
+					GasUsed:     "0x47e7c4",
+					Logs:        []log{},
+					Status:      "0x0",
+				}},
+			}},
+		}, {
+			// Block overrides should work, each call is simulated on a different block number
+			name: "block-overrides",
+			tag:  latest,
+			blocks: []simBlock{{
+				BlockOverrides: &override.BlockOverrides{
+					Number:       (*hexutil.Big)(big.NewInt(11)),
+					FeeRecipient: &cac,
+				},
+				Calls: []TransactionArgs{
+					{
+						From: &accounts[0].addr,
+						Input: &hexutil.Bytes{
+							0x43,             // NUMBER
+							0x60, 0x00, 0x52, // MSTORE offset 0
+							0x60, 0x20, 0x60, 0x20, 0xf3, // RETURN
+						},
+					},
+				},
+			}, {
+				BlockOverrides: &override.BlockOverrides{
+					Number: (*hexutil.Big)(big.NewInt(12)),
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[1].addr,
+					Input: &hexutil.Bytes{
+						0x43,             // NUMBER
+						0x60, 0x00, 0x52, // MSTORE offset 0
+						0x60, 0x20, 0x60, 0x20, 0xf3,
+					},
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xe89f",
+				Miner:         cac.String(),
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x000000000000000000000000000000000000000000000000000000000000000b",
+					GasUsed:     "0xe89f",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}, {
+				Number:        "0xc",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xe89f",
+				Miner:         cac.String(),
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x000000000000000000000000000000000000000000000000000000000000000c",
+					GasUsed:     "0xe89f",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		// Block numbers must be in order.
+		{
+			name: "block-number-order",
+			tag:  latest,
+			blocks: []simBlock{{
+				BlockOverrides: &override.BlockOverrides{
+					Number: (*hexutil.Big)(big.NewInt(12)),
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[1].addr,
+					Input: &hexutil.Bytes{
+						0x43,             // NUMBER
+						0x60, 0x00, 0x52, // MSTORE offset 0
+						0x60, 0x20, 0x60, 0x20, 0xf3, // RETURN
+					},
+				}},
+			}, {
+				BlockOverrides: &override.BlockOverrides{
+					Number: (*hexutil.Big)(big.NewInt(11)),
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					Input: &hexutil.Bytes{
+						0x43,             // NUMBER
+						0x60, 0x00, 0x52, // MSTORE offset 0
+						0x60, 0x20, 0x60, 0x20, 0xf3, // RETURN
+					},
+				}},
+			}},
+			want:      []blockRes{},
+			expectErr: &invalidBlockNumberError{message: "block numbers must be in order: 11 <= 12"},
+		},
+		// Test on solidity storage example. Set value in one call, read in next.
+		{
+			name: "storage-contract",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
+						// Hand-written QRVM contract whose store(uint256) writes the
+						// argument to slot 0 and whose retrieve() returns slot 0.
+						Code: hex2Bytes("6000356101e01c632e64cec114601757600435600055005b60005460005260406000f3"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					// Set value to 5
+					From:  &randomAccounts[0].addr,
+					To:    &randomAccounts[2].addr,
+					Input: hex2Bytes("6057361d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005"),
+				}, {
+					// Read value
+					From:  &randomAccounts[0].addr,
+					To:    &randomAccounts[2].addr,
+					Input: hex2Bytes("2e64cec1"),
+				},
+				},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x1047e",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0xa9d0",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005",
+					GasUsed:     "0x5aae",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		// Test logs output.
+		{
+			name: "logs",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
+						// Yul code:
+						// object "Test" {
+						//    code {
+						//        let hash:u512 := 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+						//        log1(0, 0, hash)
+						//        return (0, 0)
+						//    }
+						// }
+						Code: hex2Bytes("9fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa06000a0c16000a0f3"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From: &randomAccounts[0].addr,
+					To:   &randomAccounts[2].addr,
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x5508",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					Logs: []log{{
+						Address:        randomAccounts[2].addr,
+						Topics:         []common.LogTopic{common.MustParseLogTopic("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")},
+						BlockNumber:    hexutil.Uint64(11),
+						BlockTimestamp: hexutil.Uint64(0xa0),
+						Data:           hexutil.Bytes{},
+					}},
+					GasUsed: "0x5508",
+					Status:  "0x1",
+				}},
+			}},
+		},
+		// Test depositroot override
+		{
+			name: "depositroot-override",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
+						// Yul code that calls depositroot with zero input.
+						// object "Test" {
+						//    code {
+						//        // Free memory pointer
+						//        let free_ptr := mload(0x40)
+						//
+						//        // Initialize inputs with zeros
+						//        mstore(free_ptr, 0)
+						//        mstore(add(free_ptr, 0x40), 0)
+						//        mstore(add(free_ptr, 0x80), 0)
+						//        mstore(add(free_ptr, 0xc0), 0)
+						//
+						//        // Call depositroot precompile (at address 1) with all 0 inputs
+						//        let success := staticcall(gas(), 1, free_ptr, 0x100, free_ptr, 0x40)
+						//
+						//        // Check if the call was successful
+						//        if eq(success, 0) {
+						//            revert(0, 0)
+						//        }
+						//
+						//        // Return the output
+						//        return(free_ptr, 0x40)
+						//    }
+						// }
+						Code: hex2Bytes("6040516000a15260006040a2015260006080a20152600060c0a201526040a1610100a360015afa6000a1036032576000a0fd5b6040a2f3"),
+					},
+					common.BytesToAddress([]byte{0x01}): override.OverrideAccount{
+						// Yul code that returns the address of the caller.
+						// object "Test" {
+						//    code {
+						//        let c := caller()
+						//        mstore(0, c)
+						//        return(0, 0x40)
+						//    }
+						// }
+						Code: hex2Bytes("33a060005260406000f3"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From: &randomAccounts[0].addr,
+					To:   &randomAccounts[2].addr,
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x52f6",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					// Caller is in this case the contract that invokes depositroot.
+					ReturnValue: hexutil.Encode(randomAccounts[2].addr.Bytes()),
+					GasUsed:     "0x52f6",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		// Test moving the sha256 precompile.
+		{
+			name: "precompile-move",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					sha256Address: override.OverrideAccount{
+						// Yul code that returns the calldata.
+						// object "Test" {
+						//    code {
+						//        let size := calldatasize() // Get the size of the calldata
+						//
+						//        // Allocate memory to store the calldata
+						//        let memPtr := msize()
+						//
+						//        // Copy calldata to memory
+						//        calldatacopy(memPtr, 0, size)
+						//
+						//        // Return the calldata from memory
+						//        return(memPtr, size)
+						//    }
+						// }
+						Code:             hex2Bytes("3659a16000a237a1a1f3"),
+						MovePrecompileTo: &randomAccounts[2].addr,
+					},
+				},
+				Calls: []TransactionArgs{{
+					From:  &randomAccounts[0].addr,
+					To:    &randomAccounts[2].addr,
+					Input: hex2Bytes("0000000000000000000000000000000000000000000000000000000000000001"),
+				}, {
+					From:  &randomAccounts[0].addr,
+					To:    &sha256Address,
+					Input: hex2Bytes("0000000000000000000000000000000000000000000000000000000000000001"),
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xa58c",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0xec4916dd28fc4c10d78e287ca5d9cc51ee1ae73cbfde08c6b37324cbfaac8bc5",
+					GasUsed:     "0x52dc",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000001",
+					GasUsed:     "0x52b0",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		// Test ether transfers.
+		{
+			name: "transfer-logs",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{
+						Balance: newRPCBalance(big.NewInt(100)),
+						// Yul code that transfers 100 planck to address passed in calldata:
+						// object "Test" {
+						//    code {
+						//        let recipient := calldataload(0)
+						//        let value := 100
+						//        let success := call(gas(), recipient, value, 0, 0, 0, 0)
+						//        if eq(success, 0) {
+						//            revert(0, 0)
+						//        }
+						//    }
+						// }
+						Code: hex2Bytes("60003560646000a06000a0a4a65af16000a103601a576000a0fd5b505050"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From:  &accounts[0].addr,
+					To:    &randomAccounts[0].addr,
+					Value: (*hexutil.Big)(big.NewInt(50)),
+					Input: hex2Bytes(strings.TrimPrefix(fixedAccount.addr.String(), "Q")),
+				}},
+			}},
+			includeTransfers: &includeTransfers,
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xdc3e",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0xdc3e",
+					Logs: []log{{
+						Address: transferAddress,
+						Topics: []common.LogTopic{
+							transferTopic,
+							common.AddressToLogTopic(accounts[0].addr),
+							common.AddressToLogTopic(randomAccounts[0].addr),
+						},
+						Data:           hexutil.Bytes(common.BigToHash512(big.NewInt(50)).Bytes()),
+						BlockNumber:    hexutil.Uint64(11),
+						BlockTimestamp: hexutil.Uint64(0xa0),
+					}, {
+						Address: transferAddress,
+						Topics: []common.LogTopic{
+							transferTopic,
+							common.AddressToLogTopic(randomAccounts[0].addr),
+							common.AddressToLogTopic(fixedAccount.addr),
+						},
+						Data:           hexutil.Bytes(common.BigToHash512(big.NewInt(100)).Bytes()),
+						BlockNumber:    hexutil.Uint64(11),
+						BlockTimestamp: hexutil.Uint64(0xa0),
+						Index:          hexutil.Uint(1),
+					}},
+					Status: "0x1",
+				}},
+			}},
+		},
+		// Enable validation checks.
+		{
+			name: "validation-checks",
+			tag:  latest,
+			blocks: []simBlock{{
+				Calls: []TransactionArgs{{
+					From:  &accounts[2].addr,
+					To:    &cac,
+					Nonce: newUint64(2),
+				}},
+			}},
+			validation: &validation,
+			want:       nil,
+			expectErr:  &invalidTxError{Message: fmt.Sprintf("err: nonce too high: address %s, tx: 2 state: 0 (supplied gas 4712388)", accounts[2].addr), Code: errCodeNonceTooHigh},
+		},
+		// Contract sends tx in validation mode.
+		{
+			name: "validation-checks-from-contract",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
+						Balance: newRPCBalance(big.NewInt(209864080389678400)),
+						Code:    hex2Bytes("00"),
+						Nonce:   newUint64(1),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From:                 &randomAccounts[2].addr,
+					To:                   &cac,
+					Nonce:                newUint64(1),
+					MaxFeePerGas:         newInt(23313886416),
+					MaxPriorityFeePerGas: newInt(1),
+				}},
+			}},
+			validation: &validation,
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x5208",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x56d9daccf",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		// Successful validation
+		{
+			name: "validation-checks-success",
+			tag:  latest,
+			blocks: []simBlock{{
+				BlockOverrides: &override.BlockOverrides{
+					BaseFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+				},
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(big.NewInt(10000000))},
+				},
+				Calls: []TransactionArgs{{
+					From:         &randomAccounts[0].addr,
+					To:           &randomAccounts[1].addr,
+					Value:        (*hexutil.Big)(big.NewInt(1000)),
+					MaxFeePerGas: (*hexutil.Big)(big.NewInt(2)),
+				}},
+			}},
+			validation: &validation,
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x5208",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x1",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x5208",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		// Clear storage.
+		{
+			name: "clear-storage",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: {
+						Code: newBytes(genesis.Alloc[bab].Code),
+						StateDiff: &map[common.StorageKey]common.StorageValue64{
+							common.StorageKey(common.BigToHash512(big.NewInt(1))): common.BytesToStorageValue64([]byte{2}),
+							common.StorageKey(common.BigToHash512(big.NewInt(2))): common.BytesToStorageValue64([]byte{3}),
+						},
+					},
+					bab: {
+						State: &map[common.StorageKey]common.StorageValue64{
+							common.StorageKey(common.BigToHash512(big.NewInt(1))): common.BytesToStorageValue64([]byte{1}),
+						},
+					},
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+				}, {
+					From: &accounts[0].addr,
+					To:   &bab,
+				}},
+			}, {
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: {
+						State: &map[common.StorageKey]common.StorageValue64{
+							common.StorageKey(common.BigToHash512(big.NewInt(1))): common.BytesToStorageValue64([]byte{5}),
+						},
+					},
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xc542",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003",
+					GasUsed:     "0x62a1",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+					GasUsed:     "0x62a1",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}, {
+				Number:        "0xc",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x62a1",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x00000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000000",
+					GasUsed:     "0x62a1",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		{
+			name: "blockhash-opcode",
+			tag:  latest,
+			blocks: []simBlock{{
+				BlockOverrides: &override.BlockOverrides{
+					Number: (*hexutil.Big)(big.NewInt(12)),
+				},
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: {
+						Code: hex2Bytes("600035a0406000a1036010576000a0fd5b5050"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// Phantom block after base.
+					Input: uint512ToBytes(uint512.NewInt(11)),
+				}, {
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// Canonical block.
+					Input: uint512ToBytes(uint512.NewInt(8)),
+				}, {
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// base block.
+					Input: uint512ToBytes(uint512.NewInt(10)),
+				}},
+			}, {
+				BlockOverrides: &override.BlockOverrides{
+					Number: (*hexutil.Big)(big.NewInt(16)),
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// blocks[0]
+					Input: uint512ToBytes(uint512.NewInt(12)),
+				}, {
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// Phantom after blocks[0]
+					Input: uint512ToBytes(uint512.NewInt(13)),
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x0",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls:         []callRes{},
+			}, {
+				Number:        "0xc",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xf9e4",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x534c",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x",
+					GasUsed:     "0x534c",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+
+					ReturnValue: "0x",
+					GasUsed:     "0x534c",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}, {
+				Number:        "0xd",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x0",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls:         []callRes{},
+			}, {
+				Number:        "0xe",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x0",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls:         []callRes{},
+			}, {
+				Number:        "0xf",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x0",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls:         []callRes{},
+			}, {
+				Number:        "0x10",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xa698",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x",
+					GasUsed:     "0x534c",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+
+					ReturnValue: "0x",
+					GasUsed:     "0x534c",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+		{
+			name: "basefee-non-validation",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: {
+						// Yul code:
+						// object "Test" {
+						//    code {
+						//        // Get the gas price from the transaction
+						//        let gasPrice := gasprice()
+						//
+						//        // Get the base fee from the block
+						//        let baseFee := basefee()
+						//
+						//        // Store gasPrice and baseFee in memory
+						//        mstore(0x0, gasPrice)
+						//        mstore(0x40, baseFee)
+						//
+						//        // Return the data
+						//        return(0x0, 0x80)
+						//    }
+						// }
+						Code: hex2Bytes("3a48b060005260405260806000f3"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// 0 gas price
+				}, {
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// non-zero gas price
+					MaxPriorityFeePerGas: newInt(1),
+					MaxFeePerGas:         newInt(2),
+				},
+				},
+			}, {
+				BlockOverrides: &override.BlockOverrides{
+					BaseFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+				},
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// 0 gas price
+				}, {
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+					// non-zero gas price
+					MaxPriorityFeePerGas: newInt(1),
+					MaxFeePerGas:         newInt(2),
+				},
+				},
+			}, {
+				// Base fee should be 0 to zero even if it was set in previous block.
+				Calls: []TransactionArgs{{
+					From: &accounts[0].addr,
+					To:   &randomAccounts[2].addr,
+				}},
+			}},
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xa44e",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+					GasUsed:     "0x5227",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+					GasUsed:     "0x5227",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}, {
+				Number:        "0xc",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0xa44e",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x1",
+				Calls: []callRes{{
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+					GasUsed:     "0x5227",
+					Logs:        []log{},
+					Status:      "0x1",
+				}, {
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+					GasUsed:     "0x5227",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}, {
+				Number:        "0xd",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x5227",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x0",
+				Calls: []callRes{{
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+					GasUsed:     "0x5227",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		}, {
+			name: "basefee-validation-mode",
+			tag:  latest,
+			blocks: []simBlock{{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: {
+						// Yul code:
+						// object "Test" {
+						//    code {
+						//        // Get the gas price from the transaction
+						//        let gasPrice := gasprice()
+						//
+						//        // Get the base fee from the block
+						//        let baseFee := basefee()
+						//
+						//        // Store gasPrice and baseFee in memory
+						//        mstore(0x0, gasPrice)
+						//        mstore(0x40, baseFee)
+						//
+						//        // Return the data
+						//        return(0x0, 0x80)
+						//    }
+						// }
+						Code: hex2Bytes("3a48b060005260405260806000f3"),
+					},
+				},
+				Calls: []TransactionArgs{{
+					From:                 &accounts[0].addr,
+					To:                   &randomAccounts[2].addr,
+					MaxFeePerGas:         newInt(23313886416),
+					MaxPriorityFeePerGas: newInt(1),
+				}},
+			}},
+			validation: &validation,
+			want: []blockRes{{
+				Number:        "0xb",
+				GasLimit:      "0x47e7c4",
+				GasUsed:       "0x5227",
+				Miner:         coinbase,
+				BaseFeePerGas: "0x56d9daccf",
+				Calls: []callRes{{
+					ReturnValue: "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000056d9dacd00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000056d9daccf",
+					GasUsed:     "0x5227",
+					Logs:        []log{},
+					Status:      "0x1",
+				}},
+			}},
+		},
+	}
+
+	for _, tc := range testSuite {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := simOpts{BlockStateCalls: tc.blocks}
+			if tc.includeTransfers != nil && *tc.includeTransfers {
+				opts.TraceTransfers = true
+			}
+			if tc.validation != nil && *tc.validation {
+				opts.Validation = true
+			}
+			result, err := api.SimulateV1(t.Context(), opts, &tc.tag)
+			if tc.expectErr != nil {
+				if err == nil {
+					t.Fatalf("test %s: want error %v, have nothing", tc.name, tc.expectErr)
+				}
+				if !errors.Is(err, tc.expectErr) {
+					// Second try
+					if !reflect.DeepEqual(err, tc.expectErr) {
+						t.Errorf("test %s: error mismatch, want %v, have %v", tc.name, tc.expectErr, err)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("test %s: want no error, have %v", tc.name, err)
+			}
+			// Turn result into res-struct
+			var have []blockRes
+			resBytes, _ := json.Marshal(result)
+			if err := json.Unmarshal(resBytes, &have); err != nil {
+				t.Fatalf("failed to unmarshal result: %v", err)
+			}
+			if !reflect.DeepEqual(have, tc.want) {
+				t.Errorf("test %s, result mismatch, have\n%v\n, want\n%v\n", tc.name, have, tc.want)
+			}
+		})
+	}
+}
+
+func TestSimulateV1ChainLinkage(t *testing.T) {
+	var (
+		acc          = newTestAccount(t)
+		sender       = acc.addr
+		contractAddr = common.Address{0xaa, 0xaa}
+		recipient    = common.Address{0xbb, 0xbb}
+		gspec        = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: types.GenesisAlloc{
+				sender:       {Balance: big.NewInt(params.Quanta)},
+				contractAddr: {Code: common.Hex2Bytes("5f35405fa114600f575f5260405ff35b5fa0fd")},
+			},
+		}
+		signer = types.NewZondSigner(params.TestChainConfig.ChainID)
+	)
+	backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {
+		tx := types.MustSignNewTx(acc.wallet, signer, &types.DynamicFeeTx{
+			Nonce:     uint64(i),
+			GasFeeCap: b.BaseFee(),
+			Gas:       params.TxGas,
+			To:        &recipient,
+			Value:     big.NewInt(500),
+		})
+		b.AddTx(tx)
+	})
+
+	ctx := t.Context()
+	stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(ctx, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+	if err != nil {
+		t.Fatalf("failed to get state and header: %v", err)
+	}
+
+	sim := &simulator{
+		b:              backend,
+		state:          stateDB,
+		base:           baseHeader,
+		chainConfig:    backend.ChainConfig(),
+		gp:             new(core.GasPool).AddGas(math.MaxUint64),
+		traceTransfers: false,
+		validate:       false,
+		fullTx:         false,
+	}
+
+	var (
+		call1 = TransactionArgs{
+			From:  &sender,
+			To:    &recipient,
+			Value: (*hexutil.Big)(big.NewInt(1000)),
+		}
+		call2 = TransactionArgs{
+			From:  &sender,
+			To:    &recipient,
+			Value: (*hexutil.Big)(big.NewInt(2000)),
+		}
+		call3a = TransactionArgs{
+			From:  &sender,
+			To:    &contractAddr,
+			Input: uint512ToBytes(uint512.NewInt(baseHeader.Number.Uint64() + 1)),
+			Gas:   newUint64(1000000),
+		}
+		call3b = TransactionArgs{
+			From:  &sender,
+			To:    &contractAddr,
+			Input: uint512ToBytes(uint512.NewInt(baseHeader.Number.Uint64() + 2)),
+			Gas:   newUint64(1000000),
+		}
+		blocks = []simBlock{
+			{Calls: []TransactionArgs{call1}},
+			{Calls: []TransactionArgs{call2}},
+			{Calls: []TransactionArgs{call3a, call3b}},
+		}
+	)
+
+	results, err := sim.execute(ctx, blocks)
+	if err != nil {
+		t.Fatalf("simulation execution failed: %v", err)
+	}
+	require.Equal(t, 3, len(results), "expected 3 simulated blocks")
+
+	// Check linkages of simulated blocks:
+	// Verify that block2's parent hash equals block1's hash.
+	block1 := results[0].Block
+	block2 := results[1].Block
+	block3 := results[2].Block
+	require.Equal(t, block1.ParentHash(), baseHeader.Hash(), "parent hash of block1 should equal hash of base block")
+	require.Equal(t, block1.Hash(), block2.Header().ParentHash, "parent hash of block2 should equal hash of block1")
+	require.Equal(t, block2.Hash(), block3.Header().ParentHash, "parent hash of block3 should equal hash of block2")
+
+	// In block3, two calls were executed to our contract.
+	// The first call in block3 should return the blockhash for block1 (i.e. block1.Hash()),
+	// whereas the second call should return the blockhash for block2 (i.e. block2.Hash()).
+	require.Equal(t, block1.Hash().Bytes(), []byte(results[2].Calls[0].ReturnValue), "returned blockhash for block1 does not match")
+	require.Equal(t, block2.Hash().Bytes(), []byte(results[2].Calls[1].ReturnValue), "returned blockhash for block2 does not match")
+}
+
+func TestSimulateV1TxSender(t *testing.T) {
+	var (
+		sender    = common.Address{0xaa, 0xaa}
+		sender2   = common.Address{0xaa, 0xab}
+		sender3   = common.Address{0xaa, 0xac}
+		recipient = common.Address{0xbb, 0xbb}
+		gas       = hexutil.Uint64(21000)
+		nonce     = hexutil.Uint64(1)
+		gspec     = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: types.GenesisAlloc{
+				sender:  {Balance: big.NewInt(params.Quanta)},
+				sender2: {Balance: big.NewInt(params.Quanta)},
+				sender3: {Balance: big.NewInt(params.Quanta)},
+			},
+		}
+		ctx = t.Context()
+	)
+	backend := newTestBackend(t, 0, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+	stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(ctx, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+	if err != nil {
+		t.Fatalf("failed to get state and header: %v", err)
+	}
+
+	sim := &simulator{
+		b:              backend,
+		state:          stateDB,
+		base:           baseHeader,
+		chainConfig:    backend.ChainConfig(),
+		gp:             new(core.GasPool).AddGas(math.MaxUint64),
+		traceTransfers: false,
+		validate:       false,
+		fullTx:         true,
+	}
+
+	results, err := sim.execute(ctx, []simBlock{
+		{Calls: []TransactionArgs{
+			{From: &sender, To: &recipient, Value: (*hexutil.Big)(big.NewInt(1000))},
+			{From: &sender2, To: &recipient, Value: (*hexutil.Big)(big.NewInt(2000))},
+			{From: &sender3, To: &recipient, Value: (*hexutil.Big)(big.NewInt(3000))},
+		}},
+		{Calls: []TransactionArgs{
+			{From: &sender2, To: &recipient, Value: (*hexutil.Big)(big.NewInt(4000))},
+		}},
+		// Two calls that differ only in the sender have the same transaction hash.
+		{Calls: []TransactionArgs{
+			{From: &sender, To: &recipient, Gas: &gas, Nonce: &nonce},
+			{From: &sender3, To: &recipient, Gas: &gas, Nonce: &nonce},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("simulation execution failed: %v", err)
+	}
+	require.Len(t, results, 3, "expected 3 simulated blocks")
+	require.Len(t, results[0].Block.Transactions(), 3, "expected 3 transaction in simulated block")
+	require.Len(t, results[1].Block.Transactions(), 1, "expected 1 transaction in 2nd simulated block")
+	require.Len(t, results[2].Block.Transactions(), 2, "expected 2 transaction in 3rd simulated block")
+	enc, err := json.Marshal(results)
+	if err != nil {
+		t.Fatalf("failed to marshal results: %v", err)
+	}
+	type resultType struct {
+		Transactions []struct {
+			From common.Address `json:"from"`
+			Hash common.Hash512 `json:"hash"`
+		}
+	}
+	var summary []resultType
+	if err := json.Unmarshal(enc, &summary); err != nil {
+		t.Fatalf("failed to unmarshal results: %v", err)
+	}
+	require.Len(t, summary, 3, "expected 3 simulated blocks")
+	require.Len(t, summary[0].Transactions, 3, "expected 3 transaction in simulated block")
+	require.Equal(t, sender, summary[0].Transactions[0].From, "sender address mismatch")
+	require.Equal(t, sender2, summary[0].Transactions[1].From, "sender address mismatch")
+	require.Equal(t, sender3, summary[0].Transactions[2].From, "sender address mismatch")
+	require.Len(t, summary[1].Transactions, 1, "expected 1 transaction in simulated block")
+	require.Equal(t, sender2, summary[1].Transactions[0].From, "sender address mismatch")
+	require.Len(t, summary[2].Transactions, 2, "expected 2 transaction in 3rd simulated block")
+	require.Equal(t, summary[2].Transactions[0].Hash, summary[2].Transactions[1].Hash, "expected equal transaction hashes")
+	require.Equal(t, sender, summary[2].Transactions[0].From, "sender address mismatch")
+	require.Equal(t, sender3, summary[2].Transactions[1].From, "sender address mismatch")
+}
+
+// TestSimulateV1LogIndex checks that logs which are dropped because their call or call frame
+// failed do not use a log index, so the indices match the ones in receipts.
+func TestSimulateV1LogIndex(t *testing.T) {
+	t.Parallel()
+
+	var (
+		sender   = newAccounts(1)[0].addr
+		reverter = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000001"))
+		emitter  = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000002"))
+		outer    = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000003"))
+		invalid  = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000004"))
+		// PUSH0 PUSH0 LOG0 PUSH0 PUSH0 REVERT
+		reverterCode = hex2Bytes("5f5fc05f5ffd")
+		// PUSH0 PUSH0 LOG0 STOP
+		emitterCode = hex2Bytes("5f5fc000")
+		// LOG0, CALL(gas, reverter, 0, 0, 0, 0, 0) POP, LOG0, STOP
+		outerCode = hex2Bytes("5f5fc05f5f5f5f5f9f" + strings.TrimPrefix(reverter.Hex(), "Q") + "5af1505f5fc000")
+		// PUSH0 PUSH0 LOG0 INVALID
+		invalidCode = hex2Bytes("5f5fc0fe")
+		// INVALID uses all the gas of its call.
+		invalidGas = hexutil.Uint64(100_000)
+	)
+	gspec := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc:  types.GenesisAlloc{sender: {Balance: big.NewInt(params.Quanta)}},
+	}
+	for _, tc := range []struct {
+		name  string
+		calls []TransactionArgs
+		want  []uint
+	}{
+		{
+			name:  "failed call before a successful one",
+			calls: []TransactionArgs{{From: &sender, To: &reverter}, {From: &sender, To: &emitter}},
+			want:  []uint{0},
+		},
+		{
+			name:  "failed call without revert",
+			calls: []TransactionArgs{{From: &sender, To: &invalid, Gas: &invalidGas}, {From: &sender, To: &emitter}},
+			want:  []uint{0},
+		},
+		{
+			name:  "reverted inner frame",
+			calls: []TransactionArgs{{From: &sender, To: &outer}},
+			want:  []uint{0, 1},
+		},
+		{
+			name:  "indices continue across calls",
+			calls: []TransactionArgs{{From: &sender, To: &emitter}, {From: &sender, To: &reverter}, {From: &sender, To: &emitter}},
+			want:  []uint{0, 1},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+			stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(t.Context(), rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+			if err != nil {
+				t.Fatalf("failed to get state and header: %v", err)
+			}
+			sim := &simulator{
+				b:           backend,
+				state:       stateDB,
+				base:        baseHeader,
+				chainConfig: backend.ChainConfig(),
+				gp:          new(core.GasPool).AddGas(math.MaxUint64),
+			}
+			results, err := sim.execute(t.Context(), []simBlock{{
+				StateOverrides: &override.StateOverride{
+					reverter: override.OverrideAccount{Code: reverterCode},
+					emitter:  override.OverrideAccount{Code: emitterCode},
+					outer:    override.OverrideAccount{Code: outerCode},
+					invalid:  override.OverrideAccount{Code: invalidCode},
+				},
+				Calls: tc.calls,
+			}})
+			if err != nil {
+				t.Fatalf("simulation execution failed: %v", err)
+			}
+			require.Len(t, results, 1)
+			var have []uint
+			for _, call := range results[0].Calls {
+				for _, log := range call.Logs {
+					have = append(have, log.Index)
+				}
+			}
+			require.Equal(t, tc.want, have)
+		})
+	}
+}
+
+// TestSimulateV1ReceiptsEqualHash checks that the receipt of a call holds only the logs
+// of that call when an earlier call has the same transaction hash. Each case runs twice:
+// with equal hashes, and with a different gas limit in the last call, which changes its
+// hash but not its receipt, because the gas used is the same. Both runs must give the
+// same receipts root and bloom.
+func TestSimulateV1ReceiptsEqualHash(t *testing.T) {
+	t.Parallel()
+
+	var (
+		accounts = newAccounts(2)
+		sender1  = accounts[0].addr
+		sender2  = accounts[1].addr
+		emitter  = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000001"))
+		reverter = common.BytesToAddress(common.FromHex("0xc0de000000000000000000000000000000000002"))
+		// CALLER PUSH0 PUSH0 LOG1 STOP
+		emitterCode = hex2Bytes("335f5fc100")
+		// CALLER PUSH0 PUSH0 LOG1, then REVERT if CALLER is sender2, else STOP
+		reverterCode = hex2Bytes("335f5fc1339f" + strings.TrimPrefix(sender2.Hex(), "Q") + "14604b57005b5f5ffd")
+		gas          = hexutil.Uint64(100_000)
+	)
+
+	for _, tc := range []struct {
+		name   string
+		config *params.ChainConfig
+		// blocks returns the simulated blocks. The last call has the given gas limit.
+		blocks func(last *hexutil.Uint64) []simBlock
+		// lastStatus is the status of the last call.
+		lastStatus uint64
+	}{
+		{
+			name:   "one block",
+			config: params.TestChainConfig,
+			blocks: func(last *hexutil.Uint64) []simBlock {
+				return []simBlock{{Calls: []TransactionArgs{
+					{From: &sender1, To: &emitter, Gas: &gas},
+					{From: &sender2, To: &emitter, Gas: last},
+				}}}
+			},
+			lastStatus: types.ReceiptStatusSuccessful,
+		},
+		{
+			name:   "two blocks",
+			config: params.TestChainConfig,
+			blocks: func(last *hexutil.Uint64) []simBlock {
+				return []simBlock{
+					{Calls: []TransactionArgs{{From: &sender1, To: &emitter, Gas: &gas}}},
+					{Calls: []TransactionArgs{{From: &sender2, To: &emitter, Gas: last}}},
+				}
+			},
+			lastStatus: types.ReceiptStatusSuccessful,
+		},
+		{
+			name:   "second call reverts",
+			config: params.TestChainConfig,
+			blocks: func(last *hexutil.Uint64) []simBlock {
+				return []simBlock{{Calls: []TransactionArgs{
+					{From: &sender1, To: &reverter, Gas: &gas},
+					{From: &sender2, To: &reverter, Gas: last},
+				}}}
+			},
+			lastStatus: types.ReceiptStatusFailed,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gspec := &core.Genesis{
+				Config: tc.config,
+				Alloc: types.GenesisAlloc{
+					sender1: {Balance: big.NewInt(params.Quanta)},
+					sender2: {Balance: big.NewInt(params.Quanta)},
+				},
+			}
+			backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+			run := func(lastGas hexutil.Uint64) []*simBlockResult {
+				stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(t.Context(), rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+				if err != nil {
+					t.Fatalf("failed to get state and header: %v", err)
+				}
+				sim := &simulator{
+					b:           backend,
+					state:       stateDB,
+					base:        baseHeader,
+					chainConfig: backend.ChainConfig(),
+					gp:          new(core.GasPool).AddGas(math.MaxUint64),
+				}
+				blocks := tc.blocks(&lastGas)
+				blocks[0].StateOverrides = &override.StateOverride{
+					emitter:  override.OverrideAccount{Code: emitterCode},
+					reverter: override.OverrideAccount{Code: reverterCode},
+				}
+				results, err := sim.execute(t.Context(), blocks)
+				if err != nil {
+					t.Fatalf("simulation execution failed: %v", err)
+				}
+				return results
+			}
+			var (
+				equal   = run(100_000)
+				control = run(100_001)
+				hashes  = make(map[common.Hash512]struct{})
+			)
+			for i := range equal {
+				for _, tx := range equal[i].Block.Transactions() {
+					hashes[tx.Hash()] = struct{}{}
+				}
+				require.Equal(t, control[i].Block.ReceiptHash(), equal[i].Block.ReceiptHash(), "block %d receipts root", i)
+				require.Equal(t, control[i].Block.Bloom(), equal[i].Block.Bloom(), "block %d bloom", i)
+			}
+			require.Len(t, hashes, 1, "expected equal transaction hashes")
+			require.Len(t, equal[0].Calls[0].Logs, 1)
+			lastBlock := equal[len(equal)-1]
+			require.Equal(t, hexutil.Uint64(tc.lastStatus), lastBlock.Calls[len(lastBlock.Calls)-1].Status)
+		})
+	}
+}
+
+// TestSimulateV1NonceLimit checks that a call from a sender whose nonce is 2^64-1 fails in
+// both validation modes (EIP-2681), instead of wrapping the nonce when validation is off.
+func TestSimulateV1NonceLimit(t *testing.T) {
+	t.Parallel()
+
+	var (
+		accounts  = newAccounts(2)
+		sender    = accounts[0].addr
+		recipient = accounts[1].addr
+		maxNonce  = hexutil.Uint64(^uint64(0))
+	)
+	gspec := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc:  types.GenesisAlloc{sender: {Balance: big.NewInt(params.Quanta)}},
+	}
+	for _, validate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("validation=%v", validate), func(t *testing.T) {
+			backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+			stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(t.Context(), rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+			if err != nil {
+				t.Fatalf("failed to get state and header: %v", err)
+			}
+			sim := &simulator{
+				b:           backend,
+				state:       stateDB,
+				base:        baseHeader,
+				chainConfig: backend.ChainConfig(),
+				gp:          new(core.GasPool).AddGas(math.MaxUint64),
+				validate:    validate,
+			}
+			_, err = sim.execute(t.Context(), []simBlock{{
+				StateOverrides: &override.StateOverride{sender: override.OverrideAccount{Nonce: &maxNonce}},
+				Calls:          []TransactionArgs{{From: &sender, To: &recipient}},
+			}})
+			require.ErrorContains(t, err, core.ErrNonceMax.Error())
+		})
+	}
+}
+
+type account struct {
 	wallet wallet.Wallet
 	addr   common.Address
 }
 
-func newAccounts(n int) (accounts []Account) {
+func newAccounts(n int) (accounts []account) {
 	for range n {
 		wallet, _ := wallet.Generate(wallet.ML_DSA_87)
-		accounts = append(accounts, Account{wallet: wallet, addr: wallet.GetAddress()})
+		accounts = append(accounts, account{wallet: wallet, addr: wallet.GetAddress()})
 	}
-	slices.SortFunc(accounts, func(a, b Account) int { return a.addr.Cmp(b.addr) })
+	slices.SortFunc(accounts, func(a, b account) int { return a.addr.Cmp(b.addr) })
 	return accounts
+}
+
+func newTestAccount(t *testing.T) account {
+	// testWallet is a wallet to use for funding a tester account.
+	testWallet := testutil.LoadAccount(t, "alice").Wallet(t)
+	// testAddr is the QRL address of the tester account.
+	testAddr := testWallet.GetAddress()
+	return account{wallet: testWallet, addr: testAddr}
 }
 
 func newRPCBalance(balance *big.Int) **hexutil.Big {
@@ -989,8 +2610,24 @@ func newRPCBalance(balance *big.Int) **hexutil.Big {
 }
 
 func hex2Bytes(str string) *hexutil.Bytes {
-	rpcBytes := hexutil.Bytes(common.Hex2Bytes(str))
+	rpcBytes := hexutil.Bytes(common.FromHex(str))
 	return &rpcBytes
+}
+
+func newUint64(v uint64) *hexutil.Uint64 {
+	rpcUint64 := hexutil.Uint64(v)
+	return &rpcUint64
+}
+
+func newBytes(b []byte) *hexutil.Bytes {
+	rpcBytes := hexutil.Bytes(b)
+	return &rpcBytes
+}
+
+func uint512ToBytes(v *uint512.Int) *hexutil.Bytes {
+	b := v.Bytes64()
+	r := hexutil.Bytes(b[:])
+	return &r
 }
 
 func TestRPCMarshalBlock(t *testing.T) {
@@ -1048,7 +2685,7 @@ func TestRPCGetBlockOrHeader(t *testing.T) {
 		acc2Addr   = testutil.LoadAccount(t, "carol").AddressBytes(t)
 		genesis    = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				acc1Addr: {Balance: big.NewInt(params.Quanta)},
 				acc2Addr: {Balance: big.NewInt(params.Quanta)},
 			},
@@ -1342,7 +2979,7 @@ func setupReceiptBackend(t *testing.T, genBlocks int) (*testBackend, []common.Ha
 		contract   = common.MustParseAddress("Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000031ec7")
 		genesis    = &core.Genesis{
 			Config: &config,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				acc1Addr: {Balance: big.NewInt(params.Quanta)},
 				acc2Addr: {Balance: big.NewInt(params.Quanta)},
 				// receiptLogContractCode stores 0x12345678 in memory, emits
@@ -1479,7 +3116,7 @@ func TestSendRawTransactionRejectsNonEmptyExtraParams(t *testing.T) {
 	addr := common.Address(wallet.GetAddress())
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			addr: {Balance: big.NewInt(params.Quanta)},
 		},
 	}
@@ -1768,7 +3405,7 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 	})
 
 	t.Run("DoEstimateGas", func(t *testing.T) {
-		_, err := DoEstimateGas(t.Context(), backend, args, latest, nil, backend.RPCGasCap())
+		_, err := DoEstimateGas(t.Context(), backend, args, latest, nil, nil, backend.RPCGasCap())
 		if err == nil {
 			t.Fatal("expected timeout error from DoEstimateGas, got nil")
 		}
@@ -1802,13 +3439,13 @@ func TestStateOverrideConflictingStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overrides := StateOverride{
+	overrides := override.StateOverride{
 		common.Address{}: {
 			State:     &map[common.StorageKey]common.StorageValue64{},
 			StateDiff: &map[common.StorageKey]common.StorageValue64{},
 		},
 	}
-	err = overrides.Apply(statedb)
+	err = overrides.Apply(statedb, nil)
 	var rpcErr rpc.Error
 	if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32602 {
 		t.Fatalf("want RPC error -32602, have %v", err)
@@ -1997,5 +3634,45 @@ func TestGetStorageValues(t *testing.T) {
 	}, &latest)
 	if err == nil {
 		t.Fatal("expected error for exceeding slot limit")
+	}
+}
+
+func TestEstimateGasWithMovePrecompile(t *testing.T) {
+	t.Parallel()
+	// Initialize test accounts
+	var (
+		accounts = newAccounts(2)
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: types.GenesisAlloc{
+				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+			},
+		}
+	)
+	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+	api := NewBlockChainAPI(backend)
+	// Move SHA256 precompile (0x2) to a new address (0x100)
+	// and estimate gas for calling the moved precompile.
+	var (
+		sha256Addr    = common.BytesToAddress([]byte{0x2})
+		newSha256Addr = common.BytesToAddress([]byte{0x10, 0})
+		sha256Input   = hexutil.Bytes([]byte("hello"))
+		args          = TransactionArgs{
+			From: &accounts[0].addr,
+			To:   &newSha256Addr,
+			Data: &sha256Input,
+		}
+		overrides = &override.StateOverride{
+			sha256Addr: override.OverrideAccount{
+				MovePrecompileTo: &newSha256Addr,
+			},
+		}
+	)
+	gas, err := api.EstimateGas(t.Context(), args, nil, overrides, nil)
+	if err != nil {
+		t.Fatalf("EstimateGas failed: %v", err)
+	}
+	if gas != 21246 {
+		t.Fatalf("mismatched gas: %d, want 21246", gas)
 	}
 }

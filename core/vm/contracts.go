@@ -23,12 +23,14 @@ import (
 	"crypto/sha512"
 	"encoding/binary"
 	"errors"
+	"maps"
 	gomath "math"
 	"math/big"
 
 	pkgerrors "github.com/pkg/errors"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/math"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto"
 	"github.com/theQRL/go-qrl/params"
 	cryptomldsa87 "github.com/theQRL/go-qrllib/crypto/ml_dsa_87"
@@ -46,9 +48,12 @@ type PrecompiledContract interface {
 // trueWord is the template returned when a precompile verification succeeds.
 var trueWord = common.LeftPadBytes([]byte{1}, WordBytes)
 
+// PrecompiledContracts contains the precompiled contracts supported at the given fork.
+type PrecompiledContracts map[common.Address]PrecompiledContract
+
 // PrecompiledContractsZond contains the single set of pre-compiled QRL
 // contracts used in the Zond release.
-var PrecompiledContractsZond = map[common.Address]PrecompiledContract{
+var PrecompiledContractsZond = PrecompiledContracts{
 	common.BytesToAddress([]byte{1}): &depositroot{},
 	common.BytesToAddress([]byte{2}): &sha256hash{},
 	common.BytesToAddress([]byte{3}): &mldsa87Verify{},
@@ -69,7 +74,16 @@ func init() {
 	}
 }
 
-// ActivePrecompiles returns the precompiles enabled from Zond genesis. The
+func activePrecompiledContracts() PrecompiledContracts {
+	return PrecompiledContractsZond
+}
+
+// ActivePrecompiledContracts returns a copy of precompiled contracts enabled with the current configuration.
+func ActivePrecompiledContracts() PrecompiledContracts {
+	return maps.Clone(activePrecompiledContracts())
+}
+
+// ActivePrecompiles returns the precompile addresses enabled from Zond genesis. The
 // current protocol has no fork-dependent precompile sets.
 func ActivePrecompiles() []common.Address {
 	return PrecompiledAddressesZond
@@ -80,10 +94,13 @@ func ActivePrecompiles() []common.Address {
 // - the returned bytes,
 // - the _remaining_ gas,
 // - any error that occurred
-func RunPrecompiledContract(p PrecompiledContract, input []byte, suppliedGas uint64) (ret []byte, remainingGas uint64, err error) {
+func RunPrecompiledContract(p PrecompiledContract, input []byte, suppliedGas uint64, logger *tracing.Hooks) (ret []byte, remainingGas uint64, err error) {
 	gasCost := p.RequiredGas(input)
 	if suppliedGas < gasCost {
 		return nil, 0, ErrOutOfGas
+	}
+	if logger != nil && logger.OnGasChange != nil {
+		logger.OnGasChange(suppliedGas, suppliedGas-gasCost, tracing.GasChangeCallPrecompiledContract)
 	}
 	suppliedGas -= gasCost
 	output, err := p.Run(input)
@@ -503,7 +520,6 @@ func (c *dataCopy) Run(in []byte) ([]byte, error) {
 type bigModExp struct{}
 
 var (
-	big0    = big.NewInt(0)
 	big1    = big.NewInt(1)
 	big7    = big.NewInt(7)
 	big8    = big.NewInt(8)
