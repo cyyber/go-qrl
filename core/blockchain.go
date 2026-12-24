@@ -123,8 +123,11 @@ type CacheConfig struct {
 	TrieJournalDirectory string        // Directory path to the journal used for persisting trie data across node restarts
 	SnapshotLimit        int           // Memory allowance (MB) to use for caching snapshot entries in memory
 	Preimages            bool          // Whether to store preimage of trie key to the disk
-	StateHistory         uint64        // Number of blocks from head whose state histories are reserved.
 	StateScheme          string        // Scheme used to store qrl states and merkle tree nodes on top
+
+	// Number of blocks from the chain head for which state histories are retained.
+	// If set to 0, all state histories across the entire chain will be retained;
+	StateHistory uint64
 
 	SnapshotNoBuild bool // Whether the background generation is allowed
 	SnapshotWait    bool // Wait for snapshot construction on startup. TODO(karalabe): This is a dirty hack for testing, nuke it

@@ -76,7 +76,7 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 				nblob = common.CopyBytes(node.Blob)
 			}
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil, nil, nil, false))
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, NewNodeSetWithOrigin(nodes, nil), NewStateSetWithOrigin(nil, nil, nil, nil, false))
 	}
 	var layer layer
 	layer = emptyLayer()
@@ -117,7 +117,7 @@ func BenchmarkPersist(b *testing.B) {
 			)
 			nodes[common.Hash512{}][string(path)] = node
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil, nil, nil, false))
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, NewNodeSetWithOrigin(nodes, nil), NewStateSetWithOrigin(nil, nil, nil, nil, false))
 	}
 	for b.Loop() {
 		b.StopTimer()
@@ -155,7 +155,7 @@ func BenchmarkJournal(b *testing.B) {
 			)
 			nodes[common.Hash512{}][string(path)] = node
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil, nil, nil, false))
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, NewNodeSetWithOrigin(nodes, nil), NewStateSetWithOrigin(nil, nil, nil, nil, false))
 	}
 	var layer layer
 	layer = emptyLayer()
