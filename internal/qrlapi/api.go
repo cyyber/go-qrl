@@ -593,6 +593,22 @@ func (api *BlockChainAPI) GetBlockReceipts(ctx context.Context, blockNrOrHash rp
 		if block == nil {
 			return nil, errors.New("pending receipts is not available")
 		}
+		// Pending receipts are consensus-only and shared with the miner. Copy the
+		// receipts and logs before deriving fields for this RPC response.
+		pendingReceipts := receipts
+		receipts = make(types.Receipts, len(pendingReceipts))
+		for i, receipt := range pendingReceipts {
+			cpy := *receipt
+			cpy.Logs = make([]*types.Log, len(receipt.Logs))
+			for j, log := range receipt.Logs {
+				logCopy := *log
+				cpy.Logs[j] = &logCopy
+			}
+			receipts[i] = &cpy
+		}
+		if err := receipts.DeriveFields(api.b.ChainConfig(), block.Hash(), block.NumberU64(), block.Time(), block.BaseFee(), block.Transactions()); err != nil {
+			return nil, err
+		}
 	} else {
 		block, err = api.b.BlockByNumberOrHash(ctx, blockNrOrHash)
 		if block == nil || err != nil {

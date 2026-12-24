@@ -27,7 +27,6 @@ import (
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -188,22 +187,11 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 			} else {
 				receipt.Status = types.ReceiptStatusSuccessful
 			}
-			receipt.TxHash = tx.Hash()
 			receipt.GasUsed = msgResult.UsedGas
-			receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
-
-			// If the transaction created a contract, store the creation address in the receipt.
-			if msg.To == nil {
-				receipt.ContractAddress = crypto.CreateAddress(qrvm.TxContext.Origin, tx.Nonce())
-			}
 
 			// Set the receipt logs and create the bloom filter.
-			receipt.Logs = statedb.GetLogs(tx.Hash(), vmContext.BlockNumber.Uint64(), blockHash)
+			receipt.Logs = statedb.GetLogs(tx.Hash())
 			receipt.Bloom = types.CreateBloom(types.Receipts{receipt})
-			// These three are non-consensus fields:
-			//receipt.BlockHash
-			//receipt.BlockNumber
-			receipt.TransactionIndex = uint(txIndex)
 			receipts = append(receipts, receipt)
 		}
 
@@ -220,6 +208,9 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 	root, err := statedb.Commit(vmContext.BlockNumber.Uint64(), true)
 	if err != nil {
 		return nil, nil, NewError(ErrorQRVM, fmt.Errorf("could not commit state: %v", err))
+	}
+	if err := receipts.DeriveFields(chainConfig, blockHash, pre.Env.Number, pre.Env.Timestamp, vmContext.BaseFee, includedTxs); err != nil {
+		return nil, nil, NewError(ErrorQRVM, fmt.Errorf("could not derive receipt fields: %v", err))
 	}
 	execRs := &ExecutionResult{
 		StateRoot:   root,

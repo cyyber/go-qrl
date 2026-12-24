@@ -19,6 +19,7 @@ package core
 import (
 	"math"
 	"math/big"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -28,6 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/consensus/misc/eip1559"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -41,6 +43,79 @@ var txHashInError = regexp.MustCompile(`\[[^\]]+\]`)
 
 func normalizeStateProcessorError(err string) string {
 	return txHashInError.ReplaceAllString(err, "[<txhash>]")
+}
+
+// TestApplyTransactionReceiptFields checks that execution leaves metadata out of
+// mining receipts, while imported blocks get fully derived logs.
+func TestApplyTransactionReceiptFields(t *testing.T) {
+	for _, mode := range []string{"consensus", "derived"} {
+		t.Run(mode, func(t *testing.T) {
+			config := params.TestChainConfig
+			key := testutil.LoadAccount(t, "alice").Wallet(t)
+			from := key.GetAddress()
+			to := common.BytesToAddress([]byte{0xc0, 0xde})
+			statedb, err := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			statedb.SetBalance(from, big.NewInt(1_000_000_000))
+			statedb.SetCode(to, []byte{byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.LOG0), byte(vm.STOP)})
+			header := &types.Header{
+				Number: big.NewInt(1), Time: 1, GasLimit: 1_000_000,
+				BaseFee: big.NewInt(1),
+			}
+			blockHash := common.Hash512{1}
+			signer := types.NewZondSigner(config.ChainID)
+			blockContext := NewQRVMBlockContext(header, nil, new(common.Address))
+			qrvm := vm.NewQRVM(blockContext, vm.TxContext{}, statedb, config, vm.Config{})
+			gp := new(GasPool).AddGas(header.GasLimit)
+			var (
+				usedGas uint64
+				txs     []*types.Transaction
+				wants   types.Receipts
+			)
+			for i := range 2 {
+				tx := types.MustSignNewTx(key, signer, &types.DynamicFeeTx{
+					Nonce: uint64(i), To: &to, Gas: 100_000, GasTipCap: big.NewInt(1), GasFeeCap: big.NewInt(2),
+				})
+				msg, err := TransactionToMessage(tx, signer, header.BaseFee)
+				if err != nil {
+					t.Fatal(err)
+				}
+				statedb.SetTxContext(tx.Hash(), i)
+				receipt, err := applyTransaction(msg, gp, statedb, tx, &usedGas, qrvm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// Intrinsic gas, two PUSH1s and one empty LOG0.
+				const gasUsed = 21_000 + 6 + 375
+				want := &types.Receipt{
+					Type: types.DynamicFeeTxType, Status: types.ReceiptStatusSuccessful,
+					CumulativeGasUsed: uint64(i+1) * gasUsed,
+					GasUsed:           gasUsed,
+					Logs:              []*types.Log{{Address: to, BlockNumber: 1}}, // the QRVM sets the number
+				}
+				want.Bloom = types.CreateBloom(types.Receipts{want})
+				txs, wants = append(txs, tx), append(wants, want)
+				if mode == "derived" {
+					deriveFullReceipt(receipt, qrvm, statedb, header.Number, blockHash, tx)
+					if err := wants.DeriveFields(config, blockHash, 1, header.Time, header.BaseFee, txs); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if len(receipt.Logs) != 1 || len(receipt.Logs[0].Topics) != 0 || len(receipt.Logs[0].Data) != 0 {
+					t.Fatalf("receipt %d does not contain one empty LOG0: %+v", i, receipt.Logs)
+				}
+				// Empty topics and data have the same encoding whether nil or allocated.
+				have, haveLog := *receipt, *receipt.Logs[0]
+				haveLog.Topics, haveLog.Data = nil, nil
+				have.Logs = []*types.Log{&haveLog}
+				if !reflect.DeepEqual(&have, want) {
+					t.Fatalf("receipt %d mismatch:\nhave %+v, log %+v\nwant %+v, log %+v", i, have, haveLog, want, want.Logs[0])
+				}
+			}
+		})
+	}
 }
 
 // TestStateProcessorErrors tests the output from the 'core' errors
