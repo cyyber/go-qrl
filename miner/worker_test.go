@@ -79,7 +79,7 @@ func TestGenerateWorkStateReadFailure(t *testing.T) {
 			t.Fatalf("txpool.New failed: %v", err)
 		}
 		t.Cleanup(func() { txPool.Close() })
-		for i, err := range txPool.Add(pendingTxs, true, true) {
+		for i, err := range txPool.Add(pendingTxs, true) {
 			if err != nil {
 				t.Fatalf("failed to add transaction %d: %v", i, err)
 			}

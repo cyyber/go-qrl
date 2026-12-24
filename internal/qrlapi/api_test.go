@@ -524,7 +524,7 @@ func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 	panic("implement me")
 }
 func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
+	return b.txpool.Add([]*types.Transaction{signedTx}, false)[0]
 }
 func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
@@ -1489,7 +1489,7 @@ func TestSendRawTransactionRejectsNonEmptyExtraParams(t *testing.T) {
 
 	tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{
 		Nonce:     0,
-		GasTipCap: big.NewInt(0),
+		GasTipCap: big.NewInt(1),
 		GasFeeCap: big.NewInt(params.InitialBaseFee),
 		Gas:       params.TxGas,
 		To:        &common.Address{},
