@@ -133,6 +133,9 @@ type SubPool interface {
 	//
 	// The transactions can also be pre-filtered by the dynamic fee components to
 	// reduce allocations and load on downstream subsystems.
+	//
+	// The lists, and the transactions and fee values in them, may be shared
+	// with the subpool: callers must not modify them.
 	Pending(filter PendingFilter) map[common.Address][]*LazyTransaction
 
 	// SubscribeTransactions subscribes to new transaction events. The subscriber
