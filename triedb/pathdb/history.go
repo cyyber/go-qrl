@@ -26,6 +26,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 	"golang.org/x/exp/maps"
@@ -68,8 +69,9 @@ const (
 	slotIndexSize    = common.Hash512Length + 5   // The length of encoded slot index
 	historyMetaSize  = 9 + 2*common.Hash512Length // The length of encoded history meta
 
-	stateHistoryV1 = uint8(1) // initial version of 512-bit state history structure
-	stateHistoryV2 = uint8(2) // use the storage slot raw key as the identifier instead of the key hash
+	stateHistoryV1 = uint8(1)       // initial version of 512-bit state history structure
+	stateHistoryV2 = uint8(2)       // use the storage slot raw key as the identifier instead of the key hash
+	historyVersion = stateHistoryV2 // the default state history version
 )
 
 // Each state history entry is consisted of five elements:
@@ -258,9 +260,9 @@ func newHistory(root common.Hash512, parent common.Hash512, block uint64, accoun
 		slices.SortFunc(slist, common.Hash512.Cmp)
 		storageList[addr] = slist
 	}
-	version := stateHistoryV1
-	if rawStorageKey {
-		version = stateHistoryV2
+	version := historyVersion
+	if !rawStorageKey {
+		version = stateHistoryV1
 	}
 	return &history{
 		meta: &meta{
@@ -274,6 +276,35 @@ func newHistory(root common.Hash512, parent common.Hash512, block uint64, accoun
 		storages:    storages,
 		storageList: storageList,
 	}
+}
+
+// stateSet returns the state set, keyed by the hash of the account address
+// and the hash of the storage slot key.
+func (h *history) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[common.Hash512][]byte) {
+	var (
+		buff     = crypto.NewKeccak512State()
+		accounts = make(map[common.Hash512][]byte)
+		storages = make(map[common.Hash512]map[common.Hash512][]byte)
+	)
+	for addr, blob := range h.accounts {
+		addrHash := crypto.HashData512(buff, addr.Bytes())
+		accounts[addrHash] = blob
+
+		storage, exist := h.storages[addr]
+		if !exist {
+			continue
+		}
+		if h.meta.version == stateHistoryV1 {
+			storages[addrHash] = storage
+		} else {
+			subset := make(map[common.Hash512][]byte)
+			for key, slot := range storage {
+				subset[crypto.HashData512(buff, key.Bytes())] = slot
+			}
+			storages[addrHash] = subset
+		}
+	}
+	return accounts, storages
 }
 
 // encode serializes the state history and returns four byte streams represent
