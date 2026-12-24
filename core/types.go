@@ -17,6 +17,7 @@
 package core
 
 import (
+	"context"
 	"sync/atomic"
 
 	"github.com/theQRL/go-qrl/core/state"
@@ -49,5 +50,5 @@ type Processor interface {
 	// Process processes the state changes according to the QRL rules by running
 	// the transaction messages using the statedb and applying any rewards to the
 	// processor (coinbase).
-	Process(block *types.Block, statedb *state.StateDB, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error)
+	Process(ctx context.Context, block *types.Block, statedb *state.StateDB, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error)
 }
