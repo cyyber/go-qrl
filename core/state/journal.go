@@ -111,7 +111,8 @@ type (
 	storageChange struct {
 		account   *common.Address
 		key       common.Hash512
-		prevvalue *common.StorageValue64
+		prevvalue common.StorageValue64
+		origvalue common.StorageValue64
 	}
 	codeChange struct {
 		account            *common.Address
@@ -223,7 +224,7 @@ func (ch codeChange) copy() journalEntry {
 }
 
 func (ch storageChange) revert(s *StateDB) {
-	s.getStateObject(*ch.account).setState(ch.key, ch.prevvalue)
+	s.getStateObject(*ch.account).setState(ch.key, ch.prevvalue, ch.origvalue)
 }
 
 func (ch storageChange) dirtied() *common.Address {
