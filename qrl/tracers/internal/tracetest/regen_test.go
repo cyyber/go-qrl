@@ -23,6 +23,7 @@ import (
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -491,8 +492,7 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 	if err != nil {
 		t.Fatalf("new tracer %s: %v", tracerName, err)
 	}
-	statedb.SetLogger(tracer.Hooks)
-	qrvm := vm.NewQRVM(blockCtx, txCtx, statedb, genesis.Config, vm.Config{Tracer: tracer.Hooks})
+	qrvm := vm.NewQRVM(blockCtx, txCtx, state.NewHookedState(statedb, tracer.Hooks), genesis.Config, vm.Config{Tracer: tracer.Hooks})
 	msg, err := core.TransactionToMessage(tx, signer, nil)
 	if err != nil {
 		t.Fatalf("TransactionToMessage(%s): %v", scenario, err)

@@ -109,7 +109,6 @@ func flatCallTracerTestRunner(tracerName string, filename string, dirPath string
 		return fmt.Errorf("failed to create call tracer: %v", err)
 	}
 
-	statedb.SetLogger(tracer.Hooks)
 	qrvm := vm.NewQRVM(context, txContext, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
 
 	msg, err := core.TransactionToMessage(tx, signer, nil)
