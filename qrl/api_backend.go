@@ -92,7 +92,7 @@ func (b *QRLAPIBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumb
 	}
 	var bn uint64
 	if number == rpc.EarliestBlockNumber {
-		bn = b.qrl.blockchain.HistoryPruningCutoff()
+		bn = b.HistoryPruningCutoff()
 	} else {
 		bn = uint64(number)
 	}
@@ -150,10 +150,10 @@ func (b *QRLAPIBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumbe
 	}
 	bn := uint64(number) // the resolved number
 	if number == rpc.EarliestBlockNumber {
-		bn = b.qrl.blockchain.HistoryPruningCutoff()
+		bn = b.HistoryPruningCutoff()
 	}
 	block := b.qrl.blockchain.GetBlockByNumber(bn)
-	if block == nil && bn < b.qrl.blockchain.HistoryPruningCutoff() {
+	if block == nil && bn < b.HistoryPruningCutoff() {
 		return nil, &qrlconfig.PrunedHistoryError{}
 	}
 	return block, nil
@@ -165,7 +165,7 @@ func (b *QRLAPIBackend) BlockByHash(ctx context.Context, hash common.Hash512) (*
 		return nil, nil
 	}
 	block := b.qrl.blockchain.GetBlock(hash, *number)
-	if block == nil && *number < b.qrl.blockchain.HistoryPruningCutoff() {
+	if block == nil && *number < b.HistoryPruningCutoff() {
 		return nil, &qrlconfig.PrunedHistoryError{}
 	}
 	return block, nil
@@ -178,7 +178,7 @@ func (b *QRLAPIBackend) GetBody(ctx context.Context, hash common.Hash512, number
 	}
 	body := b.qrl.blockchain.GetBody(hash)
 	if body == nil {
-		if uint64(number) < b.qrl.blockchain.HistoryPruningCutoff() {
+		if uint64(number) < b.HistoryPruningCutoff() {
 			return nil, &qrlconfig.PrunedHistoryError{}
 		}
 		return nil, errors.New("block body not found")
@@ -202,7 +202,7 @@ func (b *QRLAPIBackend) BlockByNumberOrHash(ctx context.Context, blockNrOrHash r
 		}
 		block := b.qrl.blockchain.GetBlock(hash, header.Number.Uint64())
 		if block == nil {
-			if header.Number.Uint64() < b.qrl.blockchain.HistoryPruningCutoff() {
+			if header.Number.Uint64() < b.HistoryPruningCutoff() {
 				return nil, &qrlconfig.PrunedHistoryError{}
 			}
 			return nil, errors.New("header found, but block body is missing")
@@ -265,7 +265,8 @@ func (b *QRLAPIBackend) StateAndHeaderByNumberOrHash(ctx context.Context, blockN
 }
 
 func (b *QRLAPIBackend) HistoryPruningCutoff() uint64 {
-	return b.qrl.blockchain.HistoryPruningCutoff()
+	bn, _ := b.qrl.blockchain.HistoryPruningCutoff()
+	return bn
 }
 
 func (b *QRLAPIBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {

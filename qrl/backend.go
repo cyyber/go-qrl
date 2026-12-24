@@ -150,13 +150,18 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	engine := qrlconfig.CreateConsensusEngine()
 
 	// Validate history pruning configuration.
-	var historyPruningCutoff uint64
+	var (
+		cutoffNumber uint64
+		cutoffHash   common.Hash512
+	)
 	if config.HistoryMode == qrlconfig.PostMergeHistory {
 		prunecfg, ok := qrlconfig.HistoryPrunePoints[genesisHash]
 		if !ok {
 			return nil, fmt.Errorf("no history pruning point is defined for genesis %x", genesisHash)
 		}
-		historyPruningCutoff = prunecfg.BlockNumber
+		cutoffNumber = prunecfg.BlockNumber
+		cutoffHash = prunecfg.BlockHash
+		log.Info("Chain cutoff configured", "number", cutoffNumber, "hash", cutoffHash)
 	}
 
 	// Set networkID to chainID by default.
@@ -201,16 +206,17 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			EnablePreimageRecording: config.EnablePreimageRecording,
 		}
 		cacheConfig = &core.CacheConfig{
-			TrieCleanLimit:       config.TrieCleanCache,
-			TrieCleanNoPrefetch:  config.NoPrefetch,
-			TrieDirtyLimit:       config.TrieDirtyCache,
-			TrieDirtyDisabled:    config.NoPruning,
-			TrieTimeLimit:        config.TrieTimeout,
-			SnapshotLimit:        config.SnapshotCache,
-			Preimages:            config.Preimages,
-			StateHistory:         config.StateHistory,
-			StateScheme:          scheme,
-			HistoryPruningCutoff: historyPruningCutoff,
+			TrieCleanLimit:             config.TrieCleanCache,
+			TrieCleanNoPrefetch:        config.NoPrefetch,
+			TrieDirtyLimit:             config.TrieDirtyCache,
+			TrieDirtyDisabled:          config.NoPruning,
+			TrieTimeLimit:              config.TrieTimeout,
+			SnapshotLimit:              config.SnapshotCache,
+			Preimages:                  config.Preimages,
+			StateHistory:               config.StateHistory,
+			StateScheme:                scheme,
+			HistoryPruningCutoffNumber: cutoffNumber,
+			HistoryPruningCutoffHash:   cutoffHash,
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)
