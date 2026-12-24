@@ -31,8 +31,9 @@ import (
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
+	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"github.com/theQRL/go-qrl/trie/triestate"
+	"github.com/theQRL/go-qrl/triedb/database"
 )
 
 var (
@@ -59,12 +60,6 @@ var (
 	memcacheCommitBytesMeter = metrics.NewRegisteredMeter("hashdb/memcache/commit/bytes", nil)
 )
 
-// ChildResolver defines the required method to decode the provided
-// trie node and iterate the children on top.
-type ChildResolver interface {
-	ForEach(node []byte, onChild func(common.Hash512))
-}
-
 // Config contains the settings for database.
 type Config struct {
 	CleanCacheSize int // Maximum memory allowance (in bytes) for caching clean nodes
@@ -83,9 +78,7 @@ var Defaults = &Config{
 // the disk database. The aim is to accumulate trie writes in-memory and only
 // periodically flush a couple tries to disk, garbage collecting the remainder.
 type Database struct {
-	diskdb   qrldb.Database // Persistent storage for matured trie nodes
-	resolver ChildResolver  // The handler to resolve children of nodes
-
+	diskdb  qrldb.Database                 // Persistent storage for matured trie nodes
 	cleans  *fastcache.Cache               // GC friendly memory cache of clean node RLPs
 	dirties map[common.Hash512]*cachedNode // Data and references relationships of dirty trie nodes
 	oldest  common.Hash512                 // Oldest tracked node, flush-list head
@@ -123,15 +116,15 @@ var cachedNodeSize = int(reflect.TypeFor[cachedNode]().Size())
 // forChildren invokes the callback for all the tracked children of this node,
 // both the implicit ones from inside the node as well as the explicit ones
 // from outside the node.
-func (n *cachedNode) forChildren(resolver ChildResolver, onChild func(hash common.Hash512)) {
+func (n *cachedNode) forChildren(onChild func(hash common.Hash512)) {
 	for child := range n.external {
 		onChild(child)
 	}
-	resolver.ForEach(n.node, onChild)
+	trie.ForGatherChildren(n.node, onChild)
 }
 
 // New initializes the hash-based node database.
-func New(diskdb qrldb.Database, config *Config, resolver ChildResolver) *Database {
+func New(diskdb qrldb.Database, config *Config) *Database {
 	if config == nil {
 		config = Defaults
 	}
@@ -140,10 +133,9 @@ func New(diskdb qrldb.Database, config *Config, resolver ChildResolver) *Databas
 		cleans = fastcache.New(config.CleanCacheSize)
 	}
 	return &Database{
-		diskdb:   diskdb,
-		resolver: resolver,
-		cleans:   cleans,
-		dirties:  make(map[common.Hash512]*cachedNode),
+		diskdb:  diskdb,
+		cleans:  cleans,
+		dirties: make(map[common.Hash512]*cachedNode),
 	}
 }
 
@@ -162,7 +154,7 @@ func (db *Database) insert(hash common.Hash512, node []byte) {
 		node:      node,
 		flushPrev: db.newest,
 	}
-	entry.forChildren(db.resolver, func(child common.Hash512) {
+	entry.forChildren(func(child common.Hash512) {
 		if c := db.dirties[child]; c != nil {
 			c.parents++
 		}
@@ -315,7 +307,7 @@ func (db *Database) dereference(hash common.Hash512) {
 			db.dirties[node.flushNext].flushPrev = node.flushPrev
 		}
 		// Dereference all children and delete the node
-		node.forChildren(db.resolver, func(child common.Hash512) {
+		node.forChildren(func(child common.Hash512) {
 			db.dereference(child)
 		})
 		delete(db.dirties, hash)
@@ -464,7 +456,7 @@ func (db *Database) commit(hash common.Hash512, batch qrldb.Batch, uncacher *cle
 	var err error
 
 	// Dereference all children and delete the node
-	node.forChildren(db.resolver, func(child common.Hash512) {
+	node.forChildren(func(child common.Hash512) {
 		if err == nil {
 			err = db.commit(child, batch, uncacher)
 		}
@@ -548,7 +540,7 @@ func (db *Database) Initialized(genesisRoot common.Hash512) bool {
 
 // Update inserts the dirty nodes in provided nodeset into database and link the
 // account trie with multiple storage tries if necessary.
-func (db *Database) Update(root common.Hash512, parent common.Hash512, block uint64, nodes *trienode.MergedNodeSet, states *triestate.Set) error {
+func (db *Database) Update(root common.Hash512, parent common.Hash512, block uint64, nodes *trienode.MergedNodeSet) error {
 	// Ensure the parent state is present and signal a warning if not.
 	if parent != types.EmptyRootHash {
 		if blob, _ := db.node(parent); len(blob) == 0 {
@@ -623,14 +615,9 @@ func (db *Database) Close() error {
 	return nil
 }
 
-// Scheme returns the node scheme used in the database.
-func (db *Database) Scheme() string {
-	return rawdb.HashScheme
-}
-
-// Reader retrieves a node reader belonging to the given state root.
-// An error will be returned if the requested state is not available.
-func (db *Database) Reader(root common.Hash512) (*reader, error) {
+// NodeReader returns a reader for accessing trie nodes within the specified state.
+// An error will be returned if the specified state is not available.
+func (db *Database) NodeReader(root common.Hash512) (database.NodeReader, error) {
 	if _, err := db.node(root); err != nil {
 		return nil, fmt.Errorf("state %#x is not available, %v", root, err)
 	}
@@ -647,4 +634,10 @@ type reader struct {
 func (reader *reader) Node(owner common.Hash512, path []byte, hash common.Hash512) ([]byte, error) {
 	blob, _ := reader.db.node(hash)
 	return blob, nil
+}
+
+// StateReader returns a reader that allows access to the state data associated
+// with the specified state.
+func (db *Database) StateReader(root common.Hash512) (database.StateReader, error) {
+	return nil, errors.New("not implemented")
 }
