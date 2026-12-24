@@ -23,6 +23,7 @@ import (
 	"crypto/sha512"
 	"encoding/binary"
 	"errors"
+	"maps"
 	gomath "math"
 	"math/big"
 
@@ -47,9 +48,12 @@ type PrecompiledContract interface {
 // trueWord is the template returned when a precompile verification succeeds.
 var trueWord = common.LeftPadBytes([]byte{1}, WordBytes)
 
+// PrecompiledContracts contains the precompiled contracts supported at the given fork.
+type PrecompiledContracts map[common.Address]PrecompiledContract
+
 // PrecompiledContractsZond contains the single set of pre-compiled QRL
 // contracts used in the Zond release.
-var PrecompiledContractsZond = map[common.Address]PrecompiledContract{
+var PrecompiledContractsZond = PrecompiledContracts{
 	common.BytesToAddress([]byte{1}): &depositroot{},
 	common.BytesToAddress([]byte{2}): &sha256hash{},
 	common.BytesToAddress([]byte{3}): &mldsa87Verify{},
@@ -70,7 +74,16 @@ func init() {
 	}
 }
 
-// ActivePrecompiles returns the precompiles enabled from Zond genesis. The
+func activePrecompiledContracts() PrecompiledContracts {
+	return PrecompiledContractsZond
+}
+
+// ActivePrecompiledContracts returns a copy of precompiled contracts enabled with the current configuration.
+func ActivePrecompiledContracts() PrecompiledContracts {
+	return maps.Clone(activePrecompiledContracts())
+}
+
+// ActivePrecompiles returns the precompile addresses enabled from Zond genesis. The
 // current protocol has no fork-dependent precompile sets.
 func ActivePrecompiles() []common.Address {
 	return PrecompiledAddressesZond

@@ -898,9 +898,6 @@ func (api *API) TraceCall(ctx context.Context, args qrlapi.TransactionArgs, bloc
 	vmctx := core.NewQRVMBlockContext(h, api.chainContext(ctx), nil)
 	// Apply the customization rules if required.
 	if config != nil {
-		if err := config.StateOverrides.Apply(statedb); err != nil {
-			return nil, err
-		}
 		if config.BlockOverrides != nil && config.BlockOverrides.Number != nil && config.BlockOverrides.Number.ToInt().Uint64() == h.Number.Uint64()+1 {
 			// Overriding the block number to n+1 is a common way for wallets to
 			// simulate transactions, however without the following fix, a contract
@@ -913,16 +910,26 @@ func (api *API) TraceCall(ctx context.Context, args qrlapi.TransactionArgs, bloc
 			h.Number.Add(h.Number, big.NewInt(1))
 		}
 		config.BlockOverrides.Apply(&vmctx)
+
+		precompiles := vm.ActivePrecompiledContracts()
+		if err := config.StateOverrides.Apply(statedb, precompiles); err != nil {
+			return nil, err
+		}
 	}
 	// Execute the trace
 	if err := args.CallDefaults(api.backend.RPCGasCap(), vmctx.BaseFee, api.backend.ChainConfig().ChainID); err != nil {
 		return nil, err
 	}
 	var (
-		msg         = args.ToMessage(vmctx.BaseFee)
+		msg         = args.ToMessage(vmctx.BaseFee, true, true)
 		tx          = args.ToTransaction()
 		traceConfig *TraceConfig
 	)
+	// Lower the basefee to 0 to avoid breaking QRVM
+	// invariants (basefee < feecap).
+	if msg.GasPrice.Sign() == 0 {
+		vmctx.BaseFee = new(big.Int)
+	}
 	if config != nil {
 		traceConfig = &config.TraceConfig
 	}

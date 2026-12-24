@@ -319,9 +319,9 @@ func (o BlockOverrides) MarshalJSON() ([]byte, error) {
 		Number   *hexutil.Big    `json:"number,omitempty"`
 		Time     hexutil.Uint64  `json:"time,omitempty"`
 		GasLimit hexutil.Uint64  `json:"gasLimit,omitempty"`
-		Coinbase *common.Address `json:"coinbase,omitempty"`
-		Random   *common.Hash512 `json:"random,omitempty"`
-		BaseFee  *hexutil.Big    `json:"baseFee,omitempty"`
+		Coinbase *common.Address `json:"feeRecipient,omitempty"`
+		Random   *common.Hash512 `json:"prevRandao,omitempty"`
+		BaseFee  *hexutil.Big    `json:"baseFeePerGas,omitempty"`
 	}
 
 	output := override{

@@ -58,7 +58,7 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 		t.Fatalf("can't create new node: %v", err)
 	}
 	// Create QRL Service
-	config := &qrlconfig.Config{Genesis: genesis}
+	config := &qrlconfig.Config{Genesis: genesis, RPCGasCap: 1000000}
 	qrlservice, err := qrlsvc.New(n, config)
 	if err != nil {
 		t.Fatalf("can't create new qrl service: %v", err)
@@ -548,7 +548,7 @@ func TestBlockOverridesMarshal(t *testing.T) {
 			bo: BlockOverrides{
 				Coinbase: coinbase,
 			},
-			want: `{"coinbase":"Q11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"}`,
+			want: `{"feeRecipient":"Q11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"}`,
 		},
 		{
 			bo: BlockOverrides{
@@ -557,7 +557,7 @@ func TestBlockOverridesMarshal(t *testing.T) {
 				GasLimit: 4,
 				BaseFee:  big.NewInt(5),
 			},
-			want: `{"number":"0x1","time":"0x3","gasLimit":"0x4","baseFee":"0x5"}`,
+			want: `{"number":"0x1","time":"0x3","gasLimit":"0x4","baseFeePerGas":"0x5"}`,
 		},
 	} {
 		marshalled, err := json.Marshal(&tt.bo)
