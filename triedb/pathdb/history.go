@@ -26,9 +26,9 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/trie/triestate"
 	"golang.org/x/exp/maps"
 )
 
@@ -69,7 +69,9 @@ const (
 	slotIndexSize    = common.Hash512Length + 5   // The length of encoded slot index
 	historyMetaSize  = 9 + 2*common.Hash512Length // The length of encoded history meta
 
-	stateHistoryVersion = uint8(1) // 512-bit state history structure.
+	stateHistoryV1 = uint8(1)       // initial version of 512-bit state history structure
+	stateHistoryV2 = uint8(2)       // use the storage slot raw key as the identifier instead of the key hash
+	historyVersion = stateHistoryV2 // the default state history version
 )
 
 // Each state history entry is consisted of five elements:
@@ -170,15 +172,18 @@ func (i *accountIndex) decode(blob []byte) {
 
 // slotIndex describes the metadata belonging to a storage slot.
 type slotIndex struct {
-	hash   common.Hash512 // The hash of slot key
-	length uint8          // The length of storage slot, up to 64 bytes defined in protocol
-	offset uint32         // The offset of item in storage slot data table
+	// the identifier of the storage slot. Specifically
+	// in v1, it's the hash of the raw storage slot key (64 bytes);
+	// in v2, it's the raw storage slot key (64 bytes);
+	id     common.Hash512
+	length uint8  // The length of storage slot, up to 64 bytes defined in protocol
+	offset uint32 // The offset of item in storage slot data table
 }
 
 // encode packs slot index into byte stream.
 func (i *slotIndex) encode() []byte {
 	var buf [slotIndexSize]byte
-	copy(buf[:common.Hash512Length], i.hash.Bytes())
+	copy(buf[:common.Hash512Length], i.id.Bytes())
 	buf[common.Hash512Length] = i.length
 	binary.BigEndian.PutUint32(buf[common.Hash512Length+1:], i.offset)
 	return buf[:]
@@ -186,7 +191,7 @@ func (i *slotIndex) encode() []byte {
 
 // decode unpack slot index from the byte stream.
 func (i *slotIndex) decode(blob []byte) {
-	i.hash = common.BytesToHash512(blob[:common.Hash512Length])
+	i.id = common.BytesToHash512(blob[:common.Hash512Length])
 	i.length = blob[common.Hash512Length]
 	i.offset = binary.BigEndian.Uint32(blob[common.Hash512Length+1:])
 }
@@ -215,7 +220,7 @@ func (m *meta) decode(blob []byte) error {
 		return errors.New("no version tag")
 	}
 	switch blob[0] {
-	case stateHistoryVersion:
+	case stateHistoryV1, stateHistoryV2:
 		if len(blob) != historyMetaSize {
 			return fmt.Errorf("invalid state history meta, len: %d", len(blob))
 		}
@@ -243,30 +248,63 @@ type history struct {
 }
 
 // newHistory constructs the state history object with provided state change set.
-func newHistory(root common.Hash512, parent common.Hash512, block uint64, states *triestate.Set) *history {
+func newHistory(root common.Hash512, parent common.Hash512, block uint64, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte, rawStorageKey bool) *history {
 	var (
-		accountList = maps.Keys(states.Accounts)
+		accountList = maps.Keys(accounts)
 		storageList = make(map[common.Address][]common.Hash512)
 	)
 	slices.SortFunc(accountList, common.Address.Cmp)
 
-	for addr, slots := range states.Storages {
+	for addr, slots := range storages {
 		slist := maps.Keys(slots)
 		slices.SortFunc(slist, common.Hash512.Cmp)
 		storageList[addr] = slist
 	}
+	version := historyVersion
+	if !rawStorageKey {
+		version = stateHistoryV1
+	}
 	return &history{
 		meta: &meta{
-			version: stateHistoryVersion,
+			version: version,
 			parent:  parent,
 			root:    root,
 			block:   block,
 		},
-		accounts:    states.Accounts,
+		accounts:    accounts,
 		accountList: accountList,
-		storages:    states.Storages,
+		storages:    storages,
 		storageList: storageList,
 	}
+}
+
+// stateSet returns the state set, keyed by the hash of the account address
+// and the hash of the storage slot key.
+func (h *history) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[common.Hash512][]byte) {
+	var (
+		buff     = crypto.NewKeccak512State()
+		accounts = make(map[common.Hash512][]byte)
+		storages = make(map[common.Hash512]map[common.Hash512][]byte)
+	)
+	for addr, blob := range h.accounts {
+		addrHash := crypto.HashData512(buff, addr.Bytes())
+		accounts[addrHash] = blob
+
+		storage, exist := h.storages[addr]
+		if !exist {
+			continue
+		}
+		if h.meta.version == stateHistoryV1 {
+			storages[addrHash] = storage
+		} else {
+			subset := make(map[common.Hash512][]byte)
+			for key, slot := range storage {
+				subset[crypto.HashData512(buff, key.Bytes())] = slot
+			}
+			storages[addrHash] = subset
+		}
+	}
+	return accounts, storages
 }
 
 // encode serializes the state history and returns four byte streams represent
@@ -290,7 +328,7 @@ func (h *history) encode() ([]byte, []byte, []byte, []byte) {
 			// Encode storage slots in order
 			for _, slotHash := range h.storageList[addr] {
 				sIndex := slotIndex{
-					hash:   slotHash,
+					id:     slotHash,
 					length: uint8(len(slots[slotHash])),
 					offset: uint32(len(storageData)),
 				}
@@ -378,7 +416,7 @@ func (r *decoder) readAccount(pos int) (accountIndex, []byte, error) {
 // readStorage parses the storage slots from the byte stream with specified account.
 func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[common.Hash512][]byte, error) {
 	var (
-		last    common.Hash512
+		last    *common.Hash512
 		list    []common.Hash512
 		storage = make(map[common.Hash512][]byte)
 	)
@@ -402,8 +440,10 @@ func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[comm
 		}
 		index.decode(r.storageIndexes[start:end])
 
-		if bytes.Compare(last.Bytes(), index.hash.Bytes()) >= 0 {
-			return nil, nil, errors.New("storage slot is not in order")
+		if last != nil {
+			if bytes.Compare(last.Bytes(), index.id.Bytes()) >= 0 {
+				return nil, nil, fmt.Errorf("storage slot is not in order, last: %x, current: %x", *last, index.id)
+			}
 		}
 		if index.offset != r.lastSlotDataRead {
 			return nil, nil, errors.New("storage data buffer is gapped")
@@ -412,10 +452,10 @@ func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[comm
 		if uint32(len(r.storageData)) < sEnd {
 			return nil, nil, errors.New("storage data buffer is corrupted")
 		}
-		storage[index.hash] = r.storageData[r.lastSlotDataRead:sEnd]
-		list = append(list, index.hash)
+		storage[index.id] = r.storageData[r.lastSlotDataRead:sEnd]
+		list = append(list, index.id)
 
-		last = index.hash
+		last = &index.id
 		r.lastSlotIndexRead = end
 		r.lastSlotDataRead = sEnd
 	}
@@ -467,44 +507,60 @@ func (h *history) decode(accountData, storageData, accountIndexes, storageIndexe
 }
 
 // readHistory reads and decodes the state history object by the given id.
-func readHistory(freezer *rawdb.ResettableFreezer, id uint64) (*history, error) {
-	blob := rawdb.ReadStateHistoryMeta(freezer, id)
-	if len(blob) == 0 {
-		return nil, fmt.Errorf("state history not found %d", id)
+func readHistory(reader qrldb.AncientReader, id uint64) (*history, error) {
+	mData, accountIndexes, storageIndexes, accountData, storageData, err := rawdb.ReadStateHistory(reader, id)
+	if err != nil {
+		return nil, err
 	}
 	var m meta
-	if err := m.decode(blob); err != nil {
+	if err := m.decode(mData); err != nil {
 		return nil, err
 	}
-	var (
-		dec            = history{meta: &m}
-		accountData    = rawdb.ReadStateAccountHistory(freezer, id)
-		storageData    = rawdb.ReadStateStorageHistory(freezer, id)
-		accountIndexes = rawdb.ReadStateAccountIndex(freezer, id)
-		storageIndexes = rawdb.ReadStateStorageIndex(freezer, id)
-	)
-	if err := dec.decode(accountData, storageData, accountIndexes, storageIndexes); err != nil {
+	h := history{meta: &m}
+	if err := h.decode(accountData, storageData, accountIndexes, storageIndexes); err != nil {
 		return nil, err
 	}
-	return &dec, nil
+	return &h, nil
+}
+
+// readHistories reads and decodes a list of state histories with the specific
+// history range.
+func readHistories(freezer qrldb.AncientReader, start uint64, count uint64) ([]*history, error) {
+	var histories []*history
+	metaList, aIndexList, sIndexList, aDataList, sDataList, err := rawdb.ReadStateHistoryList(freezer, start, count)
+	if err != nil {
+		return nil, err
+	}
+	for i := 0; i < len(metaList); i++ {
+		var m meta
+		if err := m.decode(metaList[i]); err != nil {
+			return nil, err
+		}
+		h := history{meta: &m}
+		if err := h.decode(aDataList[i], sDataList[i], aIndexList[i], sIndexList[i]); err != nil {
+			return nil, err
+		}
+		histories = append(histories, &h)
+	}
+	return histories, nil
 }
 
 // writeHistory persists the state history with the provided state set.
-func writeHistory(freezer *rawdb.ResettableFreezer, dl *diffLayer) error {
+func writeHistory(writer qrldb.AncientWriter, dl *diffLayer) error {
 	// Short circuit if state set is not available.
 	if dl.states == nil {
 		return errors.New("state change set is not available")
 	}
 	var (
 		start   = time.Now()
-		history = newHistory(dl.rootHash(), dl.parentLayer().rootHash(), dl.block, dl.states)
+		history = newHistory(dl.rootHash(), dl.parentLayer().rootHash(), dl.block, dl.states.accountOrigin, dl.states.storageOrigin, dl.states.rawStorageKey)
 	)
 	accountData, storageData, accountIndex, storageIndex := history.encode()
 	dataSize := common.StorageSize(len(accountData) + len(storageData))
 	indexSize := common.StorageSize(len(accountIndex) + len(storageIndex))
 
 	// Write history data into five freezer table respectively.
-	if err := rawdb.WriteStateHistory(freezer, dl.stateID(), history.meta.encode(), accountIndex, storageIndex, accountData, storageData); err != nil {
+	if err := rawdb.WriteStateHistory(writer, dl.stateID(), history.meta.encode(), accountIndex, storageIndex, accountData, storageData); err != nil {
 		return err
 	}
 	historyDataBytesMeter.Mark(int64(dataSize))
@@ -517,10 +573,10 @@ func writeHistory(freezer *rawdb.ResettableFreezer, dl *diffLayer) error {
 
 // checkHistories retrieves a batch of meta objects with the specified range
 // and performs the callback on each item.
-func checkHistories(freezer *rawdb.ResettableFreezer, start, count uint64, check func(*meta) error) error {
+func checkHistories(reader qrldb.AncientReader, start, count uint64, check func(*meta) error) error {
 	for count > 0 {
 		number := min(count, 10000) // split the big read into small chunks
-		blobs, err := rawdb.ReadStateHistoryMetaList(freezer, start, number)
+		blobs, err := rawdb.ReadStateHistoryMetaList(reader, start, number)
 		if err != nil {
 			return err
 		}
@@ -541,12 +597,12 @@ func checkHistories(freezer *rawdb.ResettableFreezer, start, count uint64, check
 
 // truncateFromHead removes the extra state histories from the head with the given
 // parameters. It returns the number of items removed from the head.
-func truncateFromHead(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, nhead uint64) (int, error) {
-	ohead, err := freezer.Ancients()
+func truncateFromHead(db qrldb.Batcher, store qrldb.AncientStore, nhead uint64) (int, error) {
+	ohead, err := store.Ancients()
 	if err != nil {
 		return 0, err
 	}
-	otail, err := freezer.Tail()
+	otail, err := store.Tail()
 	if err != nil {
 		return 0, err
 	}
@@ -559,7 +615,7 @@ func truncateFromHead(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, nhead 
 		return 0, nil
 	}
 	// Load the meta objects in range [nhead+1, ohead]
-	blobs, err := rawdb.ReadStateHistoryMetaList(freezer, nhead+1, ohead-nhead)
+	blobs, err := rawdb.ReadStateHistoryMetaList(store, nhead+1, ohead-nhead)
 	if err != nil {
 		return 0, err
 	}
@@ -574,7 +630,7 @@ func truncateFromHead(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, nhead 
 	if err := batch.Write(); err != nil {
 		return 0, err
 	}
-	ohead, err = freezer.TruncateHead(nhead)
+	ohead, err = store.TruncateHead(nhead)
 	if err != nil {
 		return 0, err
 	}
@@ -583,12 +639,12 @@ func truncateFromHead(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, nhead 
 
 // truncateFromTail removes the extra state histories from the tail with the given
 // parameters. It returns the number of items removed from the tail.
-func truncateFromTail(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, ntail uint64) (int, error) {
-	ohead, err := freezer.Ancients()
+func truncateFromTail(db qrldb.Batcher, store qrldb.AncientStore, ntail uint64) (int, error) {
+	ohead, err := store.Ancients()
 	if err != nil {
 		return 0, err
 	}
-	otail, err := freezer.Tail()
+	otail, err := store.Tail()
 	if err != nil {
 		return 0, err
 	}
@@ -601,7 +657,7 @@ func truncateFromTail(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, ntail 
 		return 0, nil
 	}
 	// Load the meta objects in range [otail+1, ntail]
-	blobs, err := rawdb.ReadStateHistoryMetaList(freezer, otail+1, ntail-otail)
+	blobs, err := rawdb.ReadStateHistoryMetaList(store, otail+1, ntail-otail)
 	if err != nil {
 		return 0, err
 	}
@@ -616,7 +672,7 @@ func truncateFromTail(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, ntail 
 	if err := batch.Write(); err != nil {
 		return 0, err
 	}
-	otail, err = freezer.TruncateTail(ntail)
+	otail, err = store.TruncateTail(ntail)
 	if err != nil {
 		return 0, err
 	}

@@ -17,6 +17,7 @@
 package rawdb
 
 import (
+	"errors"
 	"math/big"
 	"strings"
 	"testing"
@@ -55,5 +56,33 @@ func TestNewDatabaseWithFreezerMissingHeadNumber(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "could not read header number") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// Tests that a read-only database reports the ancient root directory and rejects
+// a manual freeze, with both the file-based and the in-memory chain freezer.
+func TestNewDatabaseWithFreezerReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	db, err := NewDatabaseWithFreezer(NewMemoryDatabase(), dir, "", false)
+	if err != nil {
+		t.Fatalf("failed to create database with ancient backend: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("failed to close database: %v", err)
+	}
+	for _, ancient := range []string{dir, ""} {
+		db, err := NewDatabaseWithFreezer(NewMemoryDatabase(), ancient, "", true)
+		if err != nil {
+			t.Fatalf("failed to open read-only database: %v", err)
+		}
+		if have, err := db.AncientDatadir(); err != nil || have != ancient {
+			t.Errorf("wrong ancient root: have %q, want %q, err: %v", have, ancient, err)
+		}
+		if err := db.(*freezerdb).Freeze(); !errors.Is(err, errReadOnly) {
+			t.Errorf("wrong freeze error: have %v, want %v", err, errReadOnly)
+		}
+		if err := db.Close(); err != nil {
+			t.Errorf("failed to close database: %v", err)
+		}
 	}
 }
