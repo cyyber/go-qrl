@@ -38,6 +38,7 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/leveldb"
 	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 func streamGenesisFixture() *Genesis {
@@ -265,7 +266,11 @@ func TestStreamGenesisWriteFailure(t *testing.T) {
 			data, _ := json.Marshal(g)
 			db := &failedGenesisDB{Database: rawdb.NewMemoryDatabase()}
 			defer db.Close()
-			tdb := triedb.NewDatabase(db, newDbConfig(scheme))
+			config := newDbConfig(scheme)
+			if scheme == rawdb.PathScheme {
+				config.PathDB = &pathdb.Config{SnapshotNoBuild: true} // the generator can't handle write failures
+			}
+			tdb := triedb.NewDatabase(db, config)
 			defer tdb.Close()
 			work := t.TempDir()
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err == nil {

@@ -116,7 +116,8 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{
 			StateHistory:    historyLimit,
-			CleanCacheSize:  256 * 1024,
+			TrieCleanSize:   256 * 1024,
+			StateCleanSize:  256 * 1024,
 			WriteBufferSize: 256 * 1024,
 		})
 		obj = &tester{
@@ -634,7 +635,7 @@ func TestReactivationCrash(t *testing.T) {
 	}
 	defer disk.Close()
 
-	db := New(disk, &Config{CleanCacheSize: 256 * 1024, WriteBufferSize: 256 * 1024})
+	db := New(disk, &Config{TrieCleanSize: 256 * 1024, WriteBufferSize: 256 * 1024})
 	defer db.Close()
 
 	if db.tree.bottom().stateID() != 0 {

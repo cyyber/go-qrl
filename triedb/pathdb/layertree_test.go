@@ -31,7 +31,7 @@ func TestDuplicateRootInsertion(t *testing.T) {
 	//   C1->C2->C3 (HEAD)
 	var (
 		db   = New(rawdb.NewMemoryDatabase(), nil)
-		base = newDiskLayer(common.Hash512{0x1}, 0, db, nil, newBuffer(defaultBufferSize, nil, nil, 0))
+		base = newDiskLayer(common.Hash512{0x1}, 0, db, nil, nil, newBuffer(defaultBufferSize, nil, nil, 0))
 		tr   = newLayerTree(base)
 	)
 	if err := tr.add(common.Hash512{0x2}, common.Hash512{0x1}, 1, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil)); err != nil {
