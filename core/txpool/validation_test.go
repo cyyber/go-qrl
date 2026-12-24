@@ -173,7 +173,7 @@ func TestValidateTransactionCheapChecksBeforeSender(t *testing.T) {
 				GasTipCap: big.NewInt(99),
 				GasFeeCap: big.NewInt(100),
 			}),
-			wantErr: ErrUnderpriced,
+			wantErr: ErrTxGasPriceTooLow,
 		},
 		{
 			name: "valid parameters with bad signature returns invalid sender",

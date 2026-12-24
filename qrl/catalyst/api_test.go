@@ -99,11 +99,11 @@ func TestAssembleBlock(t *testing.T) {
 	api := NewConsensusAPI(qrlservice)
 	signer := types.NewZondSigner(qrlservice.BlockChain().Config().ChainID)
 	to := blocks[9].Coinbase()
-	tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(10), To: &to, Value: big.NewInt(1000), Gas: params.TxGas, GasFeeCap: big.NewInt(2 * params.InitialBaseFee), Data: nil}), signer, testWallet)
+	tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(10), To: &to, Value: big.NewInt(1000), Gas: params.TxGas, GasTipCap: big.NewInt(params.Shor), GasFeeCap: big.NewInt(2 * params.InitialBaseFee), Data: nil}), signer, testWallet)
 	if err != nil {
 		t.Fatalf("error signing transaction, err=%v", err)
 	}
-	qrlservice.TxPool().Add([]*types.Transaction{tx}, true, true)
+	qrlservice.TxPool().Add([]*types.Transaction{tx}, true)
 	blockParams := engine.PayloadAttributes{
 		Timestamp: blocks[9].Time() + 5,
 	}
@@ -140,7 +140,7 @@ func TestAssembleBlockWithAnotherBlocksTxs(t *testing.T) {
 
 	// Put the 10th block's tx in the pool and produce a new block
 	txs := blocks[9].Transactions()
-	api.qrl.TxPool().Add(txs, false, true)
+	api.qrl.TxPool().Add(txs, true)
 	blockParams := engine.PayloadAttributes{
 		Timestamp: blocks[8].Time() + 5,
 	}
@@ -160,7 +160,7 @@ func TestPrepareAndGetPayload(t *testing.T) {
 
 	// Put the 10th block's tx in the pool and produce a new block
 	txs := blocks[9].Transactions()
-	qrlservice.TxPool().Add(txs, true, true)
+	qrlservice.TxPool().Add(txs, true)
 	blockParams := engine.PayloadAttributes{
 		Timestamp:   blocks[8].Time() + 5,
 		Withdrawals: []*types.Withdrawal{},
@@ -286,11 +286,12 @@ func TestNewBlock(t *testing.T) {
 			Nonce:     nonce,
 			Value:     new(big.Int),
 			Gas:       1000000,
+			GasTipCap: big.NewInt(params.Shor),
 			GasFeeCap: big.NewInt(2 * params.InitialBaseFee),
 			Data:      logCode,
 		})
 		signedTx, _ := types.SignTx(tx, signer, testWallet)
-		qrlservice.TxPool().Add([]*types.Transaction{signedTx}, true, true)
+		qrlservice.TxPool().Add([]*types.Transaction{signedTx}, true)
 
 		execData, err := assembleWithTransactions(api, parent.Hash(), &engine.PayloadAttributes{
 			Timestamp: parent.Time() + 5,
@@ -648,7 +649,7 @@ func TestFullAPI(t *testing.T) {
 			Data:  logCode,
 		})
 		signedTx, _ := types.SignTx(tx, signer, testWallet)
-		qrlservice.TxPool().Add([]*types.Transaction{signedTx}, true, false)
+		qrlservice.TxPool().Add([]*types.Transaction{signedTx}, false)
 	}
 
 	setupBlocks(t, qrlservice, 10, parent, callback, nil)
@@ -731,7 +732,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 			GasTipCap: big.NewInt(params.Shor),
 			Data:      logCode,
 		})
-		qrlservice.TxPool().Add([]*types.Transaction{tx}, false, true)
+		qrlservice.TxPool().Add([]*types.Transaction{tx}, true)
 		var (
 			params = engine.PayloadAttributes{
 				Timestamp:             parent.Time + 1,
@@ -1306,7 +1307,7 @@ func setupBodies(t *testing.T) (*node.Node, *qrl.QRL, []*types.Block) {
 			Data:  logCode,
 		})
 		signedTx, _ := types.SignTx(tx, signer, testWallet)
-		qrlservice.TxPool().Add([]*types.Transaction{signedTx}, false, false)
+		qrlservice.TxPool().Add([]*types.Transaction{signedTx}, false)
 	}
 
 	withdrawals := make([][]*types.Withdrawal, 10)
