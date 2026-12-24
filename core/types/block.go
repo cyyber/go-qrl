@@ -112,8 +112,8 @@ type Body struct {
 //   - When new body data is attached to the block, a shallow copy of the block is returned.
 //     This ensures block modifications are race-free.
 //
-//   - We do not copy body data on access because it does not affect the caches, and also
-//     because it would be too expensive.
+//   - We do not copy body data on access because it would be too expensive. Callers must
+//     not modify it, as the cached body roots rely on it.
 type Block struct {
 	header       *Header
 	transactions Transactions
@@ -122,6 +122,12 @@ type Block struct {
 	// caches
 	hash atomic.Pointer[common.Hash512]
 	size atomic.Uint64
+
+	// Roots derived from the body. Only NewBlockFromBody sets them, and copies that
+	// keep the same body carry them over. They are only valid if the body has not
+	// been modified since the block was constructed.
+	txHash          *common.Hash512
+	withdrawalsHash *common.Hash512
 }
 
 // "external" block encoding. used for qrl protocol, etc.
@@ -260,14 +266,28 @@ func (b *Block) BaseFee() *big.Int {
 	return new(big.Int).Set(b.header.BaseFee)
 }
 
+// encodedSize counts the block's encoding using the sizes the transactions
+// already know, instead of encoding them again.
+func (b *Block) encodedSize() writeCounter {
+	var txs uint64
+	for _, tx := range b.transactions {
+		// Typed transactions are wrapped in a byte string, whose header
+		// has the same length as a list header.
+		txs += rlp.ListSize(tx.Size())
+	}
+	// Encode the rest with an empty transaction list, then swap in the real one
+	enc, _ := rlp.EncodeToBytes(&extblock{Header: b.header, Withdrawals: b.withdrawals})
+	_, content, _, _ := rlp.Split(enc)
+	return writeCounter(rlp.ListSize(uint64(len(content)) - 1 + rlp.ListSize(txs)))
+}
+
 // Size returns the true RLP encoded storage size of the block, either by encoding
 // and returning it, or returning a previously cached value.
 func (b *Block) Size() uint64 {
 	if size := b.size.Load(); size > 0 {
 		return size
 	}
-	c := writeCounter(0)
-	rlp.Encode(&c, b)
+	c := b.encodedSize()
 	b.size.Store(uint64(c))
 	return uint64(c)
 }
@@ -284,6 +304,21 @@ func (c *writeCounter) Write(b []byte) (int, error) {
 // will not affect the block.
 func NewBlockWithHeader(header *Header) *Block {
 	return &Block{header: CopyHeader(header)}
+}
+
+// NewBlockFromBody creates a block from the given header and a deep copy of the
+// body, and sets the header's transaction and withdrawal roots from the body.
+// The block remembers the roots, so checking the body against the header later
+// does not hash it again.
+func NewBlockFromBody(header *Header, body Body, hasher TrieHasher) *Block {
+	b := NewBlockWithHeader(header).WithBody(body)
+
+	txHash := DeriveSha(b.transactions, hasher)
+	b.header.TxHash, b.txHash = txHash, &txHash
+
+	withdrawalsHash := DeriveSha(b.withdrawals, hasher)
+	b.header.WithdrawalsHash, b.withdrawalsHash = withdrawalsHash, &withdrawalsHash
+	return b
 }
 
 // WithBody returns a new block with the original header and a deep copy of the
@@ -306,6 +341,26 @@ func (b *Block) Hash() common.Hash512 {
 	h := b.header.Hash()
 	b.hash.Store(&h)
 	return h
+}
+
+// DeriveTxHash returns the root of the block's transactions. NewBlockFromBody is
+// the only constructor that caches it, and the cached root is only valid if the
+// block has not been mutated since. Blocks without it derive the root with hasher.
+func (b *Block) DeriveTxHash(hasher TrieHasher) common.Hash512 {
+	if b.txHash != nil {
+		return *b.txHash
+	}
+	return DeriveSha(b.transactions, hasher)
+}
+
+// DeriveWithdrawalsHash returns the root of the block's withdrawals. NewBlockFromBody
+// is the only constructor that caches it, and the cached root is only valid if the
+// block has not been mutated since. Blocks without it derive the root with hasher.
+func (b *Block) DeriveWithdrawalsHash(hasher TrieHasher) common.Hash512 {
+	if b.withdrawalsHash != nil {
+		return *b.withdrawalsHash
+	}
+	return DeriveSha(b.withdrawals, hasher)
 }
 
 type Blocks []*Block
