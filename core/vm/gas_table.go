@@ -220,6 +220,10 @@ func gasCall(qrvm *QRVM, contract *Contract, stack *Stack, mem *Memory, memorySi
 		transfersValue = !stack.Back(2).IsZero()
 		address        = stackToAddress(stack.Back(1))
 	)
+	if qrvm.readOnly && transfersValue {
+		return 0, ErrWriteProtection
+	}
+
 	if transfersValue && qrvm.StateDB.Empty(address) {
 		gas += params.CallNewAccountGas
 	}
