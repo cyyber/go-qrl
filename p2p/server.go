@@ -44,11 +44,6 @@ import (
 const (
 	defaultDialTimeout = 15 * time.Second
 
-	// This is the fairness knob for the discovery mixer. When looking for peers, we'll
-	// wait this long for a single source of candidates before moving on and trying other
-	// sources.
-	discmixTimeout = 5 * time.Second
-
 	// Connectivity defaults.
 	defaultMaxPendingPeers = 50
 	defaultDialRatio       = 3
@@ -494,7 +489,9 @@ func (srv *Server) setupLocalNode() error {
 }
 
 func (srv *Server) setupDiscovery() error {
-	srv.discmix = qnode.NewFairMix(discmixTimeout)
+	// Set up the discovery source mixer. Here, we don't care about the
+	// fairness of the mix, it's just for putting the
+	srv.discmix = qnode.NewFairMix(0)
 
 	// Don't listen on UDP endpoint if DHT is disabled.
 	if srv.NoDiscovery {
@@ -516,7 +513,6 @@ func (srv *Server) setupDiscovery() error {
 	if err != nil {
 		return err
 	}
-	srv.discmix.AddSource(srv.DiscV5.RandomNodes())
 
 	// Add protocol-specific discovery sources.
 	added := make(map[string]bool)
@@ -524,6 +520,15 @@ func (srv *Server) setupDiscovery() error {
 		if proto.DialCandidates != nil && !added[proto.Name] {
 			srv.discmix.AddSource(proto.DialCandidates)
 			added[proto.Name] = true
+		}
+	}
+
+	// Set up default non-protocol-specific discovery feeds if no protocol
+	// has configured discovery.
+	if len(added) == 0 {
+		if srv.DiscV5 != nil {
+			it := srv.DiscV5.RandomNodes()
+			srv.discmix.AddSource(qnode.WithSourceName("discv5-default", it))
 		}
 	}
 	return nil
