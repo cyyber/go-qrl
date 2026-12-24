@@ -129,7 +129,7 @@ func (s *hookedStateDB) Snapshot() int {
 }
 
 func (s *hookedStateDB) AddPreimage(hash common.Hash512, bytes []byte) {
-	s.inner.Snapshot()
+	s.inner.AddPreimage(hash, bytes)
 }
 
 func (s *hookedStateDB) SubBalance(addr common.Address, amount *uint256.Int, reason tracing.BalanceChangeReason) uint256.Int {
