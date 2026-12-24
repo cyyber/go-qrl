@@ -354,6 +354,16 @@ func (db *Database) StorageIterator(root common.Hash512, account common.Hash512,
 	return pdb.StorageIterator(root, account, seek)
 }
 
+// IndexProgress returns the indexing progress made so far. It provides the
+// number of states that remain unindexed.
+func (db *Database) IndexProgress() (uint64, error) {
+	pdb, ok := db.backend.(*pathdb.Database)
+	if !ok {
+		return 0, errors.New("not supported")
+	}
+	return pdb.IndexProgress()
+}
+
 // Disk returns the underlying disk database.
 func (db *Database) Disk() qrldb.Database {
 	return db.diskdb
