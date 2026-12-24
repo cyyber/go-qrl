@@ -37,6 +37,8 @@ import (
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/node"
+	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/urfave/cli/v2"
 )
@@ -140,6 +142,18 @@ be gzipped.`,
 		Description: `
 This command dumps out the state for a given block (or latest, if none provided).
 `,
+	}
+
+	pruneCommand = &cli.Command{
+		Action:    pruneHistory,
+		Name:      "prune-history",
+		Usage:     "Prune blockchain history (block bodies and receipts) up to the prune point",
+		ArgsUsage: "",
+		Flags:     utils.DatabaseFlags,
+		Description: `
+The prune-history command removes historical block bodies and receipts from the
+blockchain database up to the prune point, while preserving block headers. This
+helps reduce storage requirements for nodes that don't need full historical data.`,
 	}
 )
 
@@ -436,4 +450,52 @@ func dump(ctx *cli.Context) error {
 func hashish(x string) bool {
 	_, err := strconv.Atoi(x)
 	return err != nil
+}
+
+func pruneHistory(ctx *cli.Context) error {
+	stack, _ := makeConfigNode(ctx)
+	defer stack.Close()
+
+	// Open the chain database
+	chain, chaindb := utils.MakeChain(ctx, stack, false)
+	defer chaindb.Close()
+	defer chain.Stop()
+
+	// Determine the prune point of the network.
+	prunePoint, ok := qrlconfig.HistoryPrunePoints[chain.Genesis().Hash()]
+	if !ok || prunePoint == nil {
+		return errors.New("prune point not found")
+	}
+	var (
+		pruneBlock     = prunePoint.BlockNumber
+		pruneBlockHash = prunePoint.BlockHash.Hex()
+	)
+
+	// Check we're far enough past the prune point to ensure all data is in freezer
+	currentHeader := chain.CurrentHeader()
+	if currentHeader == nil {
+		return errors.New("current header not found")
+	}
+	if currentHeader.Number.Uint64() < pruneBlock+params.FullImmutabilityThreshold {
+		return fmt.Errorf("chain not far enough past prune block, need %d more blocks",
+			pruneBlock+params.FullImmutabilityThreshold-currentHeader.Number.Uint64())
+	}
+
+	// Double-check the prune block in db has the expected hash.
+	hash := rawdb.ReadCanonicalHash(chaindb, pruneBlock)
+	if hash != prunePoint.BlockHash {
+		return fmt.Errorf("prune block hash mismatch: got %s, want %s", hash.Hex(), pruneBlockHash)
+	}
+
+	log.Info("Starting history pruning", "head", currentHeader.Number, "tail", pruneBlock, "tailHash", pruneBlockHash)
+	start := time.Now()
+	rawdb.PruneTransactionIndex(chaindb, pruneBlock)
+	if _, err := chaindb.TruncateTail(pruneBlock); err != nil {
+		return fmt.Errorf("failed to truncate ancient data: %v", err)
+	}
+	log.Info("History pruning completed", "tail", pruneBlock, "elapsed", common.PrettyDuration(time.Since(start)))
+
+	// TODO(s1na): what if there is a crash between the two prune operations?
+
+	return nil
 }
