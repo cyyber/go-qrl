@@ -64,7 +64,7 @@ func addGenesisBalance(total, balance *big.Int) error {
 	return nil
 }
 
-// Deprecated: use types.GenesisAccount instead.
+// Deprecated: use types.Account instead.
 type GenesisAccount = types.Account
 
 // Deprecated: use types.GenesisAlloc instead.
