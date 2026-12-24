@@ -69,29 +69,44 @@ func (m *HistoryMode) UnmarshalText(text []byte) error {
 	return nil
 }
 
+// PrunePoint identifies a specific block for history pruning.
 type PrunePoint struct {
 	BlockNumber uint64
 	BlockHash   common.Hash512
 }
 
-// MergePrunePoints contains the pre-defined history pruning cutoff blocks for known networks.
+// staticPrunePoints contains the pre-defined history pruning cutoff blocks for
+// known networks, keyed by history mode and genesis hash.
 //
 // The QRL networks are proof-of-stake from genesis and have no pre-merge
 // history, so none of them defines a pruning point.
-var MergePrunePoints = map[common.Hash512]*PrunePoint{}
+var staticPrunePoints = map[HistoryMode]map[common.Hash512]*PrunePoint{
+	KeepPostMerge: {},
+}
 
-// PrunePoints is an alias for MergePrunePoints for backward compatibility.
-// Deprecated: Use GetPrunePoint or MergePrunePoints directly.
-var PrunePoints = MergePrunePoints
+// HistoryPolicy describes the configured history pruning strategy. It captures
+// user intent as opposed to the actual DB state.
+type HistoryPolicy struct {
+	Mode HistoryMode
+	// Static prune point for PostMerge, nil otherwise.
+	Target *PrunePoint
+}
 
-// GetPrunePoint returns the prune point for the given genesis hash and history mode.
-// Returns nil if no prune point is defined for the given combination.
-func GetPrunePoint(genesisHash common.Hash512, mode HistoryMode) *PrunePoint {
+// NewPolicy constructs a HistoryPolicy from the given mode and genesis hash.
+func NewPolicy(mode HistoryMode, genesisHash common.Hash512) (HistoryPolicy, error) {
 	switch mode {
+	case KeepAll:
+		return HistoryPolicy{Mode: KeepAll}, nil
+
 	case KeepPostMerge:
-		return MergePrunePoints[genesisHash]
+		point := staticPrunePoints[mode][genesisHash]
+		if point == nil {
+			return HistoryPolicy{}, fmt.Errorf("%s history pruning not available for network %s", mode, genesisHash.Hex())
+		}
+		return HistoryPolicy{Mode: mode, Target: point}, nil
+
 	default:
-		return nil
+		return HistoryPolicy{}, fmt.Errorf("invalid history mode: %d", mode)
 	}
 }
 
