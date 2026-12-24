@@ -169,7 +169,6 @@ func TestCopy(t *testing.T) {
 	for i := range byte(255) {
 		obj := orig.getOrNewStateObject(common.BytesToAddress([]byte{i}))
 		obj.AddBalance(big.NewInt(int64(i)))
-		orig.updateStateObject(obj)
 	}
 	orig.Finalise(false)
 
@@ -188,10 +187,6 @@ func TestCopy(t *testing.T) {
 		origObj.AddBalance(big.NewInt(2 * int64(i)))
 		copyObj.AddBalance(big.NewInt(3 * int64(i)))
 		ccopyObj.AddBalance(big.NewInt(4 * int64(i)))
-
-		orig.updateStateObject(origObj)
-		copy.updateStateObject(copyObj)
-		ccopy.updateStateObject(copyObj)
 	}
 
 	// Finalise the changes on all concurrently
@@ -236,7 +231,6 @@ func TestCopyWithDirtyJournal(t *testing.T) {
 		obj := orig.getOrNewStateObject(common.BytesToAddress([]byte{i}))
 		obj.AddBalance(big.NewInt(int64(i)))
 		obj.data.Root = common.HexToHash512("0xdeadbeef")
-		orig.updateStateObject(obj)
 	}
 	root, _ := orig.Commit(0, true, false)
 	orig, _ = New(root, db)
@@ -245,7 +239,6 @@ func TestCopyWithDirtyJournal(t *testing.T) {
 	for i := byte(0); i < 255; i++ {
 		obj := orig.getOrNewStateObject(common.BytesToAddress([]byte{i}))
 		obj.SubBalance(big.NewInt(int64(i)))
-		orig.updateStateObject(obj)
 	}
 	cpy := orig.Copy()
 
@@ -280,7 +273,6 @@ func TestCopyObjectState(t *testing.T) {
 		obj := orig.getOrNewStateObject(common.BytesToAddress([]byte{i}))
 		obj.AddBalance(big.NewInt(int64(i)))
 		obj.data.Root = common.HexToHash512("0xdeadbeef")
-		orig.updateStateObject(obj)
 	}
 	orig.Finalise(true)
 	cpy := orig.Copy()
@@ -537,7 +529,7 @@ func forEachStorage(s *StateDB, addr common.Address, cb func(key common.Hash512,
 	it := trie.NewIterator(trieIt)
 
 	for it.Next() {
-		key := common.BytesToHash512(s.trie.GetKey(it.Key))
+		key := common.BytesToHash512(tr.GetKey(it.Key))
 		if value, dirty := so.dirtyStorage[key]; dirty {
 			if !cb(key, value) {
 				return nil
