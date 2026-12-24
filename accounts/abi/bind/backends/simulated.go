@@ -645,10 +645,8 @@ func (b *SimulatedBackend) callContract(ctx context.Context, call qrl.CallMsg, h
 
 	// Create a new environment which holds all relevant information
 	// about the transaction and calling mechanisms.
-	txContext := core.NewQRVMTxContext(msg)
 	qrvmContext := core.NewQRVMBlockContext(header, b.blockchain, nil)
 	vmEnv := vm.NewQRVM(qrvmContext, stateDB, b.config, vm.Config{NoBaseFee: true})
-	vmEnv.SetTxContext(txContext)
 	gasPool := new(core.GasPool).AddGas(gomath.MaxUint64)
 
 	return core.ApplyMessage(vmEnv, msg, gasPool)

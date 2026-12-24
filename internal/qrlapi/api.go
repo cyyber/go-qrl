@@ -708,7 +708,6 @@ func doCall(ctx context.Context, b Backend, args TransactionArgs, state *state.S
 		blockOverrides.Apply(&blockCtx)
 	}
 	qrvm := b.GetQRVM(ctx, state, header, &vm.Config{NoBaseFee: true}, &blockCtx)
-	qrvm.SetTxContext(core.NewQRVMTxContext(msg))
 
 	// Wait for the context to be done and cancel the qrvm. Even if the
 	// QRVM has finished, cancelling may be done (repeatedly)
@@ -1202,9 +1201,8 @@ func AccessList(ctx context.Context, b Backend, blockNrOrHash rpc.BlockNumberOrH
 		// Apply the transaction with the access list tracer
 		tracer := logger.NewAccessListTracer(accessList, args.from(), to, precompiles)
 		config := vm.Config{Tracer: tracer.Hooks(), NoBaseFee: true}
-		vmenv := b.GetQRVM(ctx, statedb, header, &config, nil)
-		vmenv.SetTxContext(core.NewQRVMTxContext(msg))
-		res, err := core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(msg.GasLimit))
+		qrvm := b.GetQRVM(ctx, statedb, header, &config, nil)
+		res, err := core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(msg.GasLimit))
 		if err != nil {
 			return nil, 0, nil, fmt.Errorf("failed to apply transaction: %v err: %v", args.ToTransaction().Hash(), err)
 		}

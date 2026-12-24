@@ -120,12 +120,7 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 			}
 			// Configure a blockchain with the given prestate
 			var (
-				signer    = types.NewZondSigner(test.Genesis.Config.ChainID)
-				origin, _ = signer.Sender(tx)
-				txContext = vm.TxContext{
-					Origin:   origin,
-					GasPrice: tx.GasPrice(),
-				}
+				signer  = types.NewZondSigner(test.Genesis.Config.ChainID)
 				context = vm.BlockContext{
 					CanTransfer: core.CanTransfer,
 					Transfer:    core.Transfer,
@@ -148,7 +143,6 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 				logState = state.NewHookedState(st, tracer.Hooks)
 			}
 			qrvm := vm.NewQRVM(context, logState, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
-			qrvm.SetTxContext(txContext)
 			msg, err := core.TransactionToMessage(tx, signer, nil)
 			if err != nil {
 				t.Fatalf("failed to prepare transaction for tracing: %v", err)
@@ -220,11 +214,6 @@ func benchTracer(tracerName string, test *callTracerTest, b *testing.B) {
 	if err != nil {
 		b.Fatalf("failed to prepare transaction for tracing: %v", err)
 	}
-	origin, _ := signer.Sender(tx)
-	txContext := vm.TxContext{
-		Origin:   origin,
-		GasPrice: tx.GasPrice(),
-	}
 	context := vm.BlockContext{
 		CanTransfer: core.CanTransfer,
 		Transfer:    core.Transfer,
@@ -238,18 +227,24 @@ func benchTracer(tracerName string, test *callTracerTest, b *testing.B) {
 
 	b.ReportAllocs()
 
-	tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), nil, test.Genesis.Config)
-	if err != nil {
-		b.Fatalf("failed to create call tracer: %v", err)
-	}
-	qrvm := vm.NewQRVM(context, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
-	qrvm.SetTxContext(txContext)
+	qrvm := vm.NewQRVM(context, statedb, test.Genesis.Config, vm.Config{})
 
 	for b.Loop() {
 		snap := statedb.Snapshot()
-		st := core.NewStateTransition(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
-		if _, err = st.TransitionDb(); err != nil {
+		tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), nil, test.Genesis.Config)
+		if err != nil {
+			b.Fatalf("failed to create call tracer: %v", err)
+		}
+		qrvm.Config.Tracer = tracer.Hooks
+		if tracer.OnTxStart != nil {
+			tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
+		}
+		_, err = core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
+		if err != nil {
 			b.Fatalf("failed to execute transaction: %v", err)
+		}
+		if tracer.OnTxEnd != nil {
+			tracer.OnTxEnd(&types.Receipt{GasUsed: tx.Gas()}, nil)
 		}
 		if _, err = tracer.GetResult(); err != nil {
 			b.Fatal(err)
@@ -593,12 +588,7 @@ func TestInternals(t *testing.T) {
 			if err != nil {
 				t.Fatalf("test %v: failed to sign transaction: %v", tc.name, err)
 			}
-			txContext := vm.TxContext{
-				Origin:   origin,
-				GasPrice: tx.GasPrice(),
-			}
 			qrvm := vm.NewQRVM(context, logState, config, vm.Config{Tracer: tc.tracer.Hooks})
-			qrvm.SetTxContext(txContext)
 			msg, err := core.TransactionToMessage(tx, signer, big.NewInt(0))
 			if err != nil {
 				t.Fatalf("test %v: failed to create message: %v", tc.name, err)

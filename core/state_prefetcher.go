@@ -67,21 +67,13 @@ func (p *statePrefetcher) Prefetch(block *types.Block, statedb *state.StateDB, c
 			return // Also invalid block, bail out
 		}
 		statedb.SetTxContext(tx.Hash(), i)
-		if err := precacheTransaction(msg, gaspool, qrvm); err != nil {
+
+		// We attempt to apply a transaction. The goal is not to execute
+		// the transaction successfully, rather to warm up touched data slots.
+		if _, err := ApplyMessage(qrvm, msg, gaspool); err != nil {
 			return // Ugh, something went horribly wrong, bail out
 		}
 	}
 	// pre-load trie nodes for the final root hash
 	statedb.IntermediateRoot(true)
-}
-
-// precacheTransaction attempts to apply a transaction to the given state database
-// and uses the input parameters for its environment. The goal is not to execute
-// the transaction successfully, rather to warm up touched data slots.
-func precacheTransaction(msg *Message, gaspool *GasPool, qrvm *vm.QRVM) error {
-	// Update the qrvm with the new transaction context.
-	qrvm.SetTxContext(NewQRVMTxContext(msg))
-	// Add addresses to access list if applicable
-	_, err := ApplyMessage(qrvm, msg, gaspool)
-	return err
 }

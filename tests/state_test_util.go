@@ -266,7 +266,6 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 	}
 
 	// Prepare the QRVM.
-	txContext := core.NewQRVMTxContext(msg)
 	context := core.NewQRVMBlockContext(block.Header(), nil, &t.json.Env.Coinbase)
 	context.GetHash = vmTestBlockHash
 	context.BaseFee = baseFee
@@ -276,7 +275,6 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 		context.Random = &rnd
 	}
 	qrvm := vm.NewQRVM(context, statedb, config, vmconfig)
-	qrvm.SetTxContext(txContext)
 
 	// Execute the message.
 	snapshot := statedb.Snapshot()

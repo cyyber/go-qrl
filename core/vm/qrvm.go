@@ -466,7 +466,7 @@ func (qrvm *QRVM) GetVMContext() *tracing.VMContext {
 		BlockNumber: qrvm.Context.BlockNumber,
 		Time:        qrvm.Context.Time,
 		Random:      qrvm.Context.Random,
-		GasPrice:    qrvm.TxContext.GasPrice,
+		BaseFee:     qrvm.Context.BaseFee,
 		StateDB:     qrvm.StateDB,
 	}
 }

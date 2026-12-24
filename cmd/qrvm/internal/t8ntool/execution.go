@@ -164,11 +164,9 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		statedb.SetTxContext(tx.Hash(), txIndex)
 
 		var (
-			txContext = core.NewQRVMTxContext(msg)
-			snapshot  = statedb.Snapshot()
-			prevGas   = gaspool.Gas()
+			snapshot = statedb.Snapshot()
+			prevGas  = gaspool.Gas()
 		)
-		qrvm.SetTxContext(txContext)
 		if tracer != nil && tracer.OnTxStart != nil {
 			tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
 		}
