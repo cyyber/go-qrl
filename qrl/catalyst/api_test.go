@@ -18,6 +18,7 @@ package catalyst
 
 import (
 	"bytes"
+	"context"
 	crand "crypto/rand"
 	"errors"
 	"fmt"
@@ -302,7 +303,7 @@ func TestNewBlock(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Failed to convert executable data to block %v", err)
 		}
-		newResp, err := api.NewPayloadV2(*execData)
+		newResp, err := api.NewPayloadV2(context.Background(), *execData)
 		switch {
 		case err != nil:
 			t.Fatalf("Failed to insert block: %v", err)
@@ -344,7 +345,7 @@ func TestNewBlock(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Failed to convert executable data to block %v", err)
 		}
-		newResp, err := api.NewPayloadV2(*execData)
+		newResp, err := api.NewPayloadV2(context.Background(), *execData)
 		if err != nil || newResp.Status != "VALID" {
 			t.Fatalf("Failed to insert block: %v", err)
 		}
@@ -579,7 +580,7 @@ func TestForkchoiceUpdatedAncestry(t *testing.T) {
 		b.SetExtra([]byte("side chain"))
 	})
 	for _, block := range side {
-		if err := chain.InsertBlockWithoutSetHead(block); err != nil {
+		if err := chain.InsertBlockWithoutSetHead(t.Context(), block); err != nil {
 			t.Fatalf("insert side block %d: %v", block.NumberU64(), err)
 		}
 	}
@@ -668,7 +669,7 @@ func setupBlocks(t *testing.T, qrlservice *qrl.QRL, n int, parent *types.Header,
 		}
 
 		payload := getNewPayload(t, api, parent, w)
-		execResp, err := api.NewPayloadV2(*payload)
+		execResp, err := api.NewPayloadV2(context.Background(), *payload)
 		if err != nil {
 			t.Fatalf("can't execute payload: %v", err)
 		}
@@ -771,7 +772,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 				t.Fatalf("payload should not be empty")
 			}
 		}
-		execResp, err := api.NewPayloadV2(*payload.ExecutionPayload)
+		execResp, err := api.NewPayloadV2(context.Background(), *payload.ExecutionPayload)
 		if err != nil {
 			t.Fatalf("can't execute payload: %v", err)
 		}
@@ -822,7 +823,7 @@ func TestEmptyBlocks(t *testing.T) {
 	// (1) check LatestValidHash by sending a normal payload (P1'')
 	payload := getNewPayload(t, api, commonAncestor, nil)
 
-	status, err := api.NewPayloadV2(*payload)
+	status, err := api.NewPayloadV2(context.Background(), *payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -838,7 +839,7 @@ func TestEmptyBlocks(t *testing.T) {
 	payload.GasUsed += 1
 	payload = setBlockhash(payload)
 	// Now latestValidHash should be the common ancestor
-	status, err = api.NewPayloadV2(*payload)
+	status, err = api.NewPayloadV2(context.Background(), *payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -856,7 +857,7 @@ func TestEmptyBlocks(t *testing.T) {
 	payload.ParentHash = common.Hash512{1}
 	payload = setBlockhash(payload)
 	// Now latestValidHash should be the common ancestor
-	status, err = api.NewPayloadV2(*payload)
+	status, err = api.NewPayloadV2(context.Background(), *payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -967,7 +968,7 @@ func TestTrickRemoteBlockCache(t *testing.T) {
 
 	// feed the payloads to node B
 	for _, payload := range invalidChain {
-		status, err := apiB.NewPayloadV2(*payload)
+		status, err := apiB.NewPayloadV2(context.Background(), *payload)
 		if err != nil {
 			panic(err)
 		}
@@ -1000,7 +1001,7 @@ func TestInvalidBloom(t *testing.T) {
 	// (1) check LatestValidHash by sending a normal payload (P1'')
 	payload := getNewPayload(t, api, commonAncestor, nil)
 	payload.LogsBloom = append(payload.LogsBloom, byte(1))
-	status, err := api.NewPayloadV2(*payload)
+	status, err := api.NewPayloadV2(context.Background(), *payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1039,7 +1040,7 @@ func TestSimultaneousNewBlock(t *testing.T) {
 			for range 10 {
 				go func() {
 					defer wg.Done()
-					if newResp, err := api.NewPayloadV2(*execData); err != nil {
+					if newResp, err := api.NewPayloadV2(context.Background(), *execData); err != nil {
 						errMu.Lock()
 						testErr = fmt.Errorf("failed to insert block: %w", err)
 						errMu.Unlock()
@@ -1141,7 +1142,7 @@ func TestWithdrawals(t *testing.T) {
 	}
 
 	// 10: verify locally built block
-	if status, err := api.NewPayloadV2(*execData.ExecutionPayload); err != nil {
+	if status, err := api.NewPayloadV2(context.Background(), *execData.ExecutionPayload); err != nil {
 		t.Fatalf("error validating payload: %v", err)
 	} else if status.Status != engine.VALID {
 		t.Fatalf("invalid payload")
@@ -1183,7 +1184,7 @@ func TestWithdrawals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("error getting payload, err=%v", err)
 	}
-	if status, err := api.NewPayloadV2(*execData.ExecutionPayload); err != nil {
+	if status, err := api.NewPayloadV2(context.Background(), *execData.ExecutionPayload); err != nil {
 		t.Fatalf("error validating payload: %v", err)
 	} else if status.Status != engine.VALID {
 		t.Fatalf("invalid payload")
@@ -1280,7 +1281,7 @@ func TestNilWithdrawals(t *testing.T) {
 		if err != nil {
 			t.Fatalf("error getting payload, err=%v", err)
 		}
-		if status, err := api.NewPayloadV2(*execData.ExecutionPayload); err != nil {
+		if status, err := api.NewPayloadV2(context.Background(), *execData.ExecutionPayload); err != nil {
 			t.Fatalf("error validating payload: %v", err.(*engine.EngineAPIError).ErrorData())
 		} else if status.Status != engine.VALID {
 			t.Fatalf("invalid payload")
@@ -1580,7 +1581,7 @@ func TestForkchoiceAppliedOnBadAttributes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("getPayload: %v", err)
 			}
-			if status, err := api.NewPayloadV2(*envelope.ExecutionPayload); err != nil || status.Status != engine.VALID {
+			if status, err := api.NewPayloadV2(context.Background(), *envelope.ExecutionPayload); err != nil || status.Status != engine.VALID {
 				t.Fatalf("newPayload: status %q, err %v", status.Status, err)
 			}
 			block := envelope.ExecutionPayload.BlockHash
@@ -1622,7 +1623,7 @@ func TestRejectNilWithdrawalElements(t *testing.T) {
 	}
 
 	// NewPayloadV2 must reject a nil entry in Withdrawals without panicking.
-	_, err = api.NewPayloadV2(engine.ExecutableData{
+	_, err = api.NewPayloadV2(t.Context(), engine.ExecutableData{
 		ParentHash:  head.Hash(),
 		Number:      head.Number.Uint64() + 1,
 		Timestamp:   head.Time + 5,
