@@ -133,9 +133,8 @@ func TestCustomGenesis(t *testing.T) {
 	}
 }
 
-// Tests that an archive node uses the hash scheme for a new database and refuses
-// to run on top of state in the path scheme, which keeps nothing but the recent
-// states.
+// Tests that an archive node runs with both state schemes, and that it uses the
+// path scheme for a new database.
 func TestArchiveStateScheme(t *testing.T) {
 	t.Parallel()
 	source := filepath.Join(t.TempDir(), "genesis.json")
@@ -161,30 +160,29 @@ func TestArchiveStateScheme(t *testing.T) {
 			t.Fatal(init.StderrText())
 		}
 	}
-	// State in the path scheme can't be turned into an archive.
+	// State in the path scheme.
 	datadir := t.TempDir()
 	initGenesis(datadir)
-	status, output := run(datadir, "--gcmode", "archive")
-	if want := "archive mode is not supported by the path state scheme"; status == 0 || !strings.Contains(output, want) {
-		t.Fatalf("archive node on path state: exit status %d, output %q, want failure with %q", status, output, want)
+	if status, output := run(datadir, "--gcmode", "archive"); status != 0 {
+		t.Fatalf("archive node on path state: exit status %d, output %q", status, output)
 	}
 	if status, output := run(datadir); status != 0 {
 		t.Fatalf("full node on path state: exit status %d, output %q", status, output)
 	}
-	// State in the hash scheme is fine.
+	// State in the hash scheme.
 	datadir = t.TempDir()
 	initGenesis(datadir, "--state.scheme", "hash")
 	if status, output := run(datadir, "--gcmode", "archive"); status != 0 {
 		t.Fatalf("archive node on hash state: exit status %d, output %q", status, output)
 	}
-	// A new database is created in the hash scheme.
+	// A new database is created in the path scheme.
 	datadir = t.TempDir()
 	if status, output := run(datadir, "--gcmode", "archive"); status != 0 {
 		t.Fatalf("archive node on new database: exit status %d, output %q", status, output)
 	}
-	status, output = run(datadir, "--state.scheme", "path")
-	if want := "incompatible state scheme, stored: hash, provided: path"; status == 0 || !strings.Contains(output, want) {
-		t.Fatalf("path scheme on new archive database: exit status %d, output %q, want failure with %q", status, output, want)
+	status, output := run(datadir, "--state.scheme", "hash")
+	if want := "incompatible state scheme, stored: path, provided: hash"; status == 0 || !strings.Contains(output, want) {
+		t.Fatalf("hash scheme on new archive database: exit status %d, output %q, want failure with %q", status, output, want)
 	}
 }
 
