@@ -366,10 +366,11 @@ func allTransactionTypes(addr common.Address, config *params.ChainConfig) []txDa
 }
 
 type testBackend struct {
-	db      qrldb.Database
-	chain   *core.BlockChain
-	pending *types.Block
-	txpool  *txpool.TxPool
+	db              qrldb.Database
+	chain           *core.BlockChain
+	pending         *types.Block
+	pendingReceipts types.Receipts
+	txpool          *txpool.TxPool
 }
 
 func newTestBackend(t *testing.T, n int, gspec *core.Genesis, engine consensus.Engine, generator func(i int, b *core.BlockGen)) *testBackend {
@@ -496,7 +497,13 @@ func (b testBackend) StateAndHeaderByNumberOrHash(ctx context.Context, blockNrOr
 	}
 	panic("only implemented for number")
 }
-func (b testBackend) Pending() (*types.Block, types.Receipts, *state.StateDB) { panic("implement me") }
+func (b testBackend) Pending() (*types.Block, types.Receipts, *state.StateDB) {
+	block := b.pending
+	if block == nil {
+		return nil, nil, nil
+	}
+	return block, b.pendingReceipts, nil
+}
 func (b testBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {
 	header, err := b.HeaderByHash(ctx, hash)
 	if header == nil || err != nil {
@@ -1606,6 +1613,36 @@ func TestRPCGetBlockReceipts(t *testing.T) {
 		}
 		testRPCResponseWithFile(t, i, result, "qrl_getBlockReceipts", tt.file)
 	}
+}
+
+// Pending receipt derivation must not annotate the miner's shared receipts or logs.
+func TestRPCGetPendingReceiptsDoesNotMutate(t *testing.T) {
+	t.Parallel()
+	backend, _ := setupReceiptBackend(t, 6)
+	api := NewBlockChainAPI(backend)
+	ctx := t.Context()
+	block, err := backend.BlockByNumber(ctx, 3) // Contract call with a log.
+	require.NoError(t, err)
+	want, err := api.GetBlockReceipts(ctx, rpc.BlockNumberOrHashWithNumber(3))
+	require.NoError(t, err)
+	receipts, err := backend.GetReceipts(ctx, block.Hash())
+	require.NoError(t, err)
+	backend.pending = block
+	backend.pendingReceipts = make(types.Receipts, len(receipts))
+	for i, receipt := range receipts {
+		data, err := receipt.MarshalBinary()
+		require.NoError(t, err)
+		backend.pendingReceipts[i] = new(types.Receipt)
+		require.NoError(t, backend.pendingReceipts[i].UnmarshalBinary(data))
+	}
+	before, err := json.Marshal(backend.pendingReceipts)
+	require.NoError(t, err)
+	got, err := api.GetBlockReceipts(ctx, rpc.BlockNumberOrHashWithNumber(rpc.PendingBlockNumber))
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	after, err := json.Marshal(backend.pendingReceipts)
+	require.NoError(t, err)
+	require.Equal(t, before, after, "RPC derivation mutated the miner's receipts")
 }
 
 func testRPCResponseWithFile(t *testing.T, testid int, result any, rpc string, file string) {
