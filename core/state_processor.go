@@ -21,7 +21,6 @@ import (
 	"math/big"
 
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
@@ -34,18 +33,19 @@ import (
 //
 // StateProcessor implements Processor.
 type StateProcessor struct {
-	config *params.ChainConfig // Chain configuration options
-	bc     *BlockChain         // Canonical block chain
-	engine consensus.Engine    // Consensus engine used for block rewards
+	chain ChainContext // Chain context interface
 }
 
 // NewStateProcessor initialises a new StateProcessor.
-func NewStateProcessor(config *params.ChainConfig, bc *BlockChain, engine consensus.Engine) *StateProcessor {
+func NewStateProcessor(chain ChainContext) *StateProcessor {
 	return &StateProcessor{
-		config: config,
-		bc:     bc,
-		engine: engine,
+		chain: chain,
 	}
+}
+
+// chainConfig returns the chain configuration.
+func (p *StateProcessor) chainConfig() *params.ChainConfig {
+	return p.chain.Config()
 }
 
 // Process processes the state changes according to the QRL rules by running
@@ -57,6 +57,7 @@ func NewStateProcessor(config *params.ChainConfig, bc *BlockChain, engine consen
 // transactions failed to execute due to insufficient gas it will return an error.
 func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error) {
 	var (
+		config      = p.chainConfig()
 		receipts    = make(types.Receipts, 0, len(block.Transactions()))
 		usedGas     = new(uint64)
 		header      = block.Header()
@@ -66,9 +67,9 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 		gp          = new(GasPool).AddGas(block.GasLimit())
 	)
 	var (
-		context = NewQRVMBlockContext(header, p.bc, nil)
-		vmenv   = vm.NewQRVM(context, vm.TxContext{}, statedb, p.config, cfg)
-		signer  = types.NewZondSigner(p.config.ChainID)
+		context = NewQRVMBlockContext(header, p.chain, nil)
+		vmenv   = vm.NewQRVM(context, vm.TxContext{}, statedb, config, cfg)
+		signer  = types.NewZondSigner(config.ChainID)
 	)
 
 	// Iterate over and process the individual transactions
@@ -87,7 +88,7 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 	}
 
 	// Finalize the block, applying any consensus engine specific extras (e.g. block rewards)
-	p.engine.Finalize(p.bc, header, statedb, block.Body())
+	p.chain.Engine().Finalize(p.chain, header, statedb, block.Body())
 
 	return receipts, allLogs, *usedGas, nil
 }
