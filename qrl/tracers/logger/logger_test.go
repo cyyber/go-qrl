@@ -194,7 +194,7 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 }
 
 // Tests that storage slots and values in formatted struct logs are both written
-// as 128 hex digits without a 0x prefix.
+// as 128 hex digits with a 0x prefix.
 func TestFormatLogsStorage(t *testing.T) {
 	log := StructLog{
 		Op: vm.SSTORE,
@@ -206,7 +206,7 @@ func TestFormatLogsStorage(t *testing.T) {
 	var (
 		slot  = strings.Repeat("0", 127) + "1"
 		value = strings.Repeat("0", 126) + "2a"
-		want  = `{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"` + slot + `":"` + value + `"}}`
+		want  = `{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"0x` + slot + `":"0x` + value + `"}}`
 	)
 	if have := string(blob); have != want {
 		t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
@@ -272,5 +272,48 @@ func TestStructLogMarshalingStack(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"stack":[[3,0,0,0,0,0,0,0]]}`), &dec); err == nil {
 		t.Error("expected an error for a stack item which is not a hex string")
+	}
+}
+
+func TestStructLogLegacyJSONSpecFormatting(t *testing.T) {
+	tests := []struct {
+		name string
+		log  *StructLog
+		want string
+	}{
+		{
+			name: "omits empty error and pads memory/storage",
+			log: &StructLog{
+				Pc:         7,
+				Op:         vm.SSTORE,
+				Gas:        100,
+				GasCost:    20,
+				Memory:     []byte{0xaa, 0xbb},
+				Storage:    map[common.Hash512]common.StorageValue64{common.BigToHash512(big.NewInt(1)): common.BytesToStorageValue64([]byte{2})},
+				Depth:      1,
+				ReturnData: []byte{0x12, 0x34},
+			},
+			want: `{"pc":7,"op":"SSTORE","gas":100,"gasCost":20,"depth":1,"returnData":"0x1234","memory":["0xaabb0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"],"storage":{"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}}`,
+		},
+		{
+			name: "includes error only when present",
+			log: &StructLog{
+				Pc:      1,
+				Op:      vm.STOP,
+				Gas:     2,
+				GasCost: 3,
+				Depth:   1,
+				Err:     errors.New("boom"),
+			},
+			want: `{"pc":1,"op":"STOP","gas":2,"gasCost":3,"depth":1,"error":"boom"}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			have := string(tt.log.toLegacyJSON())
+			if have != tt.want {
+				t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, tt.want)
+			}
+		})
 	}
 }

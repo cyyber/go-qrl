@@ -81,7 +81,7 @@ func TestStateAtTransaction(t *testing.T) {
 	qrl, blocks := newAccessorChain(t, 2)
 
 	for idx, want := range []uint64{0, 1} {
-		tx, _, statedb, release, err := qrl.stateAtTransaction(t.Context(), blocks[0], idx, 0)
+		tx, _, statedb, release, err := qrl.stateAtTransaction(t.Context(), blocks[0], idx)
 		if err != nil {
 			t.Fatalf("tx %d: %v", idx, err)
 		}
@@ -94,7 +94,7 @@ func TestStateAtTransaction(t *testing.T) {
 		}
 		release()
 	}
-	if _, _, _, _, err := qrl.stateAtTransaction(t.Context(), blocks[0], 2, 0); err == nil {
+	if _, _, _, _, err := qrl.stateAtTransaction(t.Context(), blocks[0], 2); err == nil {
 		t.Fatal("no error for a transaction index out of range")
 	}
 }
@@ -105,7 +105,7 @@ func TestStateAtTransactionCancelled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, _, _, _, err := qrl.stateAtTransaction(ctx, blocks[0], 1, 0); !errors.Is(err, context.Canceled) {
+	if _, _, _, _, err := qrl.stateAtTransaction(ctx, blocks[0], 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("have %v, want %v", err, context.Canceled)
 	}
 }
