@@ -89,7 +89,8 @@ func BenchmarkTransactionTrace(b *testing.B) {
 		//EnableMemory: false,
 		//EnableReturnData: false,
 	})
-	qrvm := vm.NewQRVM(context, txContext, statedb, params.AllBeaconProtocolChanges, vm.Config{Tracer: tracer.Hooks()})
+	qrvm := vm.NewQRVM(context, statedb, params.AllBeaconProtocolChanges, vm.Config{Tracer: tracer.Hooks()})
+	qrvm.SetTxContext(txContext)
 	msg, err := core.TransactionToMessage(tx, signer, nil)
 	if err != nil {
 		b.Fatalf("failed to prepare transaction for tracing: %v", err)

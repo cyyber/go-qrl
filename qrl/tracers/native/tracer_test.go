@@ -61,7 +61,6 @@ func TestTracerStopRace(t *testing.T) {
 				// before reading the interruption reason.
 				env := vm.NewQRVM(
 					vm.BlockContext{BlockNumber: big.NewInt(0)},
-					vm.TxContext{},
 					nil,
 					params.MainnetChainConfig,
 					vm.Config{},

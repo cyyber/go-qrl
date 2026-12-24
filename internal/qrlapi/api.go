@@ -767,7 +767,13 @@ func doCall(ctx context.Context, b Backend, args TransactionArgs, state *state.S
 		return nil, err
 	}
 	msg := args.ToMessage(blockCtx.BaseFee)
-	qrvm := b.GetQRVM(ctx, msg, state, header, &vm.Config{NoBaseFee: true}, &blockCtx)
+	// Lower the basefee to 0 to avoid breaking QRVM
+	// invariants (basefee < feecap).
+	if msg.GasPrice.Sign() == 0 {
+		blockCtx.BaseFee = new(big.Int)
+	}
+	qrvm := b.GetQRVM(ctx, state, header, &vm.Config{NoBaseFee: true}, &blockCtx)
+	qrvm.SetTxContext(core.NewQRVMTxContext(msg))
 
 	// Wait for the context to be done and cancel the qrvm. Even if the
 	// QRVM has finished, cancelling may be done (repeatedly)
@@ -1264,7 +1270,13 @@ func AccessList(ctx context.Context, b Backend, blockNrOrHash rpc.BlockNumberOrH
 		// Apply the transaction with the access list tracer
 		tracer := logger.NewAccessListTracer(accessList, args.from(), to, precompiles)
 		config := vm.Config{Tracer: tracer.Hooks(), NoBaseFee: true}
-		vmenv := b.GetQRVM(ctx, msg, statedb, header, &config, nil)
+		vmenv := b.GetQRVM(ctx, statedb, header, &config, nil)
+		// Lower the basefee to 0 to avoid breaking QRVM
+		// invariants (basefee < feecap).
+		if msg.GasPrice.Sign() == 0 {
+			vmenv.Context.BaseFee = new(big.Int)
+		}
+		vmenv.SetTxContext(core.NewQRVMTxContext(msg))
 
 		done := make(chan struct{})
 		go func() {

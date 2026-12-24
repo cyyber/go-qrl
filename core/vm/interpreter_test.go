@@ -48,7 +48,7 @@ func TestLoopInterrupt(t *testing.T) {
 		statedb.SetCode(address, common.Hex2Bytes(tt))
 		statedb.Finalise(true)
 
-		qrvm := NewQRVM(vmctx, TxContext{}, statedb, params.AllBeaconProtocolChanges, Config{})
+		qrvm := NewQRVM(vmctx, statedb, params.AllBeaconProtocolChanges, Config{})
 
 		errChannel := make(chan error)
 		timeout := make(chan bool)

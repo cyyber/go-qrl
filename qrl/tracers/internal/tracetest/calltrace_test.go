@@ -147,7 +147,8 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 			if tracer.Hooks != nil {
 				logState = state.NewHookedState(st, tracer.Hooks)
 			}
-			qrvm := vm.NewQRVM(context, txContext, logState, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
+			qrvm := vm.NewQRVM(context, logState, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
+			qrvm.SetTxContext(txContext)
 			msg, err := core.TransactionToMessage(tx, signer, nil)
 			if err != nil {
 				t.Fatalf("failed to prepare transaction for tracing: %v", err)
@@ -237,12 +238,14 @@ func benchTracer(tracerName string, test *callTracerTest, b *testing.B) {
 
 	b.ReportAllocs()
 
+	tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), nil, test.Genesis.Config)
+	if err != nil {
+		b.Fatalf("failed to create call tracer: %v", err)
+	}
+	qrvm := vm.NewQRVM(context, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
+	qrvm.SetTxContext(txContext)
+
 	for b.Loop() {
-		tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), nil, test.Genesis.Config)
-		if err != nil {
-			b.Fatalf("failed to create call tracer: %v", err)
-		}
-		qrvm := vm.NewQRVM(context, txContext, statedb, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
 		snap := statedb.Snapshot()
 		st := core.NewStateTransition(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
 		if _, err = st.TransitionDb(); err != nil {
@@ -594,7 +597,8 @@ func TestInternals(t *testing.T) {
 				Origin:   origin,
 				GasPrice: tx.GasPrice(),
 			}
-			qrvm := vm.NewQRVM(context, txContext, logState, config, vm.Config{Tracer: tc.tracer.Hooks})
+			qrvm := vm.NewQRVM(context, logState, config, vm.Config{Tracer: tc.tracer.Hooks})
+			qrvm.SetTxContext(txContext)
 			msg, err := core.TransactionToMessage(tx, signer, big.NewInt(0))
 			if err != nil {
 				t.Fatalf("test %v: failed to create message: %v", tc.name, err)

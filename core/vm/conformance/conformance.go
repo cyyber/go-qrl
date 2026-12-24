@@ -130,13 +130,14 @@ func execute(code, input []byte, gasLimit uint64) (Result, error) {
 		GasPrice: big.NewInt(0),
 	}
 
-	vmenv := vm.NewQRVM(vmctx, txctx, statedb, cfg, vm.Config{})
+	qrvm := vm.NewQRVM(vmctx, statedb, cfg, vm.Config{})
+	qrvm.SetTxContext(txctx)
 
 	statedb.Prepare(origin, vmctx.Coinbase, &contract, vm.ActivePrecompiles(), nil)
 	statedb.CreateAccount(contract)
 	statedb.SetCode(contract, code)
 
-	ret, leftOverGas, err := vmenv.Call(
+	ret, leftOverGas, err := qrvm.Call(
 		vm.AccountRef(origin),
 		contract,
 		input,

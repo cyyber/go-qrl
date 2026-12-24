@@ -248,30 +248,33 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 			release()
 		}
 	}()
+	vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
+	qrvm := vm.NewQRVM(vmctx, statedb, qrl.blockchain.Config(), vm.Config{})
+
+	// Abort the replay when the request is cancelled.
+	stop := context.AfterFunc(ctx, qrvm.Cancel)
+	defer stop()
+
 	if txIndex == 0 && len(block.Transactions()) == 0 {
-		return nil, core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil), statedb, release, nil
+		return nil, vmctx, statedb, release, nil
 	}
 	// Recompute transactions up to the target index.
 	signer := types.NewZondSigner(qrl.blockchain.Config().ChainID)
 	for idx, tx := range block.Transactions() {
+		if idx == txIndex {
+			return tx, vmctx, statedb, release, nil
+		}
 		// Assemble the transaction call message and return if the requested offset
 		msg, err := core.TransactionToMessage(tx, signer, block.BaseFee())
 		if err != nil {
 			return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("transaction %#x: %w", tx.Hash(), err)
 		}
 		txContext := core.NewQRVMTxContext(msg)
-		vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
-		if idx == txIndex {
-			return tx, vmctx, statedb, release, nil
-		}
-		// Not yet the searched for transaction, execute on top of the current state
-		vmenv := vm.NewQRVM(vmctx, txContext, statedb, qrl.blockchain.Config(), vm.Config{})
-		statedb.SetTxContext(tx.Hash(), idx)
+		qrvm.SetTxContext(txContext)
 
-		// Abort the replay when the request is cancelled.
-		stop := context.AfterFunc(ctx, vmenv.Cancel)
-		_, err = core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(tx.Gas()))
-		stop()
+		// Not yet the searched for transaction, execute on top of the current state
+		statedb.SetTxContext(tx.Hash(), idx)
+		_, err = core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, vm.BlockContext{}, nil, nil, ctxErr
 		}

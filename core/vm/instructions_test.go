@@ -98,10 +98,9 @@ func init() {
 
 func testTwoOperandOp(t *testing.T, tests []TwoOperandTestcase, opFn executionFunc, name string) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		pc              = uint64(0)
-		qrvmInterpreter = env.interpreter
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		pc    = uint64(0)
 	)
 
 	for i, test := range tests {
@@ -110,7 +109,7 @@ func testTwoOperandOp(t *testing.T, tests []TwoOperandTestcase, opFn executionFu
 		expected := new(uint512.Int).SetBytes(common.Hex2Bytes(test.Expected))
 		stack.push(x)
 		stack.push(y)
-		opFn(&pc, qrvmInterpreter, &ScopeContext{nil, stack, nil})
+		opFn(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
 		if len(stack.data) != 1 {
 			t.Errorf("Expected one item on stack after %v, got %d: ", name, len(stack.data))
 		}
@@ -210,15 +209,14 @@ func TestCLZ(t *testing.T) {
 	// 2^256 therefore gives 256 more than the EIP-7939 result, and zero gives
 	// 512.
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		pc              = uint64(0)
-		qrvmInterpreter = env.interpreter
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		pc    = uint64(0)
 	)
 	check := func(x *uint512.Int, want uint64) {
 		t.Helper()
 		stack.push(x)
-		opCLZ(&pc, qrvmInterpreter, &ScopeContext{nil, stack, nil})
+		opCLZ(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
 		if len(stack.data) != 1 {
 			t.Fatalf("clz(%x): expected one item on stack, got %d", x, len(stack.data))
 		}
@@ -253,10 +251,9 @@ func TestCLZ(t *testing.T) {
 
 func TestAddMod(t *testing.T) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		qrvmInterpreter = NewQRVMInterpreter(env)
-		pc              = uint64(0)
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		pc    = uint64(0)
 	)
 	tests := []struct {
 		x        string
@@ -281,7 +278,7 @@ func TestAddMod(t *testing.T) {
 		stack.push(z)
 		stack.push(y)
 		stack.push(x)
-		opAddmod(&pc, qrvmInterpreter, &ScopeContext{nil, stack, nil})
+		opAddmod(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
 		actual := stack.pop()
 		if actual.Cmp(expected) != 0 {
 			t.Errorf("Testcase %d, expected  %x, got %x", i, expected, actual)
@@ -299,10 +296,9 @@ func TestWriteExpectedValues(t *testing.T) {
 	// getResult is a convenience function to generate the expected values
 	getResult := func(args []*twoOperandParams, opFn executionFunc) []TwoOperandTestcase {
 		var (
-			env         = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-			stack       = newstack()
-			pc          = uint64(0)
-			interpreter = env.interpreter
+			qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+			stack = newstack()
+			pc    = uint64(0)
 		)
 		result := make([]TwoOperandTestcase, len(args))
 		for i, param := range args {
@@ -310,7 +306,7 @@ func TestWriteExpectedValues(t *testing.T) {
 			y := new(uint512.Int).SetBytes(common.Hex2Bytes(param.y))
 			stack.push(x)
 			stack.push(y)
-			opFn(&pc, interpreter, &ScopeContext{nil, stack, nil})
+			opFn(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
 			actual := stack.pop()
 			result[i] = TwoOperandTestcase{param.x, param.y, fmt.Sprintf("%0128x", actual)}
 		}
@@ -344,13 +340,11 @@ func TestJsonTestcases(t *testing.T) {
 
 func opBenchmark(bench *testing.B, op executionFunc, args ...string) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		scope           = &ScopeContext{nil, stack, nil}
-		qrvmInterpreter = NewQRVMInterpreter(env)
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		scope = &ScopeContext{nil, stack, nil}
 	)
 
-	env.interpreter = qrvmInterpreter
 	// convert args
 	intArgs := make([]*uint512.Int, len(args))
 	for i, arg := range args {
@@ -361,7 +355,7 @@ func opBenchmark(bench *testing.B, op executionFunc, args ...string) {
 		for _, arg := range intArgs {
 			stack.push(arg)
 		}
-		op(&pc, qrvmInterpreter, scope)
+		op(&pc, qrvm.interpreter, scope)
 		stack.pop()
 	}
 
@@ -583,13 +577,11 @@ func BenchmarkOpIsZero(b *testing.B) {
 
 func TestOpMstore(t *testing.T) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		mem             = NewMemory()
-		qrvmInterpreter = NewQRVMInterpreter(env)
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		mem   = NewMemory()
 	)
 
-	env.interpreter = qrvmInterpreter
 	mem.Resize(64)
 	pc := uint64(0)
 	// MSTORE now writes a full 64-byte VM word. The 32-byte fixture is
@@ -598,14 +590,14 @@ func TestOpMstore(t *testing.T) {
 	v := "abcdef00000000000000abba000000000deaf000000c0de00100000000133700"
 	stack.push(new(uint512.Int).SetBytes(common.Hex2Bytes(v)))
 	stack.push(new(uint512.Int))
-	opMstore(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+	opMstore(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
 	wantFirst := "0000000000000000000000000000000000000000000000000000000000000000" + v
 	if got := common.Bytes2Hex(mem.GetCopy(0, 64)); got != wantFirst {
 		t.Fatalf("Mstore fail, got %v, expected %v", got, wantFirst)
 	}
 	stack.push(new(uint512.Int).SetUint64(0x1))
 	stack.push(new(uint512.Int))
-	opMstore(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+	opMstore(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
 	wantOverwrite := "0000000000000000000000000000000000000000000000000000000000000000" +
 		"0000000000000000000000000000000000000000000000000000000000000001"
 	if got := common.Bytes2Hex(mem.GetCopy(0, 64)); got != wantOverwrite {
@@ -615,15 +607,14 @@ func TestOpMstore(t *testing.T) {
 
 func TestOpTstore(t *testing.T) {
 	var (
-		statedb, _      = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env             = NewQRVM(BlockContext{}, TxContext{}, statedb, params.TestChainConfig, Config{})
-		stack           = newstack()
-		mem             = NewMemory()
-		qrvmInterpreter = NewQRVMInterpreter(env)
-		caller          = common.Address{}
-		to              = common.Address{1}
-		contract        = NewContract(AccountRef(caller), AccountRef(to), new(uint256.Int), 0)
-		scopeContext    = ScopeContext{mem, stack, contract}
+		statedb, _   = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		qrvm         = NewQRVM(BlockContext{}, statedb, params.TestChainConfig, Config{})
+		stack        = newstack()
+		mem          = NewMemory()
+		caller       = common.Address{}
+		to           = common.Address{1}
+		contract     = NewContract(AccountRef(caller), AccountRef(to), new(uint256.Int), 0)
+		scopeContext = ScopeContext{mem, stack, contract}
 		// A full 64-byte VM word, so both halves of the value are covered.
 		value = common.Hex2Bytes("abcdef00000000000000abba000000000deaf000000c0de00100000000133700" +
 			"00deadbeef00000000000000000000000000000000000000000000000000cafe")
@@ -633,20 +624,19 @@ func TestOpTstore(t *testing.T) {
 	statedb.CreateAccount(caller)
 	statedb.CreateAccount(to)
 
-	env.interpreter = qrvmInterpreter
 	pc := uint64(0)
 	// push the value to the stack
 	stack.push(new(uint512.Int).SetBytes(value))
 	// push the location to the stack
 	stack.push(new(uint512.Int))
-	opTstore(&pc, qrvmInterpreter, &scopeContext)
+	opTstore(&pc, qrvm.interpreter, &scopeContext)
 	// there should be no elements on the stack after TSTORE
 	if stack.len() != 0 {
 		t.Fatal("stack wrong size")
 	}
 	// push the location to the stack
 	stack.push(new(uint512.Int))
-	opTload(&pc, qrvmInterpreter, &scopeContext)
+	opTload(&pc, qrvm.interpreter, &scopeContext)
 	// there should be one element on the stack after TLOAD
 	if stack.len() != 1 {
 		t.Fatal("stack wrong size")
@@ -657,10 +647,10 @@ func TestOpTstore(t *testing.T) {
 	}
 
 	// TSTORE must be rejected in a static call and leave the value untouched
-	qrvmInterpreter.readOnly = true
+	qrvm.interpreter.readOnly = true
 	stack.push(new(uint512.Int).SetUint64(1))
 	stack.push(new(uint512.Int))
-	if _, err := opTstore(&pc, qrvmInterpreter, &scopeContext); err != ErrWriteProtection {
+	if _, err := opTstore(&pc, qrvm.interpreter, &scopeContext); err != ErrWriteProtection {
 		t.Fatalf("TSTORE in a static call: have error %v, want %v", err, ErrWriteProtection)
 	}
 	if got := statedb.GetTransientState(to, common.Hash512{}); !bytes.Equal(got.Bytes(), value) {
@@ -768,10 +758,9 @@ func TestOpMCopy(t *testing.T) {
 		},
 	} {
 		var (
-			env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-			stack           = newstack()
-			pc              = uint64(0)
-			qrvmInterpreter = NewQRVMInterpreter(env)
+			qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+			stack = newstack()
+			pc    = uint64(0)
 		)
 		data := common.FromHex(tc.pre)
 		// Set pre
@@ -796,7 +785,7 @@ func TestOpMCopy(t *testing.T) {
 		}
 		// and the dynamic cost
 		var haveGas uint64
-		if dynamicCost, err := gasMcopy(env, nil, stack, mem, memorySize); err != nil {
+		if dynamicCost, err := gasMcopy(qrvm, nil, stack, mem, memorySize); err != nil {
 			t.Errorf("case %d: %v", i, err)
 		} else {
 			haveGas = GasFastestStep + dynamicCost
@@ -806,7 +795,7 @@ func TestOpMCopy(t *testing.T) {
 			mem.Resize(memorySize)
 		}
 		// Do the copy
-		opMcopy(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+		opMcopy(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
 		want := common.FromHex(tc.want)
 		if have := mem.store; !bytes.Equal(want, have) {
 			t.Errorf("case %d: \nwant: %#x\nhave: %#x\n", i, want, have)
@@ -822,13 +811,11 @@ func TestOpMCopy(t *testing.T) {
 
 func BenchmarkOpMstore(bench *testing.B) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		mem             = NewMemory()
-		qrvmInterpreter = NewQRVMInterpreter(env)
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		mem   = NewMemory()
 	)
 
-	env.interpreter = qrvmInterpreter
 	mem.Resize(64)
 	pc := uint64(0)
 	memStart := new(uint512.Int)
@@ -837,18 +824,16 @@ func BenchmarkOpMstore(bench *testing.B) {
 	for bench.Loop() {
 		stack.push(value)
 		stack.push(memStart)
-		opMstore(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+		opMstore(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
 	}
 }
 
 func BenchmarkOpKeccak256(bench *testing.B) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		mem             = NewMemory()
-		qrvmInterpreter = NewQRVMInterpreter(env)
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		mem   = NewMemory()
 	)
-	env.interpreter = qrvmInterpreter
 	mem.Resize(32)
 	pc := uint64(0)
 	start := new(uint512.Int)
@@ -856,18 +841,16 @@ func BenchmarkOpKeccak256(bench *testing.B) {
 	for bench.Loop() {
 		stack.push(uint512.NewInt(32))
 		stack.push(start)
-		opKeccak256(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+		opKeccak256(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
 	}
 }
 
 func TestOpKeccak256Bytes32ResultIsRightAligned(t *testing.T) {
 	var (
-		env             = NewQRVM(BlockContext{}, TxContext{}, nil, params.TestChainConfig, Config{})
-		stack           = newstack()
-		mem             = NewMemory()
-		qrvmInterpreter = NewQRVMInterpreter(env)
+		qrvm  = NewQRVM(BlockContext{}, nil, params.TestChainConfig, Config{})
+		stack = newstack()
+		mem   = NewMemory()
 	)
-	env.interpreter = qrvmInterpreter
 	mem.Resize(32)
 	pc := uint64(0)
 
@@ -876,7 +859,7 @@ func TestOpKeccak256Bytes32ResultIsRightAligned(t *testing.T) {
 	stack.push(uint512.NewInt(32))
 	stack.push(new(uint512.Int))
 
-	opKeccak256(&pc, qrvmInterpreter, &ScopeContext{mem, stack, nil})
+	opKeccak256(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
 
 	got := stack.peek().Bytes64()
 	want := crypto.Keccak256(input)
@@ -985,12 +968,11 @@ func TestRandom(t *testing.T) {
 		{name: "hash(0x010203)", random: crypto.Keccak512Hash([]byte{0x01, 0x02, 0x03})},
 	} {
 		var (
-			env             = NewQRVM(BlockContext{Random: &tt.random}, TxContext{}, nil, params.TestChainConfig, Config{})
-			stack           = newstack()
-			pc              = uint64(0)
-			qrvmInterpreter = env.interpreter
+			qrvm  = NewQRVM(BlockContext{Random: &tt.random}, nil, params.TestChainConfig, Config{})
+			stack = newstack()
+			pc    = uint64(0)
 		)
-		opRandom(&pc, qrvmInterpreter, &ScopeContext{nil, stack, nil})
+		opRandom(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
 		if len(stack.data) != 1 {
 			t.Errorf("Expected one item on stack after %v, got %d: ", tt.name, len(stack.data))
 		}
