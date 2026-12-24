@@ -171,7 +171,7 @@ func TestPrepareAndGetPayload(t *testing.T) {
 		SafeBlockHash:      common.Hash512{},
 		FinalizedBlockHash: common.Hash512{},
 	}
-	_, err := api.ForkchoiceUpdatedV2(fcState, &blockParams)
+	_, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, &blockParams)
 	if err != nil {
 		t.Fatalf("error preparing payload, err=%v", err)
 	}
@@ -248,7 +248,7 @@ func TestInvalidPayloadTimestamp(t *testing.T) {
 				SafeBlockHash:      common.Hash512{},
 				FinalizedBlockHash: common.Hash512{},
 			}
-			_, err := api.ForkchoiceUpdatedV2(fcState, &params)
+			_, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, &params)
 			if test.shouldErr && err == nil {
 				t.Fatalf("expected error preparing payload with invalid timestamp, err=%v", err)
 			} else if !test.shouldErr && err != nil {
@@ -318,7 +318,7 @@ func TestNewBlock(t *testing.T) {
 			SafeBlockHash:      block.Hash(),
 			FinalizedBlockHash: block.Hash(),
 		}
-		if _, err := api.ForkchoiceUpdatedV2(fcState, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, nil); err != nil {
 			t.Fatalf("Failed to insert block: %v", err)
 		}
 		if have, want := qrlservice.BlockChain().CurrentBlock().Number.Uint64(), block.NumberU64(); have != want {
@@ -358,7 +358,7 @@ func TestNewBlock(t *testing.T) {
 			SafeBlockHash:      block.Hash(),
 			FinalizedBlockHash: block.Hash(),
 		}
-		if _, err := api.ForkchoiceUpdatedV2(fcState, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, nil); err != nil {
 			t.Fatalf("Failed to insert block: %v", err)
 		}
 		if qrlservice.BlockChain().CurrentBlock().Number.Uint64() != block.NumberU64() {
@@ -470,7 +470,7 @@ func TestForkchoiceUpdatedReorgDepthLimit(t *testing.T) {
 
 		// Rewinding the head a few blocks within the limit is accepted.
 		shallow := engine.ForkchoiceStateV1{HeadBlockHash: blocks[6].Hash()}
-		if _, err := api.ForkchoiceUpdatedV2(shallow, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), shallow, nil); err != nil {
 			t.Fatalf("rewind within reorg depth limit failed: %v", err)
 		}
 		if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != blocks[6].NumberU64() {
@@ -478,7 +478,7 @@ func TestForkchoiceUpdatedReorgDepthLimit(t *testing.T) {
 		}
 		// Rewinding beyond the limit is refused.
 		deep := engine.ForkchoiceStateV1{HeadBlockHash: genesis.ToBlock().Hash()}
-		_, err := api.ForkchoiceUpdatedV2(deep, nil)
+		_, err := api.ForkchoiceUpdatedV2(context.Background(), deep, nil)
 		var apiErr *engine.EngineAPIError
 		if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.TooDeepReorg.ErrorCode() {
 			t.Fatalf("rewind beyond reorg depth limit: have error %v, want %v", err, engine.TooDeepReorg)
@@ -494,7 +494,7 @@ func TestForkchoiceUpdatedReorgDepthLimit(t *testing.T) {
 
 		// Rewinding one block more than the limit is refused.
 		over := engine.ForkchoiceStateV1{HeadBlockHash: genesis.ToBlock().Hash()}
-		_, err := api.ForkchoiceUpdatedV2(over, nil)
+		_, err := api.ForkchoiceUpdatedV2(context.Background(), over, nil)
 		var apiErr *engine.EngineAPIError
 		if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.TooDeepReorg.ErrorCode() {
 			t.Fatalf("rewind beyond reorg depth limit: have error %v, want %v", err, engine.TooDeepReorg)
@@ -504,7 +504,7 @@ func TestForkchoiceUpdatedReorgDepthLimit(t *testing.T) {
 		}
 		// Rewinding by exactly the limit is accepted.
 		exact := engine.ForkchoiceStateV1{HeadBlockHash: blocks[0].Hash()}
-		if _, err := api.ForkchoiceUpdatedV2(exact, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), exact, nil); err != nil {
 			t.Fatalf("rewind at reorg depth limit failed: %v", err)
 		}
 		if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != 1 {
@@ -522,7 +522,7 @@ func TestForkchoiceUpdatedReorgDepthLimit(t *testing.T) {
 		api := newConsensusAPIWithoutHeartbeat(qrlservice)
 
 		update := engine.ForkchoiceStateV1{HeadBlockHash: genesis.ToBlock().Hash()}
-		if _, err := api.ForkchoiceUpdatedV2(update, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), update, nil); err != nil {
 			t.Fatalf("rewind with disabled reorg depth limit failed: %v", err)
 		}
 		if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != 0 {
@@ -546,14 +546,14 @@ func TestForkchoiceUpdatedCanonicalAboveHead(t *testing.T) {
 
 	// Rewind the head, then restore the canonical index above it.
 	rewind := engine.ForkchoiceStateV1{HeadBlockHash: blocks[6].Hash()}
-	if _, err := api.ForkchoiceUpdatedV2(rewind, nil); err != nil {
+	if _, err := api.ForkchoiceUpdatedV2(context.Background(), rewind, nil); err != nil {
 		t.Fatalf("rewind failed: %v", err)
 	}
 	for _, block := range blocks[7:] {
 		rawdb.WriteCanonicalHash(qrlservice.ChainDb(), block.Hash(), block.NumberU64())
 	}
 	update := engine.ForkchoiceStateV1{HeadBlockHash: blocks[9].Hash()}
-	if _, err := api.ForkchoiceUpdatedV2(update, nil); err != nil {
+	if _, err := api.ForkchoiceUpdatedV2(context.Background(), update, nil); err != nil {
 		t.Fatalf("forward update onto the canonical index failed: %v", err)
 	}
 	if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != blocks[9].NumberU64() {
@@ -573,7 +573,7 @@ func TestForkchoiceUpdatedAncestry(t *testing.T) {
 		SafeBlockHash:      blocks[1].Hash(),
 		FinalizedBlockHash: chain.Genesis().Hash(),
 	}
-	if _, err := api.ForkchoiceUpdatedV2(initial, nil); err != nil {
+	if _, err := api.ForkchoiceUpdatedV2(t.Context(), initial, nil); err != nil {
 		t.Fatalf("set initial forkchoice state: %v", err)
 	}
 	_, side, _ := core.GenerateChainWithGenesis(genesis, beaconConsensus.NewFaker(), 3, func(_ int, b *core.BlockGen) {
@@ -613,7 +613,7 @@ func TestForkchoiceUpdatedAncestry(t *testing.T) {
 		// Finalized is on the head's chain. Safe is on the original chain.
 		{HeadBlockHash: side[2].Hash(), SafeBlockHash: initial.SafeBlockHash, FinalizedBlockHash: side[0].Hash()},
 	} {
-		_, err := api.ForkchoiceUpdatedV2(update, nil)
+		_, err := api.ForkchoiceUpdatedV2(t.Context(), update, nil)
 		var apiErr *engine.EngineAPIError
 		if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.InvalidForkChoiceState.ErrorCode() {
 			t.Fatalf("unexpected forkchoice error: have %v, want %v", err, engine.InvalidForkChoiceState)
@@ -625,7 +625,7 @@ func TestForkchoiceUpdatedAncestry(t *testing.T) {
 		SafeBlockHash:      side[1].Hash(),
 		FinalizedBlockHash: side[0].Hash(),
 	}
-	if resp, err := api.ForkchoiceUpdatedV2(valid, nil); err != nil || resp.PayloadStatus.Status != engine.VALID {
+	if resp, err := api.ForkchoiceUpdatedV2(t.Context(), valid, nil); err != nil || resp.PayloadStatus.Status != engine.VALID {
 		t.Fatalf("valid forkchoice update: status %s, error %v", resp.PayloadStatus.Status, err)
 	}
 	checkState(valid)
@@ -681,7 +681,7 @@ func setupBlocks(t *testing.T, qrlservice *qrl.QRL, n int, parent *types.Header,
 			SafeBlockHash:      payload.ParentHash,
 			FinalizedBlockHash: payload.ParentHash,
 		}
-		if _, err := api.ForkchoiceUpdatedV2(fcState, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, nil); err != nil {
 			t.Fatalf("Failed to insert block: %v", err)
 		}
 		if qrlservice.BlockChain().CurrentBlock().Number.Uint64() != payload.Number {
@@ -753,7 +753,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 			err     error
 		)
 		for i := 0; ; i++ {
-			if resp, err = api.ForkchoiceUpdatedV2(fcState, &params); err != nil {
+			if resp, err = api.ForkchoiceUpdatedV2(context.Background(), fcState, &params); err != nil {
 				t.Fatalf("error preparing payload, err=%v", err)
 			}
 			if resp.PayloadStatus.Status != engine.VALID {
@@ -784,7 +784,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 			SafeBlockHash:      payload.ExecutionPayload.ParentHash,
 			FinalizedBlockHash: payload.ExecutionPayload.ParentHash,
 		}
-		if _, err := api.ForkchoiceUpdatedV2(fcState, nil); err != nil {
+		if _, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, nil); err != nil {
 			t.Fatalf("Failed to insert block: %v", err)
 		}
 		if qrlservice.BlockChain().CurrentBlock().Number.Uint64() != payload.ExecutionPayload.Number {
@@ -802,7 +802,7 @@ func assembleBlock(api *ConsensusAPI, parentHash common.Hash512, params *engine.
 		Random:       params.Random,
 		Withdrawals:  params.Withdrawals,
 	}
-	payload, err := api.qrl.Miner().BuildPayload(args)
+	payload, err := api.qrl.Miner().BuildPayload(context.Background(), args)
 	if err != nil {
 		return nil, err
 	}
@@ -976,7 +976,7 @@ func TestTrickRemoteBlockCache(t *testing.T) {
 			t.Error("invalid status: VALID on an invalid chain")
 		}
 		// Now reorg to the head of the invalid chain
-		resp, err := apiB.ForkchoiceUpdatedV2(engine.ForkchoiceStateV1{HeadBlockHash: payload.BlockHash, SafeBlockHash: payload.BlockHash, FinalizedBlockHash: payload.ParentHash}, nil)
+		resp, err := apiB.ForkchoiceUpdatedV2(context.Background(), engine.ForkchoiceStateV1{HeadBlockHash: payload.BlockHash, SafeBlockHash: payload.BlockHash, FinalizedBlockHash: payload.ParentHash}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1079,7 +1079,7 @@ func TestSimultaneousNewBlock(t *testing.T) {
 			for range 10 {
 				go func() {
 					defer wg.Done()
-					if _, err := api.ForkchoiceUpdatedV2(fcState, nil); err != nil {
+					if _, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, nil); err != nil {
 						errMu.Lock()
 						testErr = fmt.Errorf("failed to insert block: %w", err)
 						errMu.Unlock()
@@ -1117,7 +1117,7 @@ func TestWithdrawals(t *testing.T) {
 	fcState := engine.ForkchoiceStateV1{
 		HeadBlockHash: parent.Hash(),
 	}
-	resp, err := api.ForkchoiceUpdatedV2(fcState, &blockParams)
+	resp, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, &blockParams)
 	if err != nil {
 		t.Fatalf("error preparing payload, err=%v", err)
 	}
@@ -1167,7 +1167,7 @@ func TestWithdrawals(t *testing.T) {
 		},
 	}
 	fcState.HeadBlockHash = execData.ExecutionPayload.BlockHash
-	_, err = api.ForkchoiceUpdatedV2(fcState, &blockParams)
+	_, err = api.ForkchoiceUpdatedV2(context.Background(), fcState, &blockParams)
 	if err != nil {
 		t.Fatalf("error preparing payload, err=%v", err)
 	}
@@ -1192,7 +1192,7 @@ func TestWithdrawals(t *testing.T) {
 
 	// 11: set block as head.
 	fcState.HeadBlockHash = execData.ExecutionPayload.BlockHash
-	_, err = api.ForkchoiceUpdatedV2(fcState, nil)
+	_, err = api.ForkchoiceUpdatedV2(context.Background(), fcState, nil)
 	if err != nil {
 		t.Fatalf("error preparing payload, err=%v", err)
 	}
@@ -1259,7 +1259,7 @@ func TestNilWithdrawals(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		_, err := api.ForkchoiceUpdatedV2(fcState, &test.blockParams)
+		_, err := api.ForkchoiceUpdatedV2(context.Background(), fcState, &test.blockParams)
 		if test.wantErr {
 			if err == nil {
 				t.Fatal("wanted error on fcuv2 with invalid withdrawals")
@@ -1570,7 +1570,7 @@ func TestForkchoiceAppliedOnBadAttributes(t *testing.T) {
 
 			// Build and import a block without making it the head.
 			parent := blocks[8]
-			resp, err := api.ForkchoiceUpdatedV2(engine.ForkchoiceStateV1{HeadBlockHash: parent.Hash()}, &engine.PayloadAttributes{
+			resp, err := api.ForkchoiceUpdatedV2(context.Background(), engine.ForkchoiceStateV1{HeadBlockHash: parent.Hash()}, &engine.PayloadAttributes{
 				Timestamp:   parent.Time() + 5,
 				Withdrawals: []*types.Withdrawal{},
 			})
@@ -1590,7 +1590,7 @@ func TestForkchoiceAppliedOnBadAttributes(t *testing.T) {
 			attrs := &engine.PayloadAttributes{
 				Timestamp: parent.Time() + 6,
 			}
-			_, err = api.ForkchoiceUpdatedV2(engine.ForkchoiceStateV1{HeadBlockHash: block}, attrs)
+			_, err = api.ForkchoiceUpdatedV2(context.Background(), engine.ForkchoiceStateV1{HeadBlockHash: block}, attrs)
 			var apiErr *engine.EngineAPIError
 			if !errors.As(err, &apiErr) || apiErr.ErrorCode() != tt.want.ErrorCode() {
 				t.Fatalf("have error %v, want %v", err, tt.want)
@@ -1610,7 +1610,7 @@ func TestRejectNilWithdrawalElements(t *testing.T) {
 	head := qrlservice.BlockChain().CurrentBlock()
 
 	// ForkchoiceUpdatedV2 must reject a nil entry in Withdrawals without panicking.
-	_, err := api.ForkchoiceUpdatedV2(
+	_, err := api.ForkchoiceUpdatedV2(t.Context(),
 		engine.ForkchoiceStateV1{HeadBlockHash: head.Hash()},
 		&engine.PayloadAttributes{
 			Timestamp:   head.Time + 5,
