@@ -1909,21 +1909,15 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 	if gcmode := ctx.String(GCModeFlag.Name); gcmode != "full" && gcmode != "archive" {
 		Fatalf("--%s must be either 'full' or 'archive'", GCModeFlag.Name)
 	}
-	archive := ctx.String(GCModeFlag.Name) == "archive"
-	scheme, err := rawdb.ParseStateScheme(ctx.String(StateSchemeFlag.Name), chainDb, archive)
+	scheme, err := rawdb.ParseStateScheme(ctx.String(StateSchemeFlag.Name), chainDb)
 	if err != nil {
 		Fatalf("%v", err)
-	}
-	// Refuse to extend path-based state in archive mode, nothing but the recent
-	// states would be kept. A read-only chain doesn't write any state.
-	if archive && !readonly && scheme == rawdb.PathScheme {
-		Fatalf("Archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
 	}
 	cache := &core.CacheConfig{
 		TrieCleanLimit:      qrlconfig.Defaults.TrieCleanCache,
 		TrieCleanNoPrefetch: ctx.Bool(CacheNoPrefetchFlag.Name),
 		TrieDirtyLimit:      qrlconfig.Defaults.TrieDirtyCache,
-		TrieDirtyDisabled:   archive,
+		TrieDirtyDisabled:   ctx.String(GCModeFlag.Name) == "archive",
 		TrieTimeLimit:       qrlconfig.Defaults.TrieTimeout,
 		SnapshotLimit:       qrlconfig.Defaults.SnapshotCache,
 		Preimages:           ctx.Bool(CachePreimagesFlag.Name),
@@ -1986,7 +1980,7 @@ func MakeTrieDatabase(ctx *cli.Context, stack *node.Node, disk qrldb.Database, p
 	config := &triedb.Config{
 		Preimages: preimage,
 	}
-	scheme, err := rawdb.ParseStateScheme(ctx.String(StateSchemeFlag.Name), disk, false)
+	scheme, err := rawdb.ParseStateScheme(ctx.String(StateSchemeFlag.Name), disk)
 	if err != nil {
 		Fatalf("%v", err)
 	}

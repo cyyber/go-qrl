@@ -255,26 +255,15 @@ func ReadStateScheme(db qrldb.Reader) string {
 //
 //   - If the provided scheme is path: use path-based scheme or error out if not
 //     compatible with persistent state scheme.
-//
-// Archive mode is only available in the hash-based scheme, the path-based one
-// keeps nothing but the recent states. If archive is set, the hash-based scheme
-// is used for a database which is not initialized yet, whatever scheme is
-// specified. The scheme of an initialized database is never changed, the caller
-// has to reject archive mode if the path-based scheme is returned.
-func ParseStateScheme(provided string, disk qrldb.Database, archive bool) (string, error) {
+func ParseStateScheme(provided string, disk qrldb.Database) (string, error) {
 	// If state scheme is specified, ensure it's valid.
 	if provided != "" && provided != HashScheme && provided != PathScheme {
 		return "", fmt.Errorf("invalid state scheme %s", provided)
 	}
-	stored := ReadStateScheme(disk)
-	uninitialized := stored == "" && ReadCanonicalHash(disk, 0) == (common.Hash512{})
-	if archive && uninitialized && provided != HashScheme {
-		log.Warn("Forcing hash state-scheme for archive mode")
-		return HashScheme, nil
-	}
 	// If state scheme is not specified, use the scheme consistent
 	// with persistent state, or fallback to path mode if database
 	// is empty.
+	stored := ReadStateScheme(disk)
 	if provided == "" {
 		if stored == "" {
 			log.Info("State schema set to default", "scheme", "path")

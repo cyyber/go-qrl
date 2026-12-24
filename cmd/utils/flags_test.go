@@ -167,9 +167,8 @@ func newTestContext(t *testing.T, args []string, flags ...cli.Flag) *cli.Context
 	return cli.NewContext(nil, set, nil)
 }
 
-// Tests the state scheme resolution, in particular that archive mode ends up
-// on the hash-based scheme if the database is not initialized yet, and that
-// the scheme of an initialized database is never changed.
+// Tests the state scheme resolution, in particular that the scheme of an
+// initialized database is never changed.
 func TestParseStateScheme(t *testing.T) {
 	const (
 		fresh     = iota // nothing in the database
@@ -199,7 +198,6 @@ func TestParseStateScheme(t *testing.T) {
 	for i, tt := range []struct {
 		db       int
 		provided string
-		archive  bool
 		want     string // empty if an error is expected
 	}{
 		{db: fresh, provided: "", want: rawdb.PathScheme},
@@ -211,28 +209,13 @@ func TestParseStateScheme(t *testing.T) {
 		{db: pathState, provided: rawdb.HashScheme},
 		{db: noState, provided: "", want: rawdb.PathScheme},
 
-		// Archive mode forces the hash scheme if the database is not initialized.
-		{db: fresh, provided: "", archive: true, want: rawdb.HashScheme},
-		{db: fresh, provided: rawdb.HashScheme, archive: true, want: rawdb.HashScheme},
-		{db: fresh, provided: rawdb.PathScheme, archive: true, want: rawdb.HashScheme},
-
-		// Archive mode leaves the scheme of an initialized database alone.
-		{db: hashState, provided: "", archive: true, want: rawdb.HashScheme},
-		{db: hashState, provided: rawdb.PathScheme, archive: true},
-		{db: pathState, provided: "", archive: true, want: rawdb.PathScheme},
-		{db: pathState, provided: rawdb.PathScheme, archive: true, want: rawdb.PathScheme},
-		{db: pathState, provided: rawdb.HashScheme, archive: true},
-		{db: noState, provided: "", archive: true, want: rawdb.PathScheme},
-		{db: noState, provided: rawdb.HashScheme, archive: true, want: rawdb.HashScheme},
-
 		// A scheme which is neither of the two known ones is rejected.
 		{db: fresh, provided: "invalid"},
-		{db: fresh, provided: "invalid", archive: true},
 		{db: hashState, provided: "invalid"},
-		{db: pathState, provided: "invalid", archive: true},
+		{db: pathState, provided: "invalid"},
 	} {
 		db := makeDB(tt.db)
-		have, err := rawdb.ParseStateScheme(tt.provided, db, tt.archive)
+		have, err := rawdb.ParseStateScheme(tt.provided, db)
 		db.Close()
 
 		if tt.want == "" {
