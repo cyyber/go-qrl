@@ -277,6 +277,14 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 	}
 	qrvm := vm.NewQRVM(context, txContext, statedb, config, vmconfig)
 
+	if tracer := vmconfig.Tracer; tracer != nil && tracer.OnTxStart != nil {
+		tracer.OnTxStart(qrvm.GetVMContext(), nil, msg.From)
+		if qrvm.Config.Tracer.OnTxEnd != nil {
+			defer func() {
+				qrvm.Config.Tracer.OnTxEnd(nil, err)
+			}()
+		}
+	}
 	// Execute the message.
 	snapshot := statedb.Snapshot()
 	gaspool := new(core.GasPool)
