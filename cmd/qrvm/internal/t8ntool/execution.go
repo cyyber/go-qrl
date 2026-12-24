@@ -217,7 +217,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		statedb.AddBalance(w.Address, amount)
 	}
 	// Commit block
-	root, err := statedb.Commit(vmContext.BlockNumber.Uint64(), true)
+	root, err := statedb.Commit(vmContext.BlockNumber.Uint64(), true, true)
 	if err != nil {
 		return nil, nil, NewError(ErrorQRVM, fmt.Errorf("could not commit state: %v", err))
 	}
@@ -261,7 +261,7 @@ func MakePreState(db qrldb.Database, accounts core.GenesisAlloc) *state.StateDB 
 		}
 	}
 	// Commit and re-open to start with a clean state.
-	root, err := statedb.Commit(0, false)
+	root, err := statedb.Commit(0, false, false)
 	if err != nil {
 		panic(fmt.Errorf("failed to commit initial state: %v", err))
 	}

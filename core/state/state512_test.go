@@ -36,7 +36,7 @@ func TestState512PersistenceAndProofs(t *testing.T) {
 					s.SetState(addr, key, common.StorageValue64{0: byte(i + 1), 63: byte(j + 1)})
 				}
 			}
-			root, err := s.Commit(1, false)
+			root, err := s.Commit(1, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}

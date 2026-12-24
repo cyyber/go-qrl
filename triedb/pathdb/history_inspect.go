@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 )
@@ -109,12 +110,17 @@ func accountHistory(freezer qrldb.AncientReader, address common.Address, start, 
 
 // storageHistory inspects the storage history within the range.
 func storageHistory(freezer qrldb.AncientReader, address common.Address, slot common.Hash512, start uint64, end uint64) (*HistoryStats, error) {
+	slotHash := crypto.Keccak512Hash(slot.Bytes())
 	return inspectHistory(freezer, start, end, func(h *history, stats *HistoryStats) {
 		slots, exists := h.storages[address]
 		if !exists {
 			return
 		}
-		blob, exists := slots[slot]
+		key := slotHash
+		if h.meta.version != stateHistoryV1 {
+			key = slot
+		}
+		blob, exists := slots[key]
 		if !exists {
 			return
 		}
