@@ -140,6 +140,7 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 			TrieCleanSize:    256 * 1024,
 			StateCleanSize:   256 * 1024,
 			WriteBufferSize:  256 * 1024,
+			NoAsyncFlush:     true,
 			JournalDirectory: journalDir,
 		})
 		obj = &tester{
