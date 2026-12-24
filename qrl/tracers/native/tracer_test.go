@@ -53,7 +53,7 @@ func TestTracerStopRace(t *testing.T) {
 	}
 	for _, s := range cases {
 		t.Run(s.name, func(t *testing.T) {
-			tr, err := tracers.DefaultDirectory.New(s.name, &tracers.Context{}, nil)
+			tr, err := tracers.DefaultDirectory.New(s.name, &tracers.Context{}, nil, params.MainnetChainConfig)
 			require.NoError(t, err)
 
 			if s.needsFrame {
