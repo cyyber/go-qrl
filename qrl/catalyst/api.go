@@ -382,6 +382,17 @@ func (api *ConsensusAPI) NewPayloadV2(params engine.ExecutableData) (engine.Payl
 	return api.newPayload(params)
 }
 
+// payloadToBlock builds the block of a payload. The senders are recovered in the
+// background while the block is hashed and checked, so execution finds them ready.
+func (api *ConsensusAPI) payloadToBlock(params engine.ExecutableData) (*types.Block, error) {
+	txs, err := engine.DecodeTransactions(params.Transactions)
+	if err != nil {
+		return nil, err
+	}
+	core.SenderCacher.Recover(types.NewZondSigner(api.qrl.BlockChain().Config().ChainID), txs)
+	return engine.ExecutableDataToBlockWithTxs(params, txs)
+}
+
 func (api *ConsensusAPI) newPayload(params engine.ExecutableData) (engine.PayloadStatusV1, error) {
 	// The locking here is, strictly, not required. Without these locks, this can happen:
 	//
@@ -400,7 +411,7 @@ func (api *ConsensusAPI) newPayload(params engine.ExecutableData) (engine.Payloa
 	defer api.newPayloadLock.Unlock()
 
 	log.Trace("Engine API request received", "method", "NewPayload", "number", params.Number, "hash", params.BlockHash)
-	block, err := engine.ExecutableDataToBlock(params)
+	block, err := api.payloadToBlock(params)
 	if err != nil {
 		log.Warn("Invalid NewPayload params",
 			"params.Number", params.Number,
