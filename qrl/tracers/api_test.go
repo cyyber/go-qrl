@@ -40,6 +40,7 @@ import (
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
+	"github.com/theQRL/go-qrl/internal/qrlapi/override"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/tracers/logger"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -155,7 +156,7 @@ func (b *testBackend) StateAtBlock(ctx context.Context, block *types.Block, reex
 	return statedb, release, nil
 }
 
-func (b *testBackend) StateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (*core.Message, vm.BlockContext, *state.StateDB, StateReleaseFunc, error) {
+func (b *testBackend) StateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (*types.Transaction, vm.BlockContext, *state.StateDB, StateReleaseFunc, error) {
 	parent := b.chain.GetBlock(block.ParentHash(), block.NumberU64()-1)
 	if parent == nil {
 		return nil, vm.BlockContext{}, nil, nil, errBlockNotFound
@@ -174,7 +175,7 @@ func (b *testBackend) StateAtTransaction(ctx context.Context, block *types.Block
 		txContext := core.NewQRVMTxContext(msg)
 		context := core.NewQRVMBlockContext(block.Header(), b.chain, nil)
 		if idx == txIndex {
-			return msg, context, statedb, release, nil
+			return tx, context, statedb, release, nil
 		}
 		vmenv := vm.NewQRVM(context, txContext, statedb, b.chainConfig, vm.Config{})
 		if _, err := core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(tx.Gas())); err != nil {
@@ -192,7 +193,7 @@ func TestTraceCall(t *testing.T) {
 	accounts := newAccounts(3)
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
@@ -290,7 +291,7 @@ func TestTraceCall(t *testing.T) {
 				Input: &hexutil.Bytes{0x43}, // blocknumber
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &qrlapi.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(0x1337))},
+				BlockOverrides: &override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(0x1337))},
 			},
 			expectErr: nil,
 			expect: ` {"gas":53020,"failed":false,"returnValue":"0x","structLogs":[
@@ -306,7 +307,7 @@ func TestTraceCall(t *testing.T) {
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &qrlapi.BlockOverrides{},
+				BlockOverrides: &override.BlockOverrides{},
 			},
 			expectErr: nil,
 			expect:    `{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}`,
@@ -349,7 +350,7 @@ func TestTraceTransaction(t *testing.T) {
 	accounts := newAccounts(2)
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 		},
@@ -405,7 +406,7 @@ func TestTraceBlock(t *testing.T) {
 	accounts := newAccounts(3)
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
@@ -493,10 +494,11 @@ func TestTracingWithOverrides(t *testing.T) {
 	t.Parallel()
 	// Initialize test accounts
 	accounts := newAccounts(3)
+	sha256Address := common.BytesToAddress([]byte{0x02})
 	storageAccount := common.Address{0x13, 37}
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
@@ -551,8 +553,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				Value: (*hexutil.Big)(big.NewInt(1000)),
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					randomAccounts[0].addr: qrlapi.OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta)))},
 				},
 			},
 			want: `{"gas":21000,"failed":false,"returnValue":"0x"}`,
@@ -580,8 +582,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				To:   &randomAccounts[2].addr,
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					randomAccounts[2].addr: qrlapi.OverrideAccount{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
 						Code:      newRPCBytes(common.Hex2Bytes("60005460005260206020f3")),
 						StateDiff: newStates([]common.Hash{{}}, []common.Hash{common.BigToHash(big.NewInt(123))}),
 					},
@@ -598,7 +600,7 @@ func TestTracingWithOverrides(t *testing.T) {
 				Input: newRPCBytes(common.Hex2Bytes("4360005260206020f3")),
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &qrlapi.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(0x1337))},
+				BlockOverrides: &override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(0x1337))},
 			},
 			want: `{"gas":59551,"failed":false,"returnValue":"0x0000000000000000000000000000000000000000000000000000000000001337"}`,
 		},
@@ -613,7 +615,7 @@ func TestTracingWithOverrides(t *testing.T) {
 				Input:                newRPCBytes(common.Hex2Bytes("3a60005260206020f3")),
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &qrlapi.BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
+				BlockOverrides: &override.BlockOverrides{BaseFeePerGas: (*hexutil.Big)(big.NewInt(1000))},
 			},
 			want: `{"gas":59551,"failed":false,"returnValue":"0x00000000000000000000000000000000000000000000000000000000000003e9"}`,
 		},
@@ -633,7 +635,7 @@ func TestTracingWithOverrides(t *testing.T) {
 				}, // blocknumber
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &qrlapi.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(0x1337))},
+				BlockOverrides: &override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(0x1337))},
 			},
 			want: `{"gas":91868,"failed":false,"returnValue":"0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}`,
 		},
@@ -652,7 +654,7 @@ func TestTracingWithOverrides(t *testing.T) {
 				}),
 			},
 			config: &TraceCallConfig{
-				BlockOverrides: &qrlapi.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(int64(genBlocks + 1)))},
+				BlockOverrides: &override.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(int64(genBlocks + 1)))},
 			},
 			want: fmt.Sprintf(`{"gas":66207,"failed":false,"returnValue":"0x00%x"}`, backend.chain.GetHeaderByNumber(uint64(genBlocks)).Hash()),
 		},
@@ -667,8 +669,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				To:   &randomAccounts[2].addr,
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					randomAccounts[2].addr: qrlapi.OverrideAccount{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
 						Code: newRPCBytes(common.Hex2Bytes("600160005260206020f3")),
 					},
 				},
@@ -682,8 +684,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				To:   &randomAccounts[2].addr,
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					randomAccounts[2].addr: qrlapi.OverrideAccount{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[2].addr: override.OverrideAccount{
 						Code:  newRPCBytes(common.Hex2Bytes("600160005260206020f3")),
 						State: newStates([]common.Hash{{}}, []common.Hash{{}}),
 					},
@@ -703,8 +705,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				To:   &storageAccount,
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					storageAccount: qrlapi.OverrideAccount{
+				StateOverrides: &override.StateOverride{
+					storageAccount: override.OverrideAccount{
 						Code: newRPCBytes([]byte{
 							// SLOAD(4) + SLOAD(3) (0x44 + 0x33 = 0x77)
 							byte(vm.PUSH1), 0x04,
@@ -737,8 +739,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				To:   &storageAccount,
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					storageAccount: qrlapi.OverrideAccount{
+				StateOverrides: &override.StateOverride{
+					storageAccount: override.OverrideAccount{
 						Code: newRPCBytes([]byte{
 							byte(vm.PUSH1), 0x04,
 							byte(vm.SLOAD),
@@ -771,8 +773,8 @@ func TestTracingWithOverrides(t *testing.T) {
 				To:   &storageAccount,
 			},
 			config: &TraceCallConfig{
-				StateOverrides: &qrlapi.StateOverride{
-					storageAccount: qrlapi.OverrideAccount{
+				StateOverrides: &override.StateOverride{
+					storageAccount: override.OverrideAccount{
 						Code: newRPCBytes([]byte{
 							byte(vm.PUSH1), 0x04,
 							byte(vm.SLOAD),
@@ -792,6 +794,48 @@ func TestTracingWithOverrides(t *testing.T) {
 				},
 			},
 			want: `{"gas":25224,"failed":false,"returnValue":"0x0000000000000000000000000000000000000000000000000000000000000055"}`,
+		},
+		{ // Call to precompile SHA256 (0x02), but code was modified to add 1 to input
+			blockNumber: rpc.LatestBlockNumber,
+			call: qrlapi.TransactionArgs{
+				From: &randomAccounts[0].addr,
+				To:   &sha256Address,
+				Data: newRPCBytes(common.Hex2Bytes("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001")),
+			},
+			config: &TraceCallConfig{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{
+						Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta))),
+					},
+					sha256Address: override.OverrideAccount{
+						// The code below adds one to input
+						Code:             newRPCBytes(common.Hex2Bytes("60003560010160005260406000f3")),
+						MovePrecompileTo: &randomAccounts[2].addr,
+					},
+				},
+			},
+			want: `{"gas":21295,"failed":false,"returnValue":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}`,
+		},
+		{ // Call to SHA256 Precompiled on a different address, expect the original behaviour of SHA256 precompile
+			blockNumber: rpc.LatestBlockNumber,
+			call: qrlapi.TransactionArgs{
+				From: &randomAccounts[0].addr,
+				To:   &randomAccounts[2].addr, // Moved Sha256
+				Data: newRPCBytes(common.Hex2Bytes("0000000000000000000000000000000000000000000000000000000000000001")),
+			},
+			config: &TraceCallConfig{
+				StateOverrides: &override.StateOverride{
+					randomAccounts[0].addr: override.OverrideAccount{
+						Balance: newRPCBalance(new(big.Int).Mul(big.NewInt(1), big.NewInt(params.Quanta))),
+					},
+					sha256Address: override.OverrideAccount{
+						// The code below adds one to input
+						Code:             newRPCBytes(common.Hex2Bytes("60003560010160005260406000f3")),
+						MovePrecompileTo: &randomAccounts[2].addr, // Move Sha256 to this address
+					},
+				},
+			},
+			want: `{"gas":21212,"failed":false,"returnValue":"0xec4916dd28fc4c10d78e287ca5d9cc51ee1ae73cbfde08c6b37324cbfaac8bc5"}`,
 		},
 	}
 	for i, tc := range testSuite {
@@ -865,7 +909,7 @@ func TestTraceChain(t *testing.T) {
 	accounts := newAccounts(3)
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 			accounts[2].addr: {Balance: big.NewInt(params.Quanta)},

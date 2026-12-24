@@ -37,6 +37,7 @@ import (
 
 	// Force-load the tracer engines to trigger registration
 	_ "github.com/theQRL/go-qrl/qrl/tracers/js"
+	_ "github.com/theQRL/go-qrl/qrl/tracers/live"
 	_ "github.com/theQRL/go-qrl/qrl/tracers/native"
 	"go.uber.org/automaxprocs/maxprocs"
 
@@ -106,6 +107,8 @@ var (
 		utils.DeveloperGasLimitFlag,
 		utils.DeveloperPeriodFlag,
 		utils.VMEnableDebugFlag,
+		utils.VMTraceFlag,
+		utils.VMTraceConfigFlag,
 		utils.NetworkIdFlag,
 		utils.QRLStatsURLFlag,
 		utils.GpoBlocksFlag,
