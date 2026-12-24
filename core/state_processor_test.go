@@ -17,8 +17,12 @@
 package core
 
 import (
+	"bytes"
+	"encoding/json"
 	"math"
 	"math/big"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -102,7 +106,7 @@ func TestStateProcessorErrors(t *testing.T) {
 					},
 				},
 			}
-			blockchain, _  = NewBlockChain(db, nil, gspec, beacon.New(), vm.Config{}, nil)
+			blockchain, _  = NewBlockChain(db, gspec, beacon.New(), nil)
 			tooBigInitCode = [params.MaxInitCodeSize + 1]byte{}
 		)
 
@@ -250,7 +254,7 @@ func TestStateProcessorErrors(t *testing.T) {
 						},
 					},
 				}
-				blockchain, _ = NewBlockChain(db, nil, gspec, beacon.NewFaker(), vm.Config{}, nil)
+				blockchain, _ = NewBlockChain(db, gspec, beacon.NewFaker(), nil)
 			)
 			defer blockchain.Stop()
 			for i, tt := range []struct {
@@ -291,7 +295,7 @@ func TestStateProcessorErrors(t *testing.T) {
 					},
 				},
 			}
-			blockchain, _ = NewBlockChain(db, nil, gspec, beacon.New(), vm.Config{}, nil)
+			blockchain, _ = NewBlockChain(db, gspec, beacon.New(), nil)
 		)
 		defer blockchain.Stop()
 		for i, tt := range []struct {
@@ -335,7 +339,7 @@ func TestStateProcessorRejectsNonEmptyExtraParams(t *testing.T) {
 				},
 			},
 		}
-		blockchain, _ = NewBlockChain(db, nil, gspec, beacon.New(), vm.Config{}, nil)
+		blockchain, _ = NewBlockChain(db, gspec, beacon.New(), nil)
 	)
 	defer blockchain.Stop()
 
@@ -401,6 +405,118 @@ func TestReceiptEffectiveGasPrice(t *testing.T) {
 	want := new(big.Int).Add(blocks[0].BaseFee(), tip)
 	if have := receipts[0][0].EffectiveGasPrice; have == nil || have.Cmp(want) != 0 {
 		t.Fatalf("effective gas price mismatch: have %v, want %v", have, want)
+	}
+}
+
+// TestProcessSharedCaches tests that blocks have the same result without the
+// caches shared across blocks, when filling them and when served from them.
+func TestProcessSharedCaches(t *testing.T) {
+	var (
+		sender   = testutil.LoadAccount(t, "dave").Wallet(t)
+		contract = common.BytesToAddress([]byte("contract"))
+		gspec    = &Genesis{
+			Config:   params.TestChainConfig,
+			GasLimit: params.MaxGasLimit,
+			Alloc: GenesisAlloc{
+				sender.GetAddress(): {Balance: new(big.Int).Mul(big.NewInt(1000), big.NewInt(params.Quanta))},
+				// Calls the precompile given in the first byte of the call data
+				// with the rest of it, letting it overwrite its input. Stores
+				// the start of the memory, the success flag, the size of the
+				// return data and the remaining gas.
+				contract: {Balance: new(big.Int), Code: []byte{
+					byte(vm.PUSH1), 1, byte(vm.CALLDATASIZE), byte(vm.SUB), // input size
+					byte(vm.DUP1), byte(vm.PUSH1), 1, byte(vm.PUSH1), 0, byte(vm.CALLDATACOPY),
+					byte(vm.PUSH1), 64, byte(vm.PUSH1), 0, byte(vm.DUP3), byte(vm.PUSH1), 0,
+					byte(vm.PUSH1), 0, byte(vm.CALLDATALOAD), byte(vm.PUSH2), 1, 0xf8, byte(vm.SHR),
+					byte(vm.GAS), byte(vm.STATICCALL),
+					byte(vm.PUSH1), 29, byte(vm.JUMP), byte(vm.JUMPDEST), // needs the JUMPDEST analysis
+					byte(vm.PUSH1), 0, byte(vm.SSTORE),
+					byte(vm.PUSH1), 0, byte(vm.MLOAD), byte(vm.PUSH1), 1, byte(vm.SSTORE),
+					byte(vm.RETURNDATASIZE), byte(vm.PUSH1), 2, byte(vm.SSTORE),
+					byte(vm.GAS), byte(vm.PUSH1), 3, byte(vm.SSTORE),
+				}},
+			},
+		}
+		engine = beacon.New()
+		signer = types.NewZondSigner(gspec.Config.ChainID)
+		calls  [][]byte
+	)
+	for addr, name := range []string{1: "depositroot", 3: "mldsa87_verify", 5: "modexp", 7: "xmss_verify"} {
+		if name == "" {
+			calls = append(calls, []byte{byte(addr), 1, 2, 3})
+			continue
+		}
+		blob, err := os.ReadFile(filepath.Join("vm", "testdata", "precompiles", name+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tests []struct{ Input string }
+		if err := json.Unmarshal(blob, &tests); err != nil {
+			t.Fatal(err)
+		}
+		call := append([]byte{byte(addr)}, common.Hex2Bytes(tests[0].Input)...)
+		calls = append(calls, call, call[:len(call)-1])
+	}
+	calls = append(calls, append([]byte{5}, bytes.Repeat([]byte{0xff}, 96)...)) // error
+
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 4, func(i int, gen *BlockGen) {
+		for _, call := range calls {
+			tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{
+				Nonce:     gen.TxNonce(sender.GetAddress()),
+				GasFeeCap: gen.BaseFee(),
+				Gas:       1_500_000,
+				To:        &contract,
+				Data:      call,
+			}), signer, sender)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gen.AddTx(tx)
+		}
+	})
+
+	// Import the chain, which attaches the caches and checks the blocks.
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), gspec, engine, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: %v", n, err)
+	}
+	for _, receipt := range chain.GetReceiptsByHash(blocks[0].Hash()) {
+		if receipt.Status != types.ReceiptStatusSuccessful {
+			t.Fatalf("transaction %d failed", receipt.TransactionIndex)
+		}
+	}
+	// Process the blocks again with cold and with warm caches.
+	var (
+		jumpDests   = NewJumpDestCache()
+		precompiles = vm.NewPrecompileCache()
+		parent      = chain.Genesis()
+	)
+	for _, block := range blocks {
+		process := func(jumpDests vm.JumpDestCache, precompiles *vm.PrecompileCache) (common.Hash512, common.Hash512, uint64) {
+			statedb, err := chain.StateAt(parent.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			receipts, _, usedGas, err := chain.Processor().Process(block, statedb, jumpDests, precompiles, vm.Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return statedb.IntermediateRoot(true), types.DeriveSha(receipts, trie.NewStackTrie(nil)), usedGas
+		}
+		for i := range 3 {
+			root, receiptHash, usedGas := process(nil, nil)
+			if i > 0 {
+				root, receiptHash, usedGas = process(jumpDests, precompiles)
+			}
+			if root != block.Root() || receiptHash != block.ReceiptHash() || usedGas != block.GasUsed() {
+				t.Fatalf("block %d, round %d: wrong result", block.NumberU64(), i)
+			}
+		}
+		parent = block
 	}
 }
 

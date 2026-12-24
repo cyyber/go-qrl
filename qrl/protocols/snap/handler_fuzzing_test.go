@@ -29,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/params"
@@ -116,16 +115,16 @@ func getChain() *core.BlockChain {
 		Alloc:  ga,
 	}
 	_, blocks, _ := core.GenerateChainWithGenesis(gspec, beacon.NewFaker(), 2, func(i int, gen *core.BlockGen) {})
-	cacheConf := &core.CacheConfig{
-		TrieCleanLimit:      0,
-		TrieDirtyLimit:      0,
-		TrieTimeLimit:       5 * time.Minute,
-		TrieCleanNoPrefetch: true,
-		SnapshotLimit:       100,
-		SnapshotWait:        true,
+	options := &core.BlockChainConfig{
+		TrieCleanLimit: 0,
+		TrieDirtyLimit: 0,
+		TrieTimeLimit:  5 * time.Minute,
+		NoPrefetch:     true,
+		SnapshotLimit:  100,
+		SnapshotWait:   true,
 	}
 	trieRoot = blocks[len(blocks)-1].Root()
-	bc, _ := core.NewBlockChain(rawdb.NewMemoryDatabase(), cacheConf, gspec, beacon.NewFaker(), vm.Config{}, nil)
+	bc, _ := core.NewBlockChain(rawdb.NewMemoryDatabase(), gspec, beacon.NewFaker(), options)
 	if _, err := bc.InsertChain(blocks); err != nil {
 		panic(err)
 	}
