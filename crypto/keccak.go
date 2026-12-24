@@ -43,6 +43,9 @@ func HashData512(kh KeccakState, data []byte) (h common.Hash512) {
 
 // Keccak512Hash computes a full-width state digest.
 func Keccak512Hash(data ...[]byte) (h common.Hash512) {
+	if len(data) == 1 && len(data[0]) <= keccakCacheMaxInput {
+		return cachedKeccak512(data[0])
+	}
 	d := hasherPool512.Get().(KeccakState)
 	defer hasherPool512.Put(d)
 	d.Reset()
@@ -93,6 +96,10 @@ func Keccak256Hash(data ...[]byte) (h common.Hash) {
 
 // Keccak512 calculates and returns the Keccak512 hash of the input data.
 func Keccak512(data ...[]byte) []byte {
+	if len(data) == 1 && len(data[0]) <= keccakCacheMaxInput {
+		h := cachedKeccak512(data[0])
+		return h[:]
+	}
 	b := make([]byte, 64)
 	d := hasherPool512.Get().(KeccakState)
 	d.Reset()
