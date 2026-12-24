@@ -227,7 +227,7 @@ func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, reexec uin
 // Note: when a block is empty and the state for tx index 0 is requested, this
 // function will return the state of the parent block together with the block
 // context of the requested block.
-func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (_ *core.Message, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
+func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (_ *types.Transaction, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
 	// Short circuit if it's genesis block.
 	if block.NumberU64() == 0 {
 		return nil, vm.BlockContext{}, nil, nil, errors.New("no transaction in genesis")
@@ -262,7 +262,7 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 		txContext := core.NewQRVMTxContext(msg)
 		vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
 		if idx == txIndex {
-			return msg, vmctx, statedb, release, nil
+			return tx, vmctx, statedb, release, nil
 		}
 		// Not yet the searched for transaction, execute on top of the current state
 		vmenv := vm.NewQRVM(vmctx, txContext, statedb, qrl.blockchain.Config(), vm.Config{})

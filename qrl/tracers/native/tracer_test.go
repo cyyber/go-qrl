@@ -25,7 +25,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/vm"
-	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/tracers"
 )
 
@@ -35,10 +34,11 @@ import (
 // GetResult. Under -race, writes to the interruption reason field must not
 // race with reads, for every tracer that implements it.
 //
-// flatCallTracer's GetResult short-circuits on an empty top-level call frame
-// before loading the reason. For the call tracers the test starts a top-level
-// call via CaptureStart so GetResult reaches the reason.Load() path where the
-// race can be observed under -race.
+// callTracer and flatCallTracer's GetResult short-circuits on
+// an empty callstack ("incorrect number of top-level calls") before loading
+// the reason. For those tracers the test pushes a single top-level call frame
+// via OnEnter so GetResult reaches the reason.Load() path where the race can
+// be observed under -race.
 func TestTracerStopRace(t *testing.T) {
 	type setup struct {
 		name       string
@@ -55,18 +55,10 @@ func TestTracerStopRace(t *testing.T) {
 			tr, err := tracers.DefaultDirectory.New(s.name, &tracers.Context{}, nil)
 			require.NoError(t, err)
 
-			if s.needsFrame {
-				// Start a top-level call so GetResult doesn't short-circuit
-				// before reading the interruption reason.
-				env := vm.NewQRVM(
-					vm.BlockContext{BlockNumber: big.NewInt(0)},
-					vm.TxContext{},
-					nil,
-					params.MainnetChainConfig,
-					vm.Config{},
-				)
-				tr.CaptureTxStart(0)
-				tr.CaptureStart(env, common.Address{}, common.Address{}, false, nil, 0, big.NewInt(0))
+			if s.needsFrame && tr.OnEnter != nil {
+				// Push a single top-level call frame so GetResult doesn't
+				// short-circuit before reading the interruption reason.
+				tr.OnEnter(0, byte(vm.CALL), common.Address{}, common.Address{}, nil, 0, big.NewInt(0))
 			}
 
 			stopErr := errors.New("execution timeout")
