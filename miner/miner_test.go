@@ -30,7 +30,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/trie"
@@ -143,7 +142,7 @@ func createMiner(t *testing.T) *Miner {
 	// Create consensus engine
 	engine := beacon.New()
 	// Create QRL backend
-	bc, err := core.NewBlockChain(chainDB, nil, genesis, engine, vm.Config{}, nil)
+	bc, err := core.NewBlockChain(chainDB, genesis, engine, nil)
 	if err != nil {
 		t.Fatalf("can't create new chain %v", err)
 	}

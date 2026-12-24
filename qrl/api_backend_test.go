@@ -14,7 +14,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 )
@@ -34,7 +33,7 @@ func TestSendTxEnforcesRemotePoolLimits(t *testing.T) {
 		},
 		BaseFee: big.NewInt(params.InitialBaseFee),
 	}
-	bc, err := core.NewBlockChain(db, nil, gspec, beacon.NewFaker(), vm.Config{}, nil)
+	bc, err := core.NewBlockChain(db, gspec, beacon.NewFaker(), nil)
 	if err != nil {
 		t.Fatalf("failed to create blockchain: %v", err)
 	}
@@ -103,7 +102,7 @@ func TestSendTxRespectsExplicitLocals(t *testing.T) {
 		},
 		BaseFee: big.NewInt(params.InitialBaseFee),
 	}
-	bc, err := core.NewBlockChain(db, nil, gspec, beacon.NewFaker(), vm.Config{}, nil)
+	bc, err := core.NewBlockChain(db, gspec, beacon.NewFaker(), nil)
 	if err != nil {
 		t.Fatalf("failed to create blockchain: %v", err)
 	}
@@ -182,7 +181,7 @@ func TestSendTxExplicitLocalsKeepTipExemption(t *testing.T) {
 				},
 				BaseFee: big.NewInt(params.InitialBaseFee),
 			}
-			bc, err := core.NewBlockChain(db, nil, gspec, beacon.NewFaker(), vm.Config{}, nil)
+			bc, err := core.NewBlockChain(db, gspec, beacon.NewFaker(), nil)
 			if err != nil {
 				t.Fatalf("failed to create blockchain: %v", err)
 			}

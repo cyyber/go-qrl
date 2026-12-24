@@ -136,7 +136,7 @@ func testSetupGenesis(t *testing.T, scheme string) {
 					tdb := triedb.NewDatabase(db, newDbConfig(scheme))
 					oldcustomg.Commit(db, tdb)
 
-					bc, _ := NewBlockChain(db, DefaultCacheConfigWithScheme(scheme), &oldcustomg, beacon.NewFullFaker(), vm.Config{}, nil, nil)
+					bc, _ := NewBlockChain(db, &oldcustomg, beacon.NewFullFaker(), DefaultConfig().WithStateScheme(scheme))
 					defer bc.Stop()
 
 					_, blocks, _ := GenerateChainWithGenesis(&oldcustomg, beacon.NewFaker(), 4, nil)
