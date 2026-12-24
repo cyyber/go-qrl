@@ -1199,3 +1199,47 @@ func TestDeleteStorage(t *testing.T) {
 		t.Fatalf("difference found:\nfast: %v\nslow: %v\n", fastRes, slowRes)
 	}
 }
+
+func TestStorageDirtiness(t *testing.T) {
+	var (
+		disk       = rawdb.NewMemoryDatabase()
+		tdb        = triedb.NewDatabase(disk, nil)
+		db         = NewDatabase(tdb, nil)
+		state, _   = New(types.EmptyRootHash, db)
+		addr       = common.BytesToAddress([]byte{0x1})
+		checkDirty = func(key common.Hash512, value common.StorageValue64, dirty bool) {
+			obj := state.getStateObject(addr)
+			v, exist := obj.dirtyStorage[key]
+			if exist != dirty {
+				t.Fatalf("Unexpected dirty marker, want: %t, got: %t", dirty, exist)
+			}
+			if v != value {
+				t.Fatalf("Unexpected storage slot, want: %t, got: %t", value, v)
+			}
+		}
+	)
+	state.CreateAccount(addr)
+
+	// the storage change is noop, no dirty marker
+	state.SetState(addr, common.Hash512{0x1}, common.StorageValue64{})
+	checkDirty(common.Hash512{0x1}, common.StorageValue64{}, false)
+
+	// the storage change is valid, dirty marker is expected
+	snap := state.Snapshot()
+	state.SetState(addr, common.Hash512{0x1}, common.StorageValue64{0x1})
+	checkDirty(common.Hash512{0x1}, common.StorageValue64{0x1}, true)
+
+	// the storage change is reverted, dirtiness should be revoked
+	state.RevertToSnapshot(snap)
+	checkDirty(common.Hash512{0x1}, common.StorageValue64{}, false)
+
+	// the storage is reset back to its original value, dirtiness should be revoked
+	state.SetState(addr, common.Hash512{0x1}, common.StorageValue64{0x1})
+	snap = state.Snapshot()
+	state.SetState(addr, common.Hash512{0x1}, common.StorageValue64{})
+	checkDirty(common.Hash512{0x1}, common.StorageValue64{}, false)
+
+	// the storage change is reverted, dirty value should be set back
+	state.RevertToSnapshot(snap)
+	checkDirty(common.Hash512{0x1}, common.StorageValue64{0x1}, true)
+}
