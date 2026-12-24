@@ -32,6 +32,7 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/txpool"
+	"github.com/theQRL/go-qrl/core/txpool/locals"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
@@ -273,27 +274,30 @@ func (b *QRLAPIBackend) SubscribeLogsEvent(ch chan<- []*types.Log) event.Subscri
 }
 
 func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	// Track only the accounts listed in --txpool.locals, so arbitrary callers
-	// cannot bloat the local journal.
-	locals := b.qrl.localTxTracker
-	if locals != nil {
-		from, err := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx)
-		if err != nil || !slices.Contains(b.qrl.config.TxPool.Locals, from) {
-			locals = nil
-		}
-	}
-	if locals != nil {
-		if err := locals.Track(signedTx); err != nil {
-			return err
-		}
-	}
-	// No error will be returned to user if the transaction fails stateful
-	// validation (e.g., no available slot), as the locally submitted transactions
-	// may be resubmitted later via the local tracker.
 	err := b.qrl.txPool.Add([]*types.Transaction{signedTx}, false)[0]
-	if err != nil && locals == nil {
+
+	// If the local transaction tracker is not configured, returns whatever
+	// returned from the txpool.
+	if b.qrl.localTxTracker == nil {
 		return err
 	}
+	// Track only the accounts listed in --txpool.locals, so arbitrary callers
+	// cannot bloat the local journal.
+	from, senderErr := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx)
+	if senderErr != nil || !slices.Contains(b.qrl.config.TxPool.Locals, from) {
+		return err
+	}
+	// If the transaction fails with an error indicating it is invalid, or if there is
+	// very little chance it will be accepted later (e.g., the gas price is below the
+	// configured minimum, or the sender has insufficient funds to cover the cost),
+	// propagate the error to the user.
+	if err != nil && !locals.IsTemporaryReject(err) {
+		return err
+	}
+	// No error will be returned to user if the transaction fails with a temporary
+	// error and might be accepted later (e.g., the transaction pool is full).
+	// Locally submitted transactions will be resubmitted later via the local tracker.
+	b.qrl.localTxTracker.Track(signedTx)
 	return nil
 }
 
