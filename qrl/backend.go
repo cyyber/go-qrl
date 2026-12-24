@@ -29,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/bloombits"
-	"github.com/theQRL/go-qrl/core/history"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state/pruner"
 	"github.com/theQRL/go-qrl/core/txpool"
@@ -100,8 +99,8 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if !config.SyncMode.IsValid() {
 		return nil, fmt.Errorf("invalid sync mode %d", config.SyncMode)
 	}
-	if !config.HistoryMode.IsValid() {
-		return nil, fmt.Errorf("invalid history mode %d", config.HistoryMode)
+	if !config.HistoryMode.Mode.IsValid() {
+		return nil, fmt.Errorf("invalid history mode %d", config.HistoryMode.Mode)
 	}
 	if config.Miner.GasPrice == nil || config.Miner.GasPrice.Sign() <= 0 {
 		log.Warn("Sanitizing invalid miner gas price", "provided", config.Miner.GasPrice, "updated", qrlconfig.Defaults.Miner.GasPrice)
@@ -188,7 +187,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			rawdb.WriteDatabaseVersion(chainDb, core.BlockChainVersion)
 		}
 	}
-	histPolicy, err := history.NewPolicy(config.HistoryMode, genesisHash)
+	histPolicy, err := config.HistoryMode.Resolve(genesisHash)
 	if err != nil {
 		return nil, err
 	}
