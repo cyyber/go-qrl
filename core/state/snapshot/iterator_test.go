@@ -32,9 +32,8 @@ import (
 // TestAccountIteratorBasics tests some simple single-layer(diff and disk) iteration
 func TestAccountIteratorBasics(t *testing.T) {
 	var (
-		destructs = make(map[common.Hash512]struct{})
-		accounts  = make(map[common.Hash512][]byte)
-		storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+		accounts = make(map[common.Hash512][]byte)
+		storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 	)
 	// Fill up a parent
 	for range 100 {
@@ -42,9 +41,6 @@ func TestAccountIteratorBasics(t *testing.T) {
 		data := randomAccount()
 
 		accounts[h] = data
-		if rand.Intn(4) == 0 {
-			destructs[h] = struct{}{}
-		}
 		if rand.Intn(2) == 0 {
 			accStorage := make(map[common.Hash512][]byte)
 			value := make([]byte, 32)
@@ -54,7 +50,7 @@ func TestAccountIteratorBasics(t *testing.T) {
 		}
 	}
 	// Add some (identical) layers on top
-	diffLayer := newDiffLayer(emptyLayer(), common.Hash512{}, copyDestructs(destructs), copyAccounts(accounts), copyStorage(storage))
+	diffLayer := newDiffLayer(emptyLayer(), common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
 	it := diffLayer.AccountIterator(common.Hash512{})
 	verifyIterator(t, 100, it, verifyNothing) // Nil is allowed for single layer iterator
 
@@ -92,15 +88,15 @@ func TestStorageIteratorBasics(t *testing.T) {
 		nilStorage[h] = nilstorage
 	}
 	// Add some (identical) layers on top
-	diffLayer := newDiffLayer(emptyLayer(), common.Hash512{}, nil, copyAccounts(accounts), copyStorage(storage))
+	diffLayer := newDiffLayer(emptyLayer(), common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
 	for account := range accounts {
-		it, _ := diffLayer.StorageIterator(account, common.Hash512{})
+		it := diffLayer.StorageIterator(account, common.Hash512{})
 		verifyIterator(t, 100, it, verifyNothing) // Nil is allowed for single layer iterator
 	}
 
 	diskLayer := diffToDisk(diffLayer)
 	for account := range accounts {
-		it, _ := diskLayer.StorageIterator(account, common.Hash512{})
+		it := diskLayer.StorageIterator(account, common.Hash512{})
 		verifyIterator(t, 100-nilStorage[account], it, verifyNothing) // Nil is allowed for single layer iterator
 	}
 }
@@ -222,13 +218,13 @@ func TestAccountIteratorTraversal(t *testing.T) {
 		},
 	}
 	// Stack three diff layers on top with various overlaps
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil,
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
 		randomAccountSet("0xaa", "0xee", "0xff", "0xf0"), nil)
 
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil,
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
 		randomAccountSet("0xbb", "0xdd", "0xf0"), nil)
 
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil,
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
 		randomAccountSet("0xcc", "0xf0", "0xff"), nil)
 
 	// Verify the single and multi-layer iterators
@@ -269,19 +265,19 @@ func TestStorageIteratorTraversal(t *testing.T) {
 		},
 	}
 	// Stack three diff layers on top with various overlaps
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil,
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x01", "0x02", "0x03"}}, nil))
 
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil,
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x04", "0x05", "0x06"}}, nil))
 
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil,
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x01", "0x02", "0x03"}}, nil))
 
 	// Verify the single and multi-layer iterators
 	head := snaps.Snapshot(common.HexToHash512("0x04"))
 
-	diffIter, _ := head.(snapshot).StorageIterator(common.HexToHash512("0xaa"), common.Hash512{})
+	diffIter := head.(snapshot).StorageIterator(common.HexToHash512("0xaa"), common.Hash512{})
 	verifyIterator(t, 3, diffIter, verifyNothing)
 	verifyIterator(t, 6, head.(*diffLayer).newBinaryStorageIterator(common.HexToHash512("0xaa")), verifyStorage)
 
@@ -354,14 +350,14 @@ func TestAccountIteratorTraversalValues(t *testing.T) {
 		}
 	}
 	// Assemble a stack of snapshots from the account layers
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil, a, nil)
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil, b, nil)
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil, c, nil)
-	snaps.Update(common.HexToHash512("0x05"), common.HexToHash512("0x04"), nil, d, nil)
-	snaps.Update(common.HexToHash512("0x06"), common.HexToHash512("0x05"), nil, e, nil)
-	snaps.Update(common.HexToHash512("0x07"), common.HexToHash512("0x06"), nil, f, nil)
-	snaps.Update(common.HexToHash512("0x08"), common.HexToHash512("0x07"), nil, g, nil)
-	snaps.Update(common.HexToHash512("0x09"), common.HexToHash512("0x08"), nil, h, nil)
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), a, nil)
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), b, nil)
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), c, nil)
+	snaps.Update(common.HexToHash512("0x05"), common.HexToHash512("0x04"), d, nil)
+	snaps.Update(common.HexToHash512("0x06"), common.HexToHash512("0x05"), e, nil)
+	snaps.Update(common.HexToHash512("0x07"), common.HexToHash512("0x06"), f, nil)
+	snaps.Update(common.HexToHash512("0x08"), common.HexToHash512("0x07"), g, nil)
+	snaps.Update(common.HexToHash512("0x09"), common.HexToHash512("0x08"), h, nil)
 
 	it, _ := snaps.AccountIterator(common.HexToHash512("0x09"), common.Hash512{})
 	head := snaps.Snapshot(common.HexToHash512("0x09"))
@@ -453,14 +449,14 @@ func TestStorageIteratorTraversalValues(t *testing.T) {
 		}
 	}
 	// Assemble a stack of snapshots from the account layers
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil, randomAccountSet("0xaa"), wrapStorage(a))
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil, randomAccountSet("0xaa"), wrapStorage(b))
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil, randomAccountSet("0xaa"), wrapStorage(c))
-	snaps.Update(common.HexToHash512("0x05"), common.HexToHash512("0x04"), nil, randomAccountSet("0xaa"), wrapStorage(d))
-	snaps.Update(common.HexToHash512("0x06"), common.HexToHash512("0x05"), nil, randomAccountSet("0xaa"), wrapStorage(e))
-	snaps.Update(common.HexToHash512("0x07"), common.HexToHash512("0x06"), nil, randomAccountSet("0xaa"), wrapStorage(e))
-	snaps.Update(common.HexToHash512("0x08"), common.HexToHash512("0x07"), nil, randomAccountSet("0xaa"), wrapStorage(g))
-	snaps.Update(common.HexToHash512("0x09"), common.HexToHash512("0x08"), nil, randomAccountSet("0xaa"), wrapStorage(h))
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), randomAccountSet("0xaa"), wrapStorage(a))
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), randomAccountSet("0xaa"), wrapStorage(b))
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), randomAccountSet("0xaa"), wrapStorage(c))
+	snaps.Update(common.HexToHash512("0x05"), common.HexToHash512("0x04"), randomAccountSet("0xaa"), wrapStorage(d))
+	snaps.Update(common.HexToHash512("0x06"), common.HexToHash512("0x05"), randomAccountSet("0xaa"), wrapStorage(e))
+	snaps.Update(common.HexToHash512("0x07"), common.HexToHash512("0x06"), randomAccountSet("0xaa"), wrapStorage(e))
+	snaps.Update(common.HexToHash512("0x08"), common.HexToHash512("0x07"), randomAccountSet("0xaa"), wrapStorage(g))
+	snaps.Update(common.HexToHash512("0x09"), common.HexToHash512("0x08"), randomAccountSet("0xaa"), wrapStorage(h))
 
 	it, _ := snaps.StorageIterator(common.HexToHash512("0x09"), common.HexToHash512("0xaa"), common.Hash512{})
 	head := snaps.Snapshot(common.HexToHash512("0x09"))
@@ -523,7 +519,7 @@ func TestAccountIteratorLargeTraversal(t *testing.T) {
 		},
 	}
 	for i := 1; i < 128; i++ {
-		snaps.Update(common.HexToHash512(fmt.Sprintf("0x%02x", i+1)), common.HexToHash512(fmt.Sprintf("0x%02x", i)), nil, makeAccounts(200), nil)
+		snaps.Update(common.HexToHash512(fmt.Sprintf("0x%02x", i+1)), common.HexToHash512(fmt.Sprintf("0x%02x", i)), makeAccounts(200), nil)
 	}
 	// Iterate the entire stack and ensure everything is hit only once
 	head := snaps.Snapshot(common.HexToHash512("0x80"))
@@ -567,13 +563,13 @@ func TestAccountIteratorFlattening(t *testing.T) {
 		},
 	}
 	// Create a stack of diffs on top
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil,
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
 		randomAccountSet("0xaa", "0xee", "0xff", "0xf0"), nil)
 
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil,
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
 		randomAccountSet("0xbb", "0xdd", "0xf0"), nil)
 
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil,
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
 		randomAccountSet("0xcc", "0xf0", "0xff"), nil)
 
 	// Create an iterator and flatten the data from underneath it
@@ -598,13 +594,13 @@ func TestAccountIteratorSeek(t *testing.T) {
 			base.root: base,
 		},
 	}
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil,
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
 		randomAccountSet("0xaa", "0xee", "0xff", "0xf0"), nil)
 
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil,
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
 		randomAccountSet("0xbb", "0xdd", "0xf0"), nil)
 
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil,
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
 		randomAccountSet("0xcc", "0xf0", "0xff"), nil)
 
 	// Account set is now
@@ -662,13 +658,13 @@ func TestStorageIteratorSeek(t *testing.T) {
 		},
 	}
 	// Stack three diff layers on top with various overlaps
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil,
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x01", "0x03", "0x05"}}, nil))
 
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil,
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x02", "0x05", "0x06"}}, nil))
 
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), nil,
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x01", "0x05", "0x08"}}, nil))
 
 	// Account set is now
@@ -713,6 +709,20 @@ func TestStorageIteratorSeek(t *testing.T) {
 // deleted accounts (where the Account() value is nil). The iterator
 // should not output any accounts or nil-values for those cases.
 func TestAccountIteratorDeletions(t *testing.T) {
+	t.Run("fast", func(t *testing.T) {
+		testAccountIteratorDeletions(t, func(snaps *Tree, root common.Hash512) AccountIterator {
+			it, _ := snaps.AccountIterator(root, common.Hash512{})
+			return it
+		})
+	})
+	t.Run("binary", func(t *testing.T) {
+		testAccountIteratorDeletions(t, func(snaps *Tree, root common.Hash512) AccountIterator {
+			return snaps.layers[root].(*diffLayer).newBinaryAccountIterator()
+		})
+	})
+}
+
+func testAccountIteratorDeletions(t *testing.T, newIterator func(snaps *Tree, root common.Hash512) AccountIterator) {
 	// Create an empty base layer and a snapshot tree out of it
 	base := &diskLayer{
 		diskdb: rawdb.NewMemoryDatabase(),
@@ -725,35 +735,30 @@ func TestAccountIteratorDeletions(t *testing.T) {
 		},
 	}
 	// Stack three diff layers on top with various overlaps
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
-		nil, randomAccountSet("0x11", "0x22", "0x33"), nil)
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), randomAccountSet("0x11", "0x22", "0x33"), nil)
 
-	deleted := common.HexToHash512("0x22")
-	destructed := map[common.Hash512]struct{}{
-		deleted: {},
-	}
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
-		destructed, randomAccountSet("0x11", "0x33"), nil)
-
+	set := randomAccountSet("0x11", "0x33")
+	set[common.HexToHash512("0x22")] = nil
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), set, nil)
 	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
-		nil, randomAccountSet("0x33", "0x44", "0x55"), nil)
+		randomAccountSet("0x33", "0x44", "0x55"), nil)
 
 	// The output should be 11,33,44,55
-	it, _ := snaps.AccountIterator(common.HexToHash512("0x04"), common.Hash512{})
+	it := newIterator(snaps, common.HexToHash512("0x04"))
 	// Do a quick check
 	verifyIterator(t, 4, it, verifyAccount)
 	it.Release()
 
 	// And a more detailed verification that we indeed do not see '0x22'
-	it, _ = snaps.AccountIterator(common.HexToHash512("0x04"), common.Hash512{})
+	it = newIterator(snaps, common.HexToHash512("0x04"))
 	defer it.Release()
 	for it.Next() {
 		hash := it.Hash()
 		if it.Account() == nil {
 			t.Errorf("iterator returned nil-value for hash %x", hash)
 		}
-		if hash == deleted {
-			t.Errorf("expected deleted elem %x to not be returned by iterator", deleted)
+		if hash == common.HexToHash512("0x22") {
+			t.Errorf("expected deleted elem %x to not be returned by iterator", common.HexToHash512("0x22"))
 		}
 	}
 }
@@ -771,10 +776,10 @@ func TestStorageIteratorDeletions(t *testing.T) {
 		},
 	}
 	// Stack three diff layers on top with various overlaps
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil,
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x01", "0x03", "0x05"}}, nil))
 
-	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"), nil,
+	snaps.Update(common.HexToHash512("0x03"), common.HexToHash512("0x02"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x02", "0x04", "0x06"}}, [][]string{{"0x01", "0x03"}}))
 
 	// The output should be 02,04,05,06
@@ -788,17 +793,16 @@ func TestStorageIteratorDeletions(t *testing.T) {
 	it.Release()
 
 	// Destruct the whole storage
-	destructed := map[common.Hash512]struct{}{
-		common.HexToHash512("0xaa"): {},
-	}
-	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"), destructed, nil, nil)
+	snaps.Update(common.HexToHash512("0x04"), common.HexToHash512("0x03"),
+		map[common.Hash512][]byte{common.HexToHash512("0xaa"): nil},
+		randomStorageSet([]string{"0xaa"}, nil, [][]string{{"0x02", "0x04", "0x05", "0x06"}}))
 
 	it, _ = snaps.StorageIterator(common.HexToHash512("0x04"), common.HexToHash512("0xaa"), common.Hash512{})
 	verifyIterator(t, 0, it, verifyStorage)
 	it.Release()
 
 	// Re-insert the slots of the same account
-	snaps.Update(common.HexToHash512("0x05"), common.HexToHash512("0x04"), nil,
+	snaps.Update(common.HexToHash512("0x05"), common.HexToHash512("0x04"),
 		randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x07", "0x08", "0x09"}}, nil))
 
 	// The output should be 07,08,09
@@ -807,12 +811,21 @@ func TestStorageIteratorDeletions(t *testing.T) {
 	it.Release()
 
 	// Destruct the whole storage but re-create the account in the same layer
-	snaps.Update(common.HexToHash512("0x06"), common.HexToHash512("0x05"), destructed, randomAccountSet("0xaa"), randomStorageSet([]string{"0xaa"}, [][]string{{"0x11", "0x12"}}, nil))
+	snaps.Update(common.HexToHash512("0x06"), common.HexToHash512("0x05"),
+		randomAccountSet("0xaa"),
+		randomStorageSet([]string{"0xaa"}, [][]string{{"0x11", "0x12"}}, [][]string{{"0x07", "0x08", "0x09"}}))
 	it, _ = snaps.StorageIterator(common.HexToHash512("0x06"), common.HexToHash512("0xaa"), common.Hash512{})
 	verifyIterator(t, 2, it, verifyStorage) // The output should be 11,12
 	it.Release()
 
-	verifyIterator(t, 2, snaps.Snapshot(common.HexToHash512("0x06")).(*diffLayer).newBinaryStorageIterator(common.HexToHash512("0xaa")), verifyStorage)
+	for _, test := range []struct {
+		root string
+		want int
+	}{{"0x03", 4}, {"0x04", 0}, {"0x05", 3}, {"0x06", 2}} {
+		it := snaps.Snapshot(common.HexToHash512(test.root)).(*diffLayer).newBinaryStorageIterator(common.HexToHash512("0xaa"))
+		verifyIterator(t, test.want, it, verifyStorage)
+		it.Release()
+	}
 }
 
 // BenchmarkAccountIteratorTraversal is a bit notorious -- all layers contain the
@@ -849,7 +862,7 @@ func BenchmarkAccountIteratorTraversal(b *testing.B) {
 		},
 	}
 	for i := 1; i <= 100; i++ {
-		snaps.Update(common.HexToHash512(fmt.Sprintf("0x%02x", i+1)), common.HexToHash512(fmt.Sprintf("0x%02x", i)), nil, makeAccounts(200), nil)
+		snaps.Update(common.HexToHash512(fmt.Sprintf("0x%02x", i+1)), common.HexToHash512(fmt.Sprintf("0x%02x", i)), makeAccounts(200), nil)
 	}
 	// We call this once before the benchmark, so the creation of
 	// sorted accountlists are not included in the results.
@@ -944,9 +957,9 @@ func BenchmarkAccountIteratorLargeBaselayer(b *testing.B) {
 			base.root: base,
 		},
 	}
-	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), nil, makeAccounts(2000), nil)
+	snaps.Update(common.HexToHash512("0x02"), common.HexToHash512("0x01"), makeAccounts(2000), nil)
 	for i := 2; i <= 100; i++ {
-		snaps.Update(common.HexToHash512(fmt.Sprintf("0x%02x", i+1)), common.HexToHash512(fmt.Sprintf("0x%02x", i)), nil, makeAccounts(20), nil)
+		snaps.Update(common.HexToHash512(fmt.Sprintf("0x%02x", i+1)), common.HexToHash512(fmt.Sprintf("0x%02x", i)), makeAccounts(20), nil)
 	}
 	// We call this once before the benchmark, so the creation of
 	// sorted accountlists are not included in the results.
