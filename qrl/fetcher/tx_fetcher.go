@@ -144,10 +144,12 @@ type txRequest struct {
 // txDelivery is the notification that a batch of transactions have been added
 // to the pool and should be untracked.
 type txDelivery struct {
-	origin string           // Identifier of the peer originating the notification
-	hashes []common.Hash512 // Batch of transaction hashes having been delivered
-	metas  []txMetadata     // Batch of metadata associated with the delivered hashes
-	direct bool             // Whether this is a direct reply or a broadcast
+	origin   string                      // Identifier of the peer originating the notification
+	hashes   []common.Hash512            // Batch of transaction hashes having been delivered
+	metas    []txMetadata                // Batch of metadata associated with the delivered hashes
+	direct   bool                        // Whether this is a direct reply or a broadcast
+	accepted map[common.Hash512]struct{} // Delivered tx hashes newly accepted by the pool
+	arrival  mclock.AbsTime              // When the batch reached Enqueue
 }
 
 // txDrop is the notification that a peer has disconnected.
@@ -200,10 +202,12 @@ type TxFetcher struct {
 	alternates map[common.Hash512]map[string]struct{} // In-flight transaction alternate origins if retrieval fails
 
 	// Callbacks
-	validateMeta func(common.Hash512, byte) error     // Validate a tx metadata based on the local txpool
-	addTxs       func([]*types.Transaction) []error   // Insert a batch of transactions into local txpool
-	fetchTxs     func(string, []common.Hash512) error // Retrieves a set of txs from a remote peer
-	dropPeer     func(string)                         // Drops a peer in case of announcement violation
+	validateMeta    func(common.Hash512, byte) error                       // Validate a tx metadata based on the local txpool
+	addTxs          func([]*types.Transaction) []error                     // Insert a batch of transactions into local txpool
+	fetchTxs        func(string, []common.Hash512) error                   // Retrieves a set of txs from a remote peer
+	dropPeer        func(string)                                           // Drops a peer in case of announcement violation
+	onAccepted      func(peer string, hashes []common.Hash512)             // Optional: notified with accepted tx hashes per peer
+	onRequestResult func(peer string, latency time.Duration, timeout bool) // Optional: notified of request latencies and timeouts
 
 	step     chan struct{}    // Notification channel when the fetcher loop iterates
 	clock    mclock.Clock     // Monotonic clock or simulated clock for tests
@@ -213,36 +217,38 @@ type TxFetcher struct {
 
 // NewTxFetcher creates a transaction fetcher to retrieve transaction
 // based on hash announcements.
-func NewTxFetcher(validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string)) *TxFetcher {
-	return NewTxFetcherForTests(validateMeta, addTxs, fetchTxs, dropPeer, mclock.System{}, time.Now, nil)
+func NewTxFetcher(validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string), onAccepted func(peer string, hashes []common.Hash512), onRequestResult func(string, time.Duration, bool)) *TxFetcher {
+	return NewTxFetcherForTests(validateMeta, addTxs, fetchTxs, dropPeer, onAccepted, onRequestResult, mclock.System{}, time.Now, nil)
 }
 
 // NewTxFetcherForTests is a testing method to mock out the realtime clock with
 // a simulated version and the internal randomness with a deterministic one.
 func NewTxFetcherForTests(
-	validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string),
+	validateMeta func(common.Hash512, byte) error, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string), onAccepted func(peer string, hashes []common.Hash512), onRequestResult func(string, time.Duration, bool),
 	clock mclock.Clock, realTime func() time.Time, rand *mrand.Rand) *TxFetcher {
 	return &TxFetcher{
-		notify:       make(chan *txAnnounce),
-		cleanup:      make(chan *txDelivery),
-		drop:         make(chan *txDrop),
-		quit:         make(chan struct{}),
-		waitlist:     make(map[common.Hash512]map[string]struct{}),
-		waittime:     make(map[common.Hash512]mclock.AbsTime),
-		waitslots:    make(map[string]map[common.Hash512]*txMetadataWithSeq),
-		announces:    make(map[string]map[common.Hash512]*txMetadataWithSeq),
-		announced:    make(map[common.Hash512]map[string]struct{}),
-		fetching:     make(map[common.Hash512]string),
-		requests:     make(map[string]*txRequest),
-		alternates:   make(map[common.Hash512]map[string]struct{}),
-		underpriced:  lru.NewCache[common.Hash512, time.Time](maxTxUnderpricedSetSize),
-		validateMeta: validateMeta,
-		addTxs:       addTxs,
-		fetchTxs:     fetchTxs,
-		dropPeer:     dropPeer,
-		clock:        clock,
-		realTime:     realTime,
-		rand:         rand,
+		notify:          make(chan *txAnnounce),
+		cleanup:         make(chan *txDelivery),
+		drop:            make(chan *txDrop),
+		quit:            make(chan struct{}),
+		waitlist:        make(map[common.Hash512]map[string]struct{}),
+		waittime:        make(map[common.Hash512]mclock.AbsTime),
+		waitslots:       make(map[string]map[common.Hash512]*txMetadataWithSeq),
+		announces:       make(map[string]map[common.Hash512]*txMetadataWithSeq),
+		announced:       make(map[common.Hash512]map[string]struct{}),
+		fetching:        make(map[common.Hash512]string),
+		requests:        make(map[string]*txRequest),
+		alternates:      make(map[common.Hash512]map[string]struct{}),
+		underpriced:     lru.NewCache[common.Hash512, time.Time](maxTxUnderpricedSetSize),
+		validateMeta:    validateMeta,
+		addTxs:          addTxs,
+		fetchTxs:        fetchTxs,
+		dropPeer:        dropPeer,
+		onAccepted:      onAccepted,
+		onRequestResult: onRequestResult,
+		clock:           clock,
+		realTime:        realTime,
+		rand:            rand,
 	}
 }
 
@@ -316,6 +322,10 @@ func (f *TxFetcher) isKnownUnderpriced(hash common.Hash512) bool {
 // direct request replies. The differentiation is important so the fetcher can
 // re-schedule missing transactions as soon as possible.
 func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) error {
+	// Note the arrival before processing, so a request's latency doesn't
+	// include our own processing time.
+	arrival := f.clock.Now()
+
 	var (
 		inMeter          = txReplyInMeter
 		knownMeter       = txReplyKnownMeter
@@ -334,9 +344,13 @@ func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) 
 	// Push all the transactions into the pool, tracking underpriced ones to avoid
 	// re-requesting them and dropping the peer in case of malicious transfers.
 	var (
-		added = make([]common.Hash512, 0, len(txs))
-		metas = make([]txMetadata, 0, len(txs))
+		added        = make([]common.Hash512, 0, len(txs))
+		metas        = make([]txMetadata, 0, len(txs))
+		poolAccepted map[common.Hash512]struct{} // Only kept for direct replies
 	)
+	if direct {
+		poolAccepted = make(map[common.Hash512]struct{})
+	}
 	// proceed in batches
 	for i := 0; i < len(txs); i += addTxsBatchSize {
 		end := min(i+addTxsBatchSize, len(txs))
@@ -347,6 +361,8 @@ func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) 
 		)
 		batch := txs[i:end]
 
+		var accepted []common.Hash512
+
 		for j, err := range f.addTxs(batch) {
 			// Track the transaction hash if the price is too low for us.
 			// Avoid re-request this transaction when we receive another
@@ -356,7 +372,11 @@ func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) 
 			}
 			// Track a few interesting failure types
 			switch {
-			case err == nil: // Noop, but need to handle to not count these
+			case err == nil:
+				accepted = append(accepted, batch[j].Hash())
+				if direct {
+					poolAccepted[batch[j].Hash()] = struct{}{}
+				}
 
 			case errors.Is(err, txpool.ErrAlreadyKnown):
 				duplicate++
@@ -377,6 +397,10 @@ func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) 
 		underpricedMeter.Mark(underpriced)
 		otherRejectMeter.Mark(otherreject)
 
+		// Notify the tracker which txs from this peer were accepted.
+		if f.onAccepted != nil && len(accepted) > 0 {
+			f.onAccepted(peer, accepted)
+		}
 		// If 'other reject' is >25% of the deliveries in any batch, sleep a bit.
 		if otherreject > int64((len(batch)+3)/4) {
 			log.Debug("Peer delivering stale or invalid transactions", "peer", peer, "rejected", otherreject)
@@ -384,7 +408,7 @@ func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) 
 		}
 	}
 	select {
-	case f.cleanup <- &txDelivery{origin: peer, hashes: added, metas: metas, direct: direct}:
+	case f.cleanup <- &txDelivery{origin: peer, hashes: added, metas: metas, direct: direct, accepted: poolAccepted, arrival: arrival}:
 		return nil
 	case <-f.quit:
 		return errTerminated
@@ -598,6 +622,11 @@ func (f *TxFetcher) loop() {
 			// could also penalize (Drop), but there's nothing to gain, and if could
 			// possibly further increase the load on it.
 			for peer, req := range f.requests {
+				// Skip the requests that have already timed out and are kept
+				// dangling, so that they are counted only once.
+				if req.hashes == nil {
+					continue
+				}
 				if time.Duration(f.clock.Now()-req.time)+txGatherSlack > txFetchTimeout {
 					txRequestTimeoutMeter.Mark(int64(len(req.hashes)))
 
@@ -629,6 +658,9 @@ func (f *TxFetcher) loop() {
 					}
 					// Keep track of the request as dangling, but never expire
 					f.requests[peer].hashes = nil
+					if f.onRequestResult != nil {
+						f.onRequestResult(peer, txFetchTimeout, true)
+					}
 				}
 			}
 			// Schedule a new transaction retrieval
@@ -725,6 +757,21 @@ func (f *TxFetcher) loop() {
 				if req == nil {
 					log.Warn("Unexpected transaction delivery", "peer", delivery.origin)
 					break
+				}
+				// A reply counts for latency only if the pool accepted a tx we
+				// asked this peer for. Unrequested or rejected txs earn nothing.
+				acceptedRequested := false
+				for _, hash := range req.hashes {
+					if _, ok := delivery.accepted[hash]; ok {
+						acceptedRequested = true
+						break
+					}
+				}
+				if req.hashes != nil && f.onRequestResult != nil && acceptedRequested && delivery.arrival > req.time {
+					// Measure the latency until the reply reached Enqueue,
+					// skipping replies older than the request. A request that
+					// timed out was reported at its timeout.
+					f.onRequestResult(delivery.origin, time.Duration(delivery.arrival-req.time), false)
 				}
 				delete(f.requests, delivery.origin)
 
