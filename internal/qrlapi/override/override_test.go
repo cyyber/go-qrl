@@ -17,6 +17,7 @@
 package override
 
 import (
+	"errors"
 	"maps"
 	"testing"
 
@@ -24,7 +25,9 @@ import (
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/rpc"
 )
 
 type precompileContract struct{}
@@ -114,6 +117,26 @@ func TestStateOverrideMovePrecompile(t *testing.T) {
 			if _, ok := cpy[k]; !ok {
 				t.Errorf("test %d: precompile not found: %s", i, k.String())
 			}
+		}
+	}
+}
+
+func TestBlockOverridesUnsupported(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		overrides BlockOverrides
+	}{
+		{"withdrawals", BlockOverrides{Withdrawals: &types.Withdrawals{{Index: 1, Amount: 1}}}},
+		{"empty withdrawals", BlockOverrides{Withdrawals: &types.Withdrawals{}}},
+	} {
+		err := tt.overrides.Apply(&vm.BlockContext{})
+		var rpcErr rpc.Error
+		if !errors.As(err, &rpcErr) {
+			t.Errorf("%s: want rpc error, have %v", tt.name, err)
+			continue
+		}
+		if code := rpcErr.ErrorCode(); code != -32602 {
+			t.Errorf("%s: want error code -32602, have %d", tt.name, code)
 		}
 	}
 }

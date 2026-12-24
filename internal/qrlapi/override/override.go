@@ -17,7 +17,6 @@
 package override
 
 import (
-	"errors"
 	"fmt"
 	"math/big"
 
@@ -141,7 +140,7 @@ func (o *BlockOverrides) Apply(blockCtx *vm.BlockContext) error {
 		return nil
 	}
 	if o.Withdrawals != nil {
-		return errors.New(`block override "withdrawals" is not supported for this RPC method`)
+		return &invalidParamsError{`block override "withdrawals" is not supported for this RPC method`}
 	}
 	if o.Number != nil {
 		blockCtx.BlockNumber = o.Number.ToInt()
