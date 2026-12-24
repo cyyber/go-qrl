@@ -1129,10 +1129,11 @@ func TestSimulateV1(t *testing.T) {
 		validation       = true
 	)
 	type log struct {
-		Address     common.Address    `json:"address"`
-		Topics      []common.LogTopic `json:"topics"`
-		Data        hexutil.Bytes     `json:"data"`
-		BlockNumber hexutil.Uint64    `json:"blockNumber"`
+		Address        common.Address    `json:"address"`
+		Topics         []common.LogTopic `json:"topics"`
+		Data           hexutil.Bytes     `json:"data"`
+		BlockNumber    hexutil.Uint64    `json:"blockNumber"`
+		BlockTimestamp hexutil.Uint64    `json:"blockTimestamp"`
 		// Skip txHash
 		//TxHash common.Hash512 `json:"transactionHash" gencodec:"required"`
 		TxIndex hexutil.Uint `json:"transactionIndex"`
@@ -1481,10 +1482,11 @@ func TestSimulateV1(t *testing.T) {
 				Calls: []callRes{{
 					ReturnValue: "0x",
 					Logs: []log{{
-						Address:     randomAccounts[2].addr,
-						Topics:      []common.LogTopic{common.MustParseLogTopic("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")},
-						BlockNumber: hexutil.Uint64(11),
-						Data:        hexutil.Bytes{},
+						Address:        randomAccounts[2].addr,
+						Topics:         []common.LogTopic{common.MustParseLogTopic("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")},
+						BlockNumber:    hexutil.Uint64(11),
+						BlockTimestamp: hexutil.Uint64(0xa0),
+						Data:           hexutil.Bytes{},
 					}},
 					GasUsed: "0x5508",
 					Status:  "0x1",
@@ -1657,8 +1659,9 @@ func TestSimulateV1(t *testing.T) {
 							common.AddressToLogTopic(accounts[0].addr),
 							common.AddressToLogTopic(randomAccounts[0].addr),
 						},
-						Data:        hexutil.Bytes(common.BigToHash512(big.NewInt(50)).Bytes()),
-						BlockNumber: hexutil.Uint64(11),
+						Data:           hexutil.Bytes(common.BigToHash512(big.NewInt(50)).Bytes()),
+						BlockNumber:    hexutil.Uint64(11),
+						BlockTimestamp: hexutil.Uint64(0xa0),
 					}, {
 						Address: transferAddress,
 						Topics: []common.LogTopic{
@@ -1666,9 +1669,10 @@ func TestSimulateV1(t *testing.T) {
 							common.AddressToLogTopic(randomAccounts[0].addr),
 							common.AddressToLogTopic(fixedAccount.addr),
 						},
-						Data:        hexutil.Bytes(common.BigToHash512(big.NewInt(100)).Bytes()),
-						BlockNumber: hexutil.Uint64(11),
-						Index:       hexutil.Uint(1),
+						Data:           hexutil.Bytes(common.BigToHash512(big.NewInt(100)).Bytes()),
+						BlockNumber:    hexutil.Uint64(11),
+						BlockTimestamp: hexutil.Uint64(0xa0),
+						Index:          hexutil.Uint(1),
 					}},
 					Status: "0x1",
 				}},
