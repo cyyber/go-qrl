@@ -75,7 +75,7 @@ func checkDanglingDiskStorage(chaindb qrldb.KeyValueStore) error {
 func checkDanglingMemStorage(db qrldb.KeyValueStore) error {
 	start := time.Now()
 	log.Info("Checking dangling journalled storage")
-	err := iterateJournal(db, func(pRoot, root common.Hash512, destructs map[common.Hash512]struct{}, accounts map[common.Hash512][]byte, storage map[common.Hash512]map[common.Hash512][]byte) error {
+	err := iterateJournal(db, func(pRoot, root common.Hash512, accounts map[common.Hash512][]byte, storage map[common.Hash512]map[common.Hash512][]byte) error {
 		for accHash := range storage {
 			if _, ok := accounts[accHash]; !ok {
 				log.Error("Dangling storage - missing account", "account", fmt.Sprintf("%#x", accHash), "root", root)
@@ -119,12 +119,11 @@ func CheckJournalAccount(db qrldb.KeyValueStore, hash common.Hash512) error {
 	}
 	var depth = 0
 
-	return iterateJournal(db, func(pRoot, root common.Hash512, destructs map[common.Hash512]struct{}, accounts map[common.Hash512][]byte, storage map[common.Hash512]map[common.Hash512][]byte) error {
+	return iterateJournal(db, func(pRoot, root common.Hash512, accounts map[common.Hash512][]byte, storage map[common.Hash512]map[common.Hash512][]byte) error {
 		_, a := accounts[hash]
-		_, b := destructs[hash]
-		_, c := storage[hash]
+		_, b := storage[hash]
 		depth++
-		if !a && !b && !c {
+		if !a && !b {
 			return nil
 		}
 		fmt.Printf("Disklayer+%d: Root: %x, parent %x\n", depth, root, pRoot)
@@ -137,9 +136,6 @@ func CheckJournalAccount(db qrldb.KeyValueStore, hash common.Hash512) error {
 			fmt.Printf("\taccount.balance: %x\n", account.Balance)
 			fmt.Printf("\taccount.root: %x\n", account.Root)
 			fmt.Printf("\taccount.codehash: %x\n", account.CodeHash)
-		}
-		if _, ok := destructs[hash]; ok {
-			fmt.Printf("\t Destructed!")
 		}
 		if data, ok := storage[hash]; ok {
 			fmt.Printf("\tStorage\n")
