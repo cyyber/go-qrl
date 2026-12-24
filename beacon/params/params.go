@@ -18,4 +18,5 @@ package params
 
 const (
 	SecondsPerSlot = 60
+	EpochLength    = 128
 )
