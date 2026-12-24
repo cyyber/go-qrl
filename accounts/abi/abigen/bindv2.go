@@ -307,7 +307,10 @@ func BindV2(types []string, abis []string, bytecodes []string, pkg string, libs 
 			return "", err
 		}
 
-		for _, input := range qrvmABI.Constructor.Inputs {
+		for j, input := range qrvmABI.Constructor.Inputs {
+			if input.Name == "" || isKeyWord(input.Name) {
+				qrvmABI.Constructor.Inputs[j].Name = fmt.Sprintf("arg%d", j)
+			}
 			if hasStruct(input.Type) {
 				bindStructType(input.Type, b.structs)
 			}
