@@ -986,3 +986,58 @@ func TestRandom(t *testing.T) {
 		}
 	}
 }
+
+// referenceImmediate reads the size-byte immediate that follows the opcode at pc the
+// long way round, one byte at a time, with anything past the end of the code reading
+// as zero.
+func referenceImmediate(code []byte, pc uint64, size int) *uint512.Int {
+	buf := make([]byte, size)
+	for i := range buf {
+		if p := pc + 1 + uint64(i); p < uint64(len(code)) {
+			buf[i] = code[p]
+		}
+	}
+	return new(uint512.Int).SetBytes(buf)
+}
+
+// TestPushHandlers checks every PUSH width against referenceImmediate at every
+// truncation point. opPush1 to opPush64 are sixty four near-identical functions, so
+// this is what catches one of them reaching for the wrong number of bytes, and it
+// fetches them through the jump table so a mis-wired entry fails here too.
+func TestPushHandlers(t *testing.T) {
+	tbl := newZondInstructionSet()
+	body := make([]byte, 66)
+	for i := range body {
+		body[i] = byte(i + 1)
+	}
+	for size := 1; size <= 64; size++ {
+		op := OpCode(int(PUSH1) - 1 + size)
+		exec := tbl[op].execute
+		// Place the opcode at a couple of offsets, so an error in the immediate's
+		// start cannot hide behind a zero pc.
+		for _, at := range []uint64{0, 3} {
+			// Cut the code off everywhere from "no immediate at all" through "one
+			// byte to spare", so each width sees the whole immediate and every
+			// partial one.
+			for tail := 0; tail <= size+1; tail++ {
+				code := append(make([]byte, at), byte(op))
+				code = append(code, body[:tail]...)
+				scope := &ScopeContext{
+					Stack:    newstack(),
+					Contract: &Contract{Code: code},
+				}
+				pc := at
+				if _, err := exec(&pc, nil, scope); err != nil {
+					t.Fatalf("PUSH%d at %d tail %d: %v", size, at, tail, err)
+				}
+				if want := at + uint64(size); pc != want {
+					t.Fatalf("PUSH%d at %d tail %d: pc = %d, want %d", size, at, tail, pc, want)
+				}
+				want := referenceImmediate(code, at, size)
+				if got := scope.Stack.pop(); got.Cmp(want) != 0 {
+					t.Fatalf("PUSH%d at %d tail %d: got %s, want %s", size, at, tail, got.Hex(), want.Hex())
+				}
+			}
+		}
+	}
+}

@@ -128,17 +128,44 @@ func (qrvm *QRVM) Run(contract *Contract, input []byte, readOnly bool) (ret []by
 	if len(contract.Code) == 0 {
 		return nil, nil
 	}
+	contract.Input = input
 
+	mem := NewMemory()  // bound memory
+	stack := newstack() // local stack
+	scope := &ScopeContext{
+		Memory:   mem,
+		Stack:    stack,
+		Contract: contract,
+	}
+	defer func() {
+		returnStack(stack)
+		mem.Free()
+	}()
+
+	// The generated fast path resolves its gas and handlers at generate time, so it
+	// cannot see table changes made by ExtraQips. Those configs run the table
+	// loop, as do tracing and the differential test via forceTableLoop.
+	if qrvm.forceTableLoop || len(qrvm.Config.ExtraQips) > 0 || qrvm.Config.Tracer != nil {
+		return qrvm.execTraced(scope)
+	}
+	return qrvm.execUntraced(scope)
+}
+
+// execTraced is the old table-walking interpreter loop. It dispatches every
+// opcode through the operation table and emits the tracing hooks exactly as
+// before. It stays hand-written so trace output does not change.
+//
+// The differential test also runs this loop without a tracer and compares it
+// against the generated execUntraced, which keeps the two from drifting
+// apart.
+func (qrvm *QRVM) execTraced(scope *ScopeContext) (ret []byte, err error) {
 	var (
 		op          OpCode     // current opcode
 		jumpTable   *JumpTable = qrvm.table
-		mem                    = NewMemory() // bound memory
-		stack                  = newstack()  // local stack
-		callContext            = &ScopeContext{
-			Memory:   mem,
-			Stack:    stack,
-			Contract: contract,
-		}
+		mem                    = scope.Memory
+		stack                  = scope.Stack
+		contract               = scope.Contract
+		callContext            = scope
 		// For optimisation reason we're using uint64 as the program counter.
 		// It's theoretically possible to go above 2^64. The YP defines the PC
 		// to be uint256. Practically much less so feasible.
@@ -154,15 +181,6 @@ func (qrvm *QRVM) Run(contract *Contract, input []byte, readOnly bool) (ret []by
 		// The opcode context being provided to tracer
 		traceContext = newOpcodeContext(callContext)
 	)
-	// Don't move this deferred function, it's placed before the OnOpcode-deferred method,
-	// so that it gets executed _after_: the OnOpcode needs the stacks before
-	// they are returned to the pools
-	defer func() {
-		returnStack(stack)
-		mem.Free()
-	}()
-	contract.Input = input
-
 	if debug {
 		defer func() { // this deferred method handles exit-with-error
 			if err == nil {
@@ -202,33 +220,18 @@ func (qrvm *QRVM) Run(contract *Contract, input []byte, readOnly bool) (ret []by
 		if !contract.UseGas(cost, qrvm.Config.Tracer, tracing.GasChangeIgnored) {
 			return nil, ErrOutOfGas
 		}
-		// All ops with a dynamic memory usage also has a dynamic gas cost.
+
+		// All ops with a dynamic memory usage also has a dynamic gas cost. Size the
+		// memory and charge dynamic gas here.
 		var memorySize uint64
-		if operation.dynamicGas != nil {
-			// calculate the new memory size and expand the memory to fit
-			// the operation
-			// Memory check needs to be done prior to evaluating the dynamic gas portion,
-			// to detect calculation overflows
-			if operation.memorySize != nil {
-				memSize, overflow := operation.memorySize(stack)
-				if overflow {
-					return nil, ErrGasUintOverflow
-				}
-				// memory is expanded in VM words. Gas
-				// is also calculated in words.
-				if memorySize, overflow = math.SafeMul(toWordSize(memSize), uint64(WordBytes)); overflow {
-					return nil, ErrGasUintOverflow
-				}
-			}
-			// Consume the gas and return an error if not enough gas is available.
-			// cost is explicitly set so that the capture state defer method can get the proper cost
-			var dynamicCost uint64
-			dynamicCost, err = operation.dynamicGas(qrvm, contract, stack, mem, memorySize)
-			cost += dynamicCost // for tracing
-			if err != nil || !contract.UseGas(dynamicCost, qrvm.Config.Tracer, tracing.GasChangeIgnored) {
-				return nil, ErrOutOfGas
-			}
+		var dynamicCost uint64
+		memorySize, dynamicCost, err = contract.meterDynamicGas(operation, qrvm, stack, mem)
+		// cost is explicitly set so that the capture state defer method can get the proper cost
+		cost += dynamicCost // for tracing
+		if err != nil {
+			return nil, err
 		}
+
 		// Do tracing before potential memory expansion
 		if debug {
 			if qrvm.Config.Tracer.OnGasChange != nil {
@@ -242,6 +245,7 @@ func (qrvm *QRVM) Run(contract *Contract, input []byte, readOnly bool) (ret []by
 		if memorySize > 0 {
 			mem.Resize(memorySize)
 		}
+
 		// execute the operation
 		res, err = operation.execute(&pc, qrvm, callContext)
 		if err != nil {
@@ -255,4 +259,51 @@ func (qrvm *QRVM) Run(contract *Contract, input []byte, readOnly bool) (ret []by
 	}
 
 	return res, err
+}
+
+// computeMemorySize runs an operation's memorySize function and word-aligns the
+// result, guarding overflow. The traced loop and the default case call it, and the
+// direct-call ops splice its body with memFn bound to the opcode's own function.
+func computeMemorySize(memFn memorySizeFunc, stack *Stack) (uint64, error) {
+	memSize, overflow := memFn(stack)
+	if overflow {
+		return 0, ErrGasUintOverflow
+	}
+	// memory is expanded in VM words. Gas is also calculated in words.
+	size, overflow := math.SafeMul(toWordSize(memSize), uint64(WordBytes))
+	if overflow {
+		return 0, ErrGasUintOverflow
+	}
+	return size, nil
+}
+
+// chargeDynamicGas runs an operation's dynamicGas function, treats a computation
+// failure as out of gas, and charges the cost. It returns the cost so the traced
+// loop can report it. The traced loop and the default case call it, and the
+// direct-call ops splice its body with dynFn bound to the opcode's own function.
+func (contract *Contract) chargeDynamicGas(dynFn gasFunc, qrvm *QRVM, stack *Stack, mem *Memory, memorySize uint64) (uint64, error) {
+	dynamicCost, gerr := dynFn(qrvm, contract, stack, mem, memorySize)
+	if gerr != nil || !contract.UseGas(dynamicCost, qrvm.Config.Tracer, tracing.GasChangeIgnored) {
+		return dynamicCost, ErrOutOfGas
+	}
+	return dynamicCost, nil
+}
+
+// meterDynamicGas sizes the memory an operation needs and charges its dynamic
+// gas, returning the size to expand to and the charged cost (which the traced
+// loop reports). The caller expands the memory afterward. computeMemorySize and
+// chargeDynamicGas do the work, guarded here for the generic table paths. The
+// direct-call ops splice those two by name and skip the guards.
+func (contract *Contract) meterDynamicGas(operation *operation, qrvm *QRVM, stack *Stack, mem *Memory) (memorySize uint64, dynamicCost uint64, err error) {
+	if operation.dynamicGas != nil {
+		if operation.memorySize != nil {
+			if memorySize, err = computeMemorySize(operation.memorySize, stack); err != nil {
+				return memorySize, dynamicCost, err
+			}
+		}
+		if dynamicCost, err = contract.chargeDynamicGas(operation.dynamicGas, qrvm, stack, mem, memorySize); err != nil {
+			return memorySize, dynamicCost, err
+		}
+	}
+	return memorySize, dynamicCost, nil
 }
