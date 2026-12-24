@@ -514,3 +514,15 @@ func (db *Database) modifyAllowed() error {
 	}
 	return nil
 }
+
+// AccountIterator creates a new account iterator for the specified root hash and
+// seeks to a starting account hash.
+func (db *Database) AccountIterator(root common.Hash512, seek common.Hash512) (AccountIterator, error) {
+	return newFastAccountIterator(db, root, seek)
+}
+
+// StorageIterator creates a new storage iterator for the specified root hash and
+// account. The iterator will be moved to the specific start position.
+func (db *Database) StorageIterator(root common.Hash512, account common.Hash512, seek common.Hash512) (StorageIterator, error) {
+	return newFastStorageIterator(db, root, account, seek)
+}
