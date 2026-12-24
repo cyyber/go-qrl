@@ -22,8 +22,6 @@ import (
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/tracing"
-	"github.com/theQRL/go-qrl/crypto"
-	"github.com/theQRL/go-qrl/log"
 )
 
 // Config are the configuration options for the Interpreter
@@ -81,62 +79,27 @@ func (ctx *ScopeContext) CallInput() []byte {
 	return ctx.Contract.Input
 }
 
-// QRVMInterpreter represents a QRVM interpreter
-type QRVMInterpreter struct {
-	qrvm  *QRVM
-	table *JumpTable
-
-	hasher       crypto.KeccakState // Keccak256 hasher instance shared across opcodes
-	hasherBuf    common.Hash        // Keccak256 hasher result array shared across opcodes
-	hasher512    crypto.KeccakState // Keccak512 hasher for full-width storage slot derivation
-	hasherBuf512 common.Hash512
-
-	readOnly   bool   // Whether to throw on stateful modifications
-	returnData []byte // Last CALL's return data for subsequent reuse
-}
-
-// NewQRVMInterpreter returns a new instance of the Interpreter.
-func NewQRVMInterpreter(qrvm *QRVM) *QRVMInterpreter {
-	// If jump table was not initialised we set the default one.
-	table := &zondInstructionSet
-	var extraQips []int
-	if len(qrvm.Config.ExtraQips) > 0 {
-		// Deep-copy jumptable to prevent modification of opcodes in other tables
-		table = copyJumpTable(table)
-	}
-	for _, qip := range qrvm.Config.ExtraQips {
-		if err := EnableQIP(qip, table); err != nil {
-			// Disable it, so caller can check if it's activated or not
-			log.Error("QIP activation failed", "qip", qip, "error", err)
-		} else {
-			extraQips = append(extraQips, qip)
-		}
-	}
-	qrvm.Config.ExtraQips = extraQips
-	return &QRVMInterpreter{qrvm: qrvm, table: table}
-}
-
 // Run loops and evaluates the contract's code with the given input data and returns
 // the return byte-slice and an error if one occurred.
 //
 // It's important to note that any errors returned by the interpreter should be
 // considered a revert-and-consume-all-gas operation except for
 // ErrExecutionReverted which means revert-and-keep-gas-left.
-func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) (ret []byte, err error) {
+func (qrvm *QRVM) Run(contract *Contract, input []byte, readOnly bool) (ret []byte, err error) {
 	// Increment the call depth which is restricted to 1024
-	in.qrvm.depth++
-	defer func() { in.qrvm.depth-- }()
+	qrvm.depth++
+	defer func() { qrvm.depth-- }()
 
 	// Make sure the readOnly is only set if we aren't in readOnly yet.
 	// This also makes sure that the readOnly flag isn't removed for child calls.
-	if readOnly && !in.readOnly {
-		in.readOnly = true
-		defer func() { in.readOnly = false }()
+	if readOnly && !qrvm.readOnly {
+		qrvm.readOnly = true
+		defer func() { qrvm.readOnly = false }()
 	}
 
 	// Reset the previous call's return data. It's unimportant to preserve the old buffer
 	// as every returning call will return new data anyway.
-	in.returnData = nil
+	qrvm.returnData = nil
 
 	// Don't bother with the execution if there's no code.
 	if len(contract.Code) == 0 {
@@ -162,7 +125,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 		gasCopy uint64 // for QRVMLogger to log gas remaining before execution
 		logged  bool   // deferred QRVMLogger should ignore already logged steps
 		res     []byte // result of the opcode execution function
-		debug   = in.qrvm.Config.Tracer != nil
+		debug   = qrvm.Config.Tracer != nil
 	)
 	// Don't move this deferred function, it's placed before the OnOpcode-deferred method,
 	// so that it get's executed _after_: the OnOpcode needs the stacks before
@@ -177,11 +140,11 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 			if err == nil {
 				return
 			}
-			if !logged && in.qrvm.Config.Tracer.OnOpcode != nil {
-				in.qrvm.Config.Tracer.OnOpcode(pcCopy, byte(op), gasCopy, cost, callContext, in.returnData, in.qrvm.depth, VMErrorFromErr(err))
+			if !logged && qrvm.Config.Tracer.OnOpcode != nil {
+				qrvm.Config.Tracer.OnOpcode(pcCopy, byte(op), gasCopy, cost, callContext, qrvm.returnData, qrvm.depth, VMErrorFromErr(err))
 			}
-			if logged && in.qrvm.Config.Tracer.OnFault != nil {
-				in.qrvm.Config.Tracer.OnFault(pcCopy, byte(op), gasCopy, cost, callContext, in.qrvm.depth, VMErrorFromErr(err))
+			if logged && qrvm.Config.Tracer.OnFault != nil {
+				qrvm.Config.Tracer.OnFault(pcCopy, byte(op), gasCopy, cost, callContext, qrvm.depth, VMErrorFromErr(err))
 			}
 		}()
 	}
@@ -196,7 +159,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 		// Get the operation from the jump table and validate the stack to ensure there are
 		// enough stack items available to perform the operation.
 		op = contract.GetOp(pc)
-		operation := in.table[op]
+		operation := qrvm.table[op]
 		cost = operation.constantGas // For tracing
 		// Validate stack
 		if sLen := stack.len(); sLen < operation.minStack {
@@ -204,7 +167,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 		} else if sLen > operation.maxStack {
 			return nil, &ErrStackOverflow{stackLen: sLen, limit: operation.maxStack}
 		}
-		if !contract.UseGas(cost, in.qrvm.Config.Tracer, tracing.GasChangeIgnored) {
+		if !contract.UseGas(cost, qrvm.Config.Tracer, tracing.GasChangeIgnored) {
 			return nil, ErrOutOfGas
 		}
 
@@ -229,19 +192,19 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 			// Consume the gas and return an error if not enough gas is available.
 			// cost is explicitly set so that the capture state defer method can get the proper cost
 			var dynamicCost uint64
-			dynamicCost, err = operation.dynamicGas(in.qrvm, contract, stack, mem, memorySize)
+			dynamicCost, err = operation.dynamicGas(qrvm, contract, stack, mem, memorySize)
 			cost += dynamicCost // for tracing
-			if err != nil || !contract.UseGas(dynamicCost, in.qrvm.Config.Tracer, tracing.GasChangeIgnored) {
+			if err != nil || !contract.UseGas(dynamicCost, qrvm.Config.Tracer, tracing.GasChangeIgnored) {
 				return nil, ErrOutOfGas
 			}
 
 			// Do tracing before memory expansion
 			if debug {
-				if in.qrvm.Config.Tracer.OnGasChange != nil {
-					in.qrvm.Config.Tracer.OnGasChange(gasCopy, gasCopy-cost, tracing.GasChangeCallOpCode)
+				if qrvm.Config.Tracer.OnGasChange != nil {
+					qrvm.Config.Tracer.OnGasChange(gasCopy, gasCopy-cost, tracing.GasChangeCallOpCode)
 				}
-				if in.qrvm.Config.Tracer.OnOpcode != nil {
-					in.qrvm.Config.Tracer.OnOpcode(pc, byte(op), gasCopy, cost, callContext, in.returnData, in.qrvm.depth, VMErrorFromErr(err))
+				if qrvm.Config.Tracer.OnOpcode != nil {
+					qrvm.Config.Tracer.OnOpcode(pc, byte(op), gasCopy, cost, callContext, qrvm.returnData, qrvm.depth, VMErrorFromErr(err))
 					logged = true
 				}
 			}
@@ -249,17 +212,17 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 				mem.Resize(memorySize)
 			}
 		} else if debug {
-			if in.qrvm.Config.Tracer.OnGasChange != nil {
-				in.qrvm.Config.Tracer.OnGasChange(gasCopy, gasCopy-cost, tracing.GasChangeCallOpCode)
+			if qrvm.Config.Tracer.OnGasChange != nil {
+				qrvm.Config.Tracer.OnGasChange(gasCopy, gasCopy-cost, tracing.GasChangeCallOpCode)
 			}
-			if in.qrvm.Config.Tracer.OnOpcode != nil {
-				in.qrvm.Config.Tracer.OnOpcode(pc, byte(op), gasCopy, cost, callContext, in.returnData, in.qrvm.depth, VMErrorFromErr(err))
+			if qrvm.Config.Tracer.OnOpcode != nil {
+				qrvm.Config.Tracer.OnOpcode(pc, byte(op), gasCopy, cost, callContext, qrvm.returnData, qrvm.depth, VMErrorFromErr(err))
 				logged = true
 			}
 		}
 
 		// execute the operation
-		res, err = operation.execute(&pc, in, callContext)
+		res, err = operation.execute(&pc, qrvm, callContext)
 		if err != nil {
 			break
 		}

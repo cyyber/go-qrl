@@ -109,7 +109,7 @@ func testTwoOperandOp(t *testing.T, tests []TwoOperandTestcase, opFn executionFu
 		expected := new(uint512.Int).SetBytes(common.Hex2Bytes(test.Expected))
 		stack.push(x)
 		stack.push(y)
-		opFn(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
+		opFn(&pc, qrvm, &ScopeContext{nil, stack, nil})
 		if len(stack.data) != 1 {
 			t.Errorf("Expected one item on stack after %v, got %d: ", name, len(stack.data))
 		}
@@ -216,7 +216,7 @@ func TestCLZ(t *testing.T) {
 	check := func(x *uint512.Int, want uint64) {
 		t.Helper()
 		stack.push(x)
-		opCLZ(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
+		opCLZ(&pc, qrvm, &ScopeContext{nil, stack, nil})
 		if len(stack.data) != 1 {
 			t.Fatalf("clz(%x): expected one item on stack, got %d", x, len(stack.data))
 		}
@@ -278,7 +278,7 @@ func TestAddMod(t *testing.T) {
 		stack.push(z)
 		stack.push(y)
 		stack.push(x)
-		opAddmod(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
+		opAddmod(&pc, qrvm, &ScopeContext{nil, stack, nil})
 		actual := stack.pop()
 		if actual.Cmp(expected) != 0 {
 			t.Errorf("Testcase %d, expected  %x, got %x", i, expected, actual)
@@ -306,7 +306,7 @@ func TestWriteExpectedValues(t *testing.T) {
 			y := new(uint512.Int).SetBytes(common.Hex2Bytes(param.y))
 			stack.push(x)
 			stack.push(y)
-			opFn(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
+			opFn(&pc, qrvm, &ScopeContext{nil, stack, nil})
 			actual := stack.pop()
 			result[i] = TwoOperandTestcase{param.x, param.y, fmt.Sprintf("%0128x", actual)}
 		}
@@ -355,7 +355,7 @@ func opBenchmark(bench *testing.B, op executionFunc, args ...string) {
 		for _, arg := range intArgs {
 			stack.push(arg)
 		}
-		op(&pc, qrvm.interpreter, scope)
+		op(&pc, qrvm, scope)
 		stack.pop()
 	}
 
@@ -590,14 +590,14 @@ func TestOpMstore(t *testing.T) {
 	v := "abcdef00000000000000abba000000000deaf000000c0de00100000000133700"
 	stack.push(new(uint512.Int).SetBytes(common.Hex2Bytes(v)))
 	stack.push(new(uint512.Int))
-	opMstore(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
+	opMstore(&pc, qrvm, &ScopeContext{mem, stack, nil})
 	wantFirst := "0000000000000000000000000000000000000000000000000000000000000000" + v
 	if got := common.Bytes2Hex(mem.GetCopy(0, 64)); got != wantFirst {
 		t.Fatalf("Mstore fail, got %v, expected %v", got, wantFirst)
 	}
 	stack.push(new(uint512.Int).SetUint64(0x1))
 	stack.push(new(uint512.Int))
-	opMstore(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
+	opMstore(&pc, qrvm, &ScopeContext{mem, stack, nil})
 	wantOverwrite := "0000000000000000000000000000000000000000000000000000000000000000" +
 		"0000000000000000000000000000000000000000000000000000000000000001"
 	if got := common.Bytes2Hex(mem.GetCopy(0, 64)); got != wantOverwrite {
@@ -629,14 +629,14 @@ func TestOpTstore(t *testing.T) {
 	stack.push(new(uint512.Int).SetBytes(value))
 	// push the location to the stack
 	stack.push(new(uint512.Int))
-	opTstore(&pc, qrvm.interpreter, &scopeContext)
+	opTstore(&pc, qrvm, &scopeContext)
 	// there should be no elements on the stack after TSTORE
 	if stack.len() != 0 {
 		t.Fatal("stack wrong size")
 	}
 	// push the location to the stack
 	stack.push(new(uint512.Int))
-	opTload(&pc, qrvm.interpreter, &scopeContext)
+	opTload(&pc, qrvm, &scopeContext)
 	// there should be one element on the stack after TLOAD
 	if stack.len() != 1 {
 		t.Fatal("stack wrong size")
@@ -647,10 +647,10 @@ func TestOpTstore(t *testing.T) {
 	}
 
 	// TSTORE must be rejected in a static call and leave the value untouched
-	qrvm.interpreter.readOnly = true
+	qrvm.readOnly = true
 	stack.push(new(uint512.Int).SetUint64(1))
 	stack.push(new(uint512.Int))
-	if _, err := opTstore(&pc, qrvm.interpreter, &scopeContext); err != ErrWriteProtection {
+	if _, err := opTstore(&pc, qrvm, &scopeContext); err != ErrWriteProtection {
 		t.Fatalf("TSTORE in a static call: have error %v, want %v", err, ErrWriteProtection)
 	}
 	if got := statedb.GetTransientState(to, common.Hash512{}); !bytes.Equal(got.Bytes(), value) {
@@ -795,7 +795,7 @@ func TestOpMCopy(t *testing.T) {
 			mem.Resize(memorySize)
 		}
 		// Do the copy
-		opMcopy(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
+		opMcopy(&pc, qrvm, &ScopeContext{mem, stack, nil})
 		want := common.FromHex(tc.want)
 		if have := mem.store; !bytes.Equal(want, have) {
 			t.Errorf("case %d: \nwant: %#x\nhave: %#x\n", i, want, have)
@@ -824,7 +824,7 @@ func BenchmarkOpMstore(bench *testing.B) {
 	for bench.Loop() {
 		stack.push(value)
 		stack.push(memStart)
-		opMstore(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
+		opMstore(&pc, qrvm, &ScopeContext{mem, stack, nil})
 	}
 }
 
@@ -841,7 +841,7 @@ func BenchmarkOpKeccak256(bench *testing.B) {
 	for bench.Loop() {
 		stack.push(uint512.NewInt(32))
 		stack.push(start)
-		opKeccak256(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
+		opKeccak256(&pc, qrvm, &ScopeContext{mem, stack, nil})
 	}
 }
 
@@ -859,7 +859,7 @@ func TestOpKeccak256Bytes32ResultIsRightAligned(t *testing.T) {
 	stack.push(uint512.NewInt(32))
 	stack.push(new(uint512.Int))
 
-	opKeccak256(&pc, qrvm.interpreter, &ScopeContext{mem, stack, nil})
+	opKeccak256(&pc, qrvm, &ScopeContext{mem, stack, nil})
 
 	got := stack.peek().Bytes64()
 	want := crypto.Keccak256(input)
@@ -972,7 +972,7 @@ func TestRandom(t *testing.T) {
 			stack = newstack()
 			pc    = uint64(0)
 		)
-		opRandom(&pc, qrvm.interpreter, &ScopeContext{nil, stack, nil})
+		opRandom(&pc, qrvm, &ScopeContext{nil, stack, nil})
 		if len(stack.data) != 1 {
 			t.Errorf("Expected one item on stack after %v, got %d: ", tt.name, len(stack.data))
 		}

@@ -68,7 +68,7 @@ func runTrace(tracer *tracers.Tracer, vmctx *vmContext, chaincfg *params.ChainCo
 
 	tracer.OnTxStart(qrvm.GetVMContext(), types.NewTx(&types.DynamicFeeTx{Gas: gasLimit, GasFeeCap: vmctx.txCtx.GasPrice, GasTipCap: vmctx.txCtx.GasPrice}), contract.Caller())
 	tracer.OnEnter(0, byte(vm.CALL), contract.Caller(), contract.Address(), []byte{}, startGas, value.ToBig())
-	ret, err := qrvm.Interpreter().Run(contract, []byte{}, false)
+	ret, err := qrvm.Run(contract, []byte{}, false)
 	tracer.OnExit(0, ret, startGas-contract.Gas, err, true)
 	// Rest gas assumes no refund
 	tracer.OnTxEnd(&types.Receipt{GasUsed: gasLimit - contract.Gas}, nil)

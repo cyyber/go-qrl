@@ -50,28 +50,28 @@ func ActivateableQips() []string {
 	return nums
 }
 
-func opSelfBalance(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	balance := interpreter.qrvm.StateDB.GetBalance(scope.Contract.Address())
+func opSelfBalance(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	balance := qrvm.StateDB.GetBalance(scope.Contract.Address())
 	scope.Stack.push(uint256ToStack(balance))
 	return nil, nil
 }
 
 // opChainID implements CHAINID opcode
-func opChainID(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	chainId, _ := uint512.FromBig(interpreter.qrvm.chainConfig.ChainID)
+func opChainID(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	chainId, _ := uint512.FromBig(qrvm.chainConfig.ChainID)
 	scope.Stack.push(chainId)
 	return nil, nil
 }
 
 // opBaseFee implements BASEFEE opcode
-func opBaseFee(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	baseFee, _ := uint512.FromBig(interpreter.qrvm.Context.BaseFee)
+func opBaseFee(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	baseFee, _ := uint512.FromBig(qrvm.Context.BaseFee)
 	scope.Stack.push(baseFee)
 	return nil, nil
 }
 
 // opPush0 implements the PUSH0 opcode
-func opPush0(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opPush0(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int))
 	return nil, nil
 }
