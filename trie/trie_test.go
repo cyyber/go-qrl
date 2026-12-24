@@ -35,10 +35,10 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
 )
 
 func init() {
@@ -949,7 +949,7 @@ func TestCommitSequenceStackTrie(t *testing.T) {
 		prng := rand.New(rand.NewSource(int64(count)))
 		// This spongeDb is used to check the sequence of disk-db-writes
 		s := &spongeDb{
-			sponge: sha3.NewLegacyKeccak512(),
+			sponge: keccak.NewLegacyKeccak512(),
 			id:     "a",
 			values: make(map[string]string),
 		}
@@ -958,7 +958,7 @@ func TestCommitSequenceStackTrie(t *testing.T) {
 
 		// Another sponge is used for the stacktrie commits
 		stackTrieSponge := &spongeDb{
-			sponge: sha3.NewLegacyKeccak512(),
+			sponge: keccak.NewLegacyKeccak512(),
 			id:     "b",
 			values: make(map[string]string),
 		}
@@ -1018,7 +1018,7 @@ func TestCommitSequenceStackTrie(t *testing.T) {
 // not fit into 32 bytes, rlp-encoded. However, it's still the correct thing to do.
 func TestCommitSequenceSmallRoot(t *testing.T) {
 	s := &spongeDb{
-		sponge: sha3.NewLegacyKeccak512(),
+		sponge: keccak.NewLegacyKeccak512(),
 		id:     "a",
 		values: make(map[string]string),
 	}
@@ -1027,7 +1027,7 @@ func TestCommitSequenceSmallRoot(t *testing.T) {
 
 	// Another sponge is used for the stacktrie commits
 	stackTrieSponge := &spongeDb{
-		sponge: sha3.NewLegacyKeccak512(),
+		sponge: keccak.NewLegacyKeccak512(),
 		id:     "b",
 		values: make(map[string]string),
 	}

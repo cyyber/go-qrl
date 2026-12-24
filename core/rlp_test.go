@@ -25,10 +25,10 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
 func getBlock(tb testing.TB, transactions int, dataSize int) *types.Block {
@@ -150,7 +150,7 @@ func BenchmarkHashing(b *testing.B) {
 		blockRlp, _ = rlp.EncodeToBytes(block)
 	}
 	var got common.Hash512
-	var hasher = sha3.NewLegacyKeccak512()
+	var hasher = keccak.NewLegacyKeccak512()
 	b.Run("iteratorhashing", func(b *testing.B) {
 		for b.Loop() {
 			var hash common.Hash512

@@ -27,10 +27,11 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
 // Tests block header storage and retrieval operations.
@@ -57,10 +58,7 @@ func TestHeaderStorage(t *testing.T) {
 	if entry := ReadHeaderRLP(db, header.Hash(), header.Number.Uint64()); entry == nil {
 		t.Fatalf("Stored header RLP not found")
 	} else {
-		hasher := sha3.NewLegacyKeccak512()
-		hasher.Write(entry)
-
-		if hash := common.BytesToHash512(hasher.Sum(nil)); hash != header.Hash() {
+		if hash := crypto.Keccak512Hash(entry); hash != header.Hash() {
 			t.Fatalf("Retrieved RLP header mismatch: have %v, want %v", entry, header)
 		}
 	}
@@ -77,8 +75,7 @@ func TestBodyStorage(t *testing.T) {
 
 	// Create a test body to move around the database and make sure it's really new
 	body := &types.Body{}
-
-	hasher := sha3.NewLegacyKeccak512()
+	hasher := keccak.NewLegacyKeccak512()
 	rlp.Encode(hasher, body)
 	hash := common.BytesToHash512(hasher.Sum(nil))
 
@@ -95,10 +92,7 @@ func TestBodyStorage(t *testing.T) {
 	if entry := ReadBodyRLP(db, hash, 0); entry == nil {
 		t.Fatalf("Stored body RLP not found")
 	} else {
-		hasher := sha3.NewLegacyKeccak512()
-		hasher.Write(entry)
-
-		if calc := common.BytesToHash512(hasher.Sum(nil)); calc != hash {
+		if calc := crypto.Keccak512Hash(entry); calc != hash {
 			t.Fatalf("Retrieved RLP body mismatch: have %v, want %v", entry, body)
 		}
 	}
