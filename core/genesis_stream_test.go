@@ -96,7 +96,7 @@ func TestStreamGenesisMatchesLegacy(t *testing.T) {
 			tdb := triedb.NewDatabase(db, &config)
 			defer tdb.Close()
 			work := t.TempDir()
-			_, hash, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work)
+			_, hash, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -126,14 +126,14 @@ func TestStreamGenesisMatchesLegacy(t *testing.T) {
 				t.Fatalf("recovery source differs: %v", err)
 			}
 			// Reinitialization is idempotent, and mismatches do not modify state.
-			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err != nil {
+			if _, _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err != nil {
 				t.Fatal(err)
 			}
 			bad := bytes.Replace(data, []byte(`"timestamp":"0x3039"`), []byte(`"timestamp":"0x303a"`), 1)
 			if bytes.Equal(bad, data) {
 				t.Fatal("mismatch fixture unchanged")
 			}
-			_, _, err = SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(bad), work)
+			_, _, _, err = SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(bad), work)
 			var mismatch *GenesisMismatchError
 			if !errors.As(err, &mismatch) {
 				t.Fatalf("expected mismatch, got %v", err)
@@ -186,7 +186,7 @@ func TestStreamGenesisValidation(t *testing.T) {
 			tdb := triedb.NewDatabase(db, nil)
 			defer tdb.Close()
 			work := t.TempDir()
-			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, strings.NewReader(input), work); err == nil {
+			if _, _, _, err := SetupGenesisBlockFromJSON(db, tdb, strings.NewReader(input), work); err == nil {
 				t.Fatal("accepted invalid genesis")
 			}
 			it := db.NewIterator(nil, nil)
@@ -210,7 +210,7 @@ func TestStreamGenesisValidation(t *testing.T) {
 	defer db.Close()
 	tdb := triedb.NewDatabase(db, nil)
 	defer tdb.Close()
-	_, hash, err := SetupGenesisBlockFromJSON(db, tdb, strings.NewReader(valid), t.TempDir())
+	_, hash, _, err := SetupGenesisBlockFromJSON(db, tdb, strings.NewReader(valid), t.TempDir())
 	if err != nil || hash != g.ToBlock().Hash() {
 		t.Fatalf("valid input differs: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			defer db.Close()
 			tdb := triedb.NewDatabase(db, newDbConfig(scheme))
 			defer tdb.Close()
-			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); err != nil {
+			if _, _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); err != nil {
 				t.Fatal(err)
 			}
 			s, err := state.New(g.ToBlock().Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
@@ -244,7 +244,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			head.Number, head.Time, head.Root = big.NewInt(1), g.Timestamp+10, root
 			rawdb.WriteHeader(db, head)
 			rawdb.WriteHeadHeaderHash(db, head.Hash())
-			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); err != nil {
+			if _, _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); err != nil {
 				t.Fatal(err)
 			}
 			if rawdb.ReadHeadHeaderHash(db) != head.Hash() {
@@ -268,10 +268,10 @@ func TestStreamGenesisWriteFailure(t *testing.T) {
 			tdb := triedb.NewDatabase(db, newDbConfig(scheme))
 			defer tdb.Close()
 			work := t.TempDir()
-			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err == nil {
+			if _, _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err == nil {
 				t.Fatal("expected database error")
 			}
-			if rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) || tdb.Initialized(g.ToBlock().Root()) {
+			if rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) || rawdb.ReadChainConfig(db, g.ToBlock().Hash()) != nil {
 				t.Fatal("failed import published incomplete genesis")
 			}
 			if entries, err := os.ReadDir(work); err != nil || len(entries) != 0 {
@@ -279,7 +279,7 @@ func TestStreamGenesisWriteFailure(t *testing.T) {
 			}
 			// Successfully retry after the physical write failure is gone.
 			db.allowWrites = true
-			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err != nil {
+			if _, _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err != nil {
 				t.Fatal(err)
 			}
 			assertStreamedState(t, db, tdb, g)
@@ -361,7 +361,7 @@ func TestStreamGenesisLarge(t *testing.T) {
 	}
 	db := rawdb.NewDatabase(disk)
 	tdb := triedb.NewDatabase(db, nil)
-	_, hash, err := SetupGenesisBlockFromJSON(db, tdb, source, directory)
+	_, hash, _, err := SetupGenesisBlockFromJSON(db, tdb, source, directory)
 	if err != nil {
 		tdb.Close()
 		db.Close()
