@@ -432,7 +432,7 @@ func (t *tester) verifyHistory() error {
 	for i, root := range t.roots {
 		// The state history related to the state above disk layer should not exist.
 		if i > bottom {
-			_, err := readHistory(t.db.freezer, uint64(i+1))
+			_, err := readStateHistory(t.db.stateFreezer, uint64(i+1))
 			if err == nil {
 				return errors.New("unexpected state history")
 			}
@@ -440,7 +440,7 @@ func (t *tester) verifyHistory() error {
 		}
 		// The state history related to the state below or equal to the disk layer
 		// should exist.
-		obj, err := readHistory(t.db.freezer, uint64(i+1))
+		obj, err := readStateHistory(t.db.stateFreezer, uint64(i+1))
 		if err != nil {
 			return err
 		}
@@ -539,7 +539,7 @@ func TestStateHistoryFreezer(t *testing.T) {
 	defer disk.Close()
 
 	db := New(disk, ReadOnly)
-	if db.freezer != nil {
+	if db.stateFreezer != nil {
 		t.Fatal("State history freezer is opened in read-only mode")
 	}
 	if err := db.Close(); err != nil {
@@ -659,7 +659,7 @@ func TestDisable(t *testing.T) {
 		t.Fatal("Failed to clean journal")
 	}
 	// Ensure all trie histories are removed
-	n, err := tester.db.freezer.Ancients()
+	n, err := tester.db.stateFreezer.Ancients()
 	if err != nil {
 		t.Fatal("Failed to clean state history")
 	}
@@ -750,7 +750,7 @@ func TestReactivationCrash(t *testing.T) {
 	if err := tester.db.Enable(stored); err != nil {
 		t.Fatalf("Failed to enable database: %v", err)
 	}
-	if n, err := tester.db.freezer.Ancients(); err != nil || n != 0 {
+	if n, err := tester.db.stateFreezer.Ancients(); err != nil || n != 0 {
 		t.Fatalf("The state histories weren't reset, items: %d, err: %v", n, err)
 	}
 	crashed := kvdb.crash()
@@ -916,7 +916,7 @@ func TestTailTruncateHistory(t *testing.T) {
 	tester.db.Close()
 	tester.db = New(tester.db.diskdb, &Config{StateHistory: 10})
 
-	head, err := tester.db.freezer.Ancients()
+	head, err := tester.db.stateFreezer.Ancients()
 	if err != nil {
 		t.Fatalf("Failed to obtain freezer head")
 	}

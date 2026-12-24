@@ -234,12 +234,13 @@ func (m *meta) decode(blob []byte) error {
 	}
 }
 
-// history represents a set of state changes belong to a block along with
+// stateHistory represents a set of state changes belong to a block along with
 // the metadata including the state roots involved in the state transition.
+//
 // State history objects in disk are linked with each other by a unique id
 // (8-bytes integer), the oldest state history object can be pruned on demand
 // in order to control the storage size.
-type history struct {
+type stateHistory struct {
 	meta        *meta                                        // Meta data of history
 	accounts    map[common.Address][]byte                    // Account data keyed by its address hash
 	accountList []common.Address                             // Sorted account hash list
@@ -247,8 +248,8 @@ type history struct {
 	storageList map[common.Address][]common.Hash512          // Sorted slot hash list
 }
 
-// newHistory constructs the state history object with provided state change set.
-func newHistory(root common.Hash512, parent common.Hash512, block uint64, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte, rawStorageKey bool) *history {
+// newStateHistory constructs the state history object with provided states.
+func newStateHistory(root common.Hash512, parent common.Hash512, block uint64, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte, rawStorageKey bool) *stateHistory {
 	var (
 		accountList = maps.Keys(accounts)
 		storageList = make(map[common.Address][]common.Hash512)
@@ -264,7 +265,7 @@ func newHistory(root common.Hash512, parent common.Hash512, block uint64, accoun
 	if !rawStorageKey {
 		version = stateHistoryV1
 	}
-	return &history{
+	return &stateHistory{
 		meta: &meta{
 			version: version,
 			parent:  parent,
@@ -280,7 +281,7 @@ func newHistory(root common.Hash512, parent common.Hash512, block uint64, accoun
 
 // stateSet returns the state set, keyed by the hash of the account address
 // and the hash of the storage slot key.
-func (h *history) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[common.Hash512][]byte) {
+func (h *stateHistory) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[common.Hash512][]byte) {
 	var (
 		buff     = crypto.NewKeccak512State()
 		accounts = make(map[common.Hash512][]byte)
@@ -309,7 +310,7 @@ func (h *history) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[
 
 // encode serializes the state history and returns four byte streams represent
 // concatenated account/storage data, account/storage indexes respectively.
-func (h *history) encode() ([]byte, []byte, []byte, []byte) {
+func (h *stateHistory) encode() ([]byte, []byte, []byte, []byte) {
 	var (
 		slotNumber     uint32 // the number of processed slots
 		accountData    []byte // the buffer for concatenated account data
@@ -463,7 +464,7 @@ func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[comm
 }
 
 // decode deserializes the account and storage data from the provided byte stream.
-func (h *history) decode(accountData, storageData, accountIndexes, storageIndexes []byte) error {
+func (h *stateHistory) decode(accountData, storageData, accountIndexes, storageIndexes []byte) error {
 	var (
 		accounts    = make(map[common.Address][]byte)
 		storages    = make(map[common.Address]map[common.Hash512][]byte)
@@ -506,8 +507,8 @@ func (h *history) decode(accountData, storageData, accountIndexes, storageIndexe
 	return nil
 }
 
-// readHistory reads and decodes the state history object by the given id.
-func readHistory(reader qrldb.AncientReader, id uint64) (*history, error) {
+// readStateHistory reads a single state history records with the specified id.
+func readStateHistory(reader qrldb.AncientReader, id uint64) (*stateHistory, error) {
 	mData, accountIndexes, storageIndexes, accountData, storageData, err := rawdb.ReadStateHistory(reader, id)
 	if err != nil {
 		return nil, err
@@ -516,17 +517,16 @@ func readHistory(reader qrldb.AncientReader, id uint64) (*history, error) {
 	if err := m.decode(mData); err != nil {
 		return nil, err
 	}
-	h := history{meta: &m}
+	h := stateHistory{meta: &m}
 	if err := h.decode(accountData, storageData, accountIndexes, storageIndexes); err != nil {
 		return nil, err
 	}
 	return &h, nil
 }
 
-// readHistories reads and decodes a list of state histories with the specific
-// history range.
-func readHistories(freezer qrldb.AncientReader, start uint64, count uint64) ([]*history, error) {
-	var histories []*history
+// readStateHistories reads a list of state history records within the specified range.
+func readStateHistories(freezer qrldb.AncientReader, start uint64, count uint64) ([]*stateHistory, error) {
+	var histories []*stateHistory
 	metaList, aIndexList, sIndexList, aDataList, sDataList, err := rawdb.ReadStateHistoryList(freezer, start, count)
 	if err != nil {
 		return nil, err
@@ -536,7 +536,7 @@ func readHistories(freezer qrldb.AncientReader, start uint64, count uint64) ([]*
 		if err := m.decode(metaList[i]); err != nil {
 			return nil, err
 		}
-		h := history{meta: &m}
+		h := stateHistory{meta: &m}
 		if err := h.decode(aDataList[i], sDataList[i], aIndexList[i], sIndexList[i]); err != nil {
 			return nil, err
 		}
@@ -545,15 +545,15 @@ func readHistories(freezer qrldb.AncientReader, start uint64, count uint64) ([]*
 	return histories, nil
 }
 
-// writeHistory persists the state history with the provided state set.
-func writeHistory(writer qrldb.AncientWriter, dl *diffLayer) error {
+// writeStateHistory persists the state history associated with the given diff layer.
+func writeStateHistory(writer qrldb.AncientWriter, dl *diffLayer) error {
 	// Short circuit if state set is not available.
 	if dl.states == nil {
 		return errors.New("state change set is not available")
 	}
 	var (
 		start   = time.Now()
-		history = newHistory(dl.rootHash(), dl.parentLayer().rootHash(), dl.block, dl.states.accountOrigin, dl.states.storageOrigin, dl.states.rawStorageKey)
+		history = newStateHistory(dl.rootHash(), dl.parentLayer().rootHash(), dl.block, dl.states.accountOrigin, dl.states.storageOrigin, dl.states.rawStorageKey)
 	)
 	accountData, storageData, accountIndex, storageIndex := history.encode()
 	dataSize := common.StorageSize(len(accountData) + len(storageData))
@@ -571,9 +571,9 @@ func writeHistory(writer qrldb.AncientWriter, dl *diffLayer) error {
 	return nil
 }
 
-// checkHistories retrieves a batch of meta objects with the specified range
+// checkStateHistories retrieves a batch of meta objects with the specified range
 // and performs the callback on each item.
-func checkHistories(reader qrldb.AncientReader, start, count uint64, check func(*meta) error) error {
+func checkStateHistories(reader qrldb.AncientReader, start, count uint64, check func(*meta) error) error {
 	for count > 0 {
 		number := min(count, 10000) // split the big read into small chunks
 		blobs, err := rawdb.ReadStateHistoryMetaList(reader, start, number)
