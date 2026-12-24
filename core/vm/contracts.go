@@ -26,6 +26,7 @@ import (
 	gomath "math"
 	"math/big"
 
+	"github.com/holiman/uint256"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/math"
@@ -103,19 +104,18 @@ func RunPrecompiledContract(p PrecompiledContract, address common.Address, input
 	// Serve pure precompiles from the shared result cache if one is attached.
 	// Gas accounting above is identical on hit and miss, only the recomputation
 	// is skipped.
-	if cache != nil && cacheablePrecompile(p, input) {
-		var (
-			set = activePrecompiledContracts()
-			key = precompileCacheKey(address, input)
-		)
-		if output, ok := cache.load(set, address, key); ok {
-			return output, suppliedGas, nil
+	if cache != nil {
+		if key, ok := precompileCacheKey(p, input); ok {
+			scope := precompileCacheScope{activePrecompiledContracts(), address}
+			if output, ok := cache.load(scope, key); ok {
+				return output, suppliedGas, nil
+			}
+			output, err := p.Run(input)
+			if err == nil && len(output) <= maxCacheablePrecompileOutput {
+				cache.store(scope, key, output)
+			}
+			return output, suppliedGas, err
 		}
-		output, err := p.Run(input)
-		if err == nil && len(output) <= maxCacheablePrecompileOutput {
-			cache.store(set, address, key, output)
-		}
-		return output, suppliedGas, err
 	}
 	output, err := p.Run(input)
 	return output, suppliedGas, err
@@ -184,9 +184,12 @@ func (c *depositroot) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
-// Cacheable opts out of result caching, hashing the input for the cache key
-// costs about as much as running it.
-func (c *depositroot) Cacheable() bool { return false }
+func (c *depositroot) Cacheable() bool { return true }
+
+// NormalizeInput drops everything past the bytes Run reads.
+func (c *depositroot) NormalizeInput(input []byte) ([]byte, bool) {
+	return normalizeZeroPadded(input, depositInputLength), true
+}
 
 const (
 	// mldsa87VerifyDigestLength is the width of the message representative:
@@ -240,6 +243,14 @@ func (*mldsa87Verify) Run(input []byte) ([]byte, error) {
 	}
 
 	return common.CopyBytes(trueWord), nil
+}
+
+func (*mldsa87Verify) Cacheable() bool { return true }
+
+// NormalizeInput skips inputs Run rejects on length.
+func (*mldsa87Verify) NormalizeInput(input []byte) ([]byte, bool) {
+	return input, len(input) >= mldsa87VerifyMinInputLength &&
+		len(input)-mldsa87VerifyContextOffset == int(input[mldsa87VerifyContextLengthOffset])
 }
 
 // xmssVerify verifies an XMSS signature produced by a legacy QRL wallet with
@@ -322,6 +333,13 @@ func (*xmssVerify) Run(input []byte) ([]byte, error) {
 		return nil, nil
 	}
 	return common.CopyBytes(trueWord), nil
+}
+
+func (*xmssVerify) Cacheable() bool { return true }
+
+// NormalizeInput skips inputs Run rejects on length.
+func (*xmssVerify) NormalizeInput(input []byte) ([]byte, bool) {
+	return input, len(input) >= xmssVerifyMinInputLength
 }
 
 // verifyLegacyXMSS mirrors qrllib's XmssBase::verify together with the argument
@@ -479,9 +497,7 @@ func (c *sha256hash) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
-// Cacheable opts out of result caching, deriving the cache key costs about
-// as much as running the hash itself.
-func (c *sha256hash) Cacheable() bool { return false }
+func (c *sha256hash) Cacheable() bool { return true }
 
 // shake256hash implements SHAKE256 with a fixed 512-bit output.
 type shake256hash struct{}
@@ -503,9 +519,7 @@ func (*shake256hash) Run(input []byte) ([]byte, error) {
 	return sha3.SumSHAKE256(input, 64), nil
 }
 
-// Cacheable opts out of result caching, hashing the input for the cache key
-// costs about as much as running it.
-func (*shake256hash) Cacheable() bool { return false }
+func (*shake256hash) Cacheable() bool { return true }
 
 // SHA512 implemented as a native contract.
 type sha512hash struct{}
@@ -528,9 +542,7 @@ func (*sha512hash) Run(input []byte) ([]byte, error) {
 	return h[:], nil
 }
 
-// Cacheable opts out of result caching, hashing the input for the cache key
-// costs about as much as running it.
-func (*sha512hash) Cacheable() bool { return false }
+func (*sha512hash) Cacheable() bool { return true }
 
 // data copy implemented as a native contract.
 type dataCopy struct{}
@@ -546,10 +558,6 @@ func (c *dataCopy) Run(in []byte) ([]byte, error) {
 	return common.CopyBytes(in), nil
 }
 
-// Cacheable opts out of result caching, identity is cheaper to rerun than
-// to cache.
-func (c *dataCopy) Cacheable() bool { return false }
-
 // bigModExp implements a native big integer exponential modular operation.
 type bigModExp struct{}
 
@@ -563,6 +571,10 @@ var (
 // errModExpInputTooLong is returned if the base, exponent or modulus length
 // exceeds the upper bound of 8192 bits (1024 bytes) defined in EIP-7823.
 var errModExpInputTooLong = errors.New("one or more of base/exponent/modulus length exceeded 1024 bytes")
+
+// modExpHeaderLength is the size of the modexp header holding the base,
+// exponent and modulus lengths.
+const modExpHeaderLength = 96
 
 // RequiredGas returns the gas required to execute the pre-compiled contract.
 func (c *bigModExp) RequiredGas(input []byte) uint64 {
@@ -668,10 +680,41 @@ func (c *bigModExp) Run(input []byte) ([]byte, error) {
 		// Modulo 0 is undefined, return zero
 		return common.LeftPadBytes([]byte{}, int(modLen)), nil
 	case base.BitLen() == 1: // a bit length of 1 means it's 1 (or -1).
-		//If base == 1, then we can just return base % mod (if mod >= 1, which it is)
+		// If base == 1, then we can just return base % mod (if mod >= 1, which it is)
 		v = base.Mod(base, mod).Bytes()
 	default:
 		v = base.Exp(base, exp, mod).Bytes()
 	}
 	return common.LeftPadBytes(v, int(modLen)), nil
+}
+
+func (c *bigModExp) Cacheable() bool { return true }
+
+// NormalizeInput drops everything past the operands the header declares.
+func (c *bigModExp) NormalizeInput(input []byte) ([]byte, bool) {
+	if len(input) <= modExpHeaderLength {
+		return input, true
+	}
+	var (
+		baseLen = new(uint256.Int).SetBytes(getData(input, 0, 32))
+		expLen  = new(uint256.Int).SetBytes(getData(input, 32, 32))
+		modLen  = new(uint256.Int).SetBytes(getData(input, 64, 32))
+	)
+	// A length past what Run can address fails with an error, which is never
+	// cached, so skip it.
+	if !baseLen.IsUint64() || !expLen.IsUint64() || !modLen.IsUint64() {
+		return nil, false
+	}
+	// With no base and no modulus, nothing past the header changes the outcome,
+	// whether that is an empty output or a length failure.
+	if baseLen.IsZero() && modLen.IsZero() {
+		return input[:modExpHeaderLength], true
+	}
+	end := new(uint256.Int).AddUint64(baseLen, modExpHeaderLength)
+	end.Add(end, expLen)
+	end.Add(end, modLen)
+	if !end.IsUint64() || end.Uint64() >= uint64(len(input)) {
+		return input, true
+	}
+	return input[:end.Uint64()], true
 }
