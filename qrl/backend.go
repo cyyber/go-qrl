@@ -179,9 +179,6 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		}
 	}
 	var (
-		vmConfig = vm.Config{
-			EnablePreimageRecording: config.EnablePreimageRecording,
-		}
 		options = &core.BlockChainConfig{
 			TrieCleanLimit: config.TrieCleanCache,
 			NoPrefetch:     config.NoPrefetch,
@@ -193,7 +190,9 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			StateHistory:   config.StateHistory,
 			StateScheme:    scheme,
 			TxLookupLimit:  int64(min(config.TransactionHistory, math.MaxInt64)),
-			VmConfig:       vmConfig,
+			VmConfig: vm.Config{
+				EnablePreimageRecording: config.EnablePreimageRecording,
+			},
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, config.Genesis, qrl.engine, options)
