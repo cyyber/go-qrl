@@ -582,7 +582,7 @@ func (s *StateDB) createObject(addr common.Address) (newobj, prev *stateObject) 
 		// account/storage data.
 		prevAccount, ok := s.accountsOrigin[prev.address]
 		s.journal.append(resetObjectChange{
-			account:                &addr,
+			account:                addr,
 			prev:                   prev,
 			prevdestruct:           prevdestruct,
 			prevAccount:            s.accounts[prev.addrHash],

@@ -127,12 +127,12 @@ func (j *journal) logChange(txHash common.Hash512) {
 }
 
 func (j *journal) createObject(addr common.Address) {
-	j.append(createObjectChange{account: &addr})
+	j.append(createObjectChange{account: addr})
 }
 
 func (j *journal) storageChange(addr common.Address, key common.Hash512, prev *common.StorageValue64) {
 	j.append(storageChange{
-		account:   &addr,
+		account:   addr,
 		key:       key,
 		prevvalue: prev,
 	})
@@ -140,7 +140,7 @@ func (j *journal) storageChange(addr common.Address, key common.Hash512, prev *c
 
 func (j *journal) transientStateChange(addr common.Address, key common.Hash512, prev common.StorageValue64) {
 	j.append(transientStorageChange{
-		account:  &addr,
+		account:  addr,
 		key:      key,
 		prevalue: prev,
 	})
@@ -152,46 +152,46 @@ func (j *journal) refundChange(previous uint64) {
 
 func (j *journal) balanceChange(addr common.Address, previous *big.Int) {
 	j.append(balanceChange{
-		account: &addr,
+		account: addr,
 		prev:    new(big.Int).Set(previous),
 	})
 }
 
 func (j *journal) setCode(address common.Address) {
-	j.append(codeChange{account: &address})
+	j.append(codeChange{account: address})
 }
 
 func (j *journal) nonceChange(address common.Address, prev uint64) {
 	j.append(nonceChange{
-		account: &address,
+		account: address,
 		prev:    prev,
 	})
 }
 
 func (j *journal) touchChange(address common.Address) {
 	j.append(touchChange{
-		account: &address,
+		account: address,
 	})
 }
 
 func (j *journal) accessListAddAccount(addr common.Address) {
-	j.append(accessListAddAccountChange{&addr})
+	j.append(accessListAddAccountChange{addr})
 }
 
 func (j *journal) accessListAddSlot(addr common.Address, slot common.Hash512) {
 	j.append(accessListAddSlotChange{
-		address: &addr,
-		slot:    &slot,
+		address: addr,
+		slot:    slot,
 	})
 }
 
 type (
 	// Changes to the account trie.
 	createObjectChange struct {
-		account *common.Address
+		account common.Address
 	}
 	resetObjectChange struct {
-		account      *common.Address
+		account      common.Address
 		prev         *stateObject
 		prevdestruct bool
 		prevAccount  []byte
@@ -204,20 +204,20 @@ type (
 
 	// Changes to individual accounts.
 	balanceChange struct {
-		account *common.Address
+		account common.Address
 		prev    *big.Int
 	}
 	nonceChange struct {
-		account *common.Address
+		account common.Address
 		prev    uint64
 	}
 	storageChange struct {
-		account   *common.Address
+		account   common.Address
 		key       common.Hash512
 		prevvalue *common.StorageValue64
 	}
 	codeChange struct {
-		account *common.Address
+		account common.Address
 	}
 
 	// Changes to other state values.
@@ -228,31 +228,31 @@ type (
 		txhash common.Hash512
 	}
 	touchChange struct {
-		account *common.Address
+		account common.Address
 	}
 	// Changes to the access list
 	accessListAddAccountChange struct {
-		address *common.Address
+		address common.Address
 	}
 	accessListAddSlotChange struct {
-		address *common.Address
-		slot    *common.Hash512
+		address common.Address
+		slot    common.Hash512
 	}
 
 	transientStorageChange struct {
-		account  *common.Address
+		account  common.Address
 		key      common.Hash512
 		prevalue common.StorageValue64
 	}
 )
 
 func (ch createObjectChange) revert(s *StateDB) {
-	delete(s.stateObjects, *ch.account)
-	delete(s.stateObjectsDirty, *ch.account)
+	delete(s.stateObjects, ch.account)
+	delete(s.stateObjectsDirty, ch.account)
 }
 
 func (ch createObjectChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch resetObjectChange) revert(s *StateDB) {
@@ -275,50 +275,50 @@ func (ch resetObjectChange) revert(s *StateDB) {
 }
 
 func (ch resetObjectChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch touchChange) revert(s *StateDB) {
 }
 
 func (ch touchChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch balanceChange) revert(s *StateDB) {
-	s.getStateObject(*ch.account).setBalance(ch.prev)
+	s.getStateObject(ch.account).setBalance(ch.prev)
 }
 
 func (ch balanceChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch nonceChange) revert(s *StateDB) {
-	s.getStateObject(*ch.account).setNonce(ch.prev)
+	s.getStateObject(ch.account).setNonce(ch.prev)
 }
 
 func (ch nonceChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch codeChange) revert(s *StateDB) {
-	s.getStateObject(*ch.account).setCode(types.EmptyCodeHash, nil)
+	s.getStateObject(ch.account).setCode(types.EmptyCodeHash, nil)
 }
 
 func (ch codeChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch storageChange) revert(s *StateDB) {
-	s.getStateObject(*ch.account).setState(ch.key, ch.prevvalue)
+	s.getStateObject(ch.account).setState(ch.key, ch.prevvalue)
 }
 
 func (ch storageChange) dirtied() *common.Address {
-	return ch.account
+	return &ch.account
 }
 
 func (ch transientStorageChange) revert(s *StateDB) {
-	s.setTransientState(*ch.account, ch.key, ch.prevalue)
+	s.setTransientState(ch.account, ch.key, ch.prevalue)
 }
 
 func (ch transientStorageChange) dirtied() *common.Address {
@@ -357,7 +357,7 @@ func (ch accessListAddAccountChange) revert(s *StateDB) {
 		(addr) at this point, since no storage adds can remain when come upon
 		a single (addr) change.
 	*/
-	s.accessList.DeleteAddress(*ch.address)
+	s.accessList.DeleteAddress(ch.address)
 }
 
 func (ch accessListAddAccountChange) dirtied() *common.Address {
@@ -365,7 +365,7 @@ func (ch accessListAddAccountChange) dirtied() *common.Address {
 }
 
 func (ch accessListAddSlotChange) revert(s *StateDB) {
-	s.accessList.DeleteSlot(*ch.address, *ch.slot)
+	s.accessList.DeleteSlot(ch.address, ch.slot)
 }
 
 func (ch accessListAddSlotChange) dirtied() *common.Address {
