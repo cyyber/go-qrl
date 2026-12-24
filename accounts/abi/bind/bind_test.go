@@ -382,7 +382,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -490,7 +490,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			// Create a simulator and wrap a non-deployed contract
@@ -529,7 +529,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			// Create a simulator and wrap a non-deployed contract
@@ -627,7 +627,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -789,7 +789,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
 		`
@@ -1398,7 +1398,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			// Initialize test accounts
@@ -1460,7 +1460,7 @@ var bindTests = []struct {
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
-			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 		`,
 		`
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
