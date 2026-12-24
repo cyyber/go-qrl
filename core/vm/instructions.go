@@ -551,9 +551,6 @@ func opSload(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 }
 
 func opSstore(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
-	if qrvm.readOnly {
-		return nil, ErrWriteProtection
-	}
 	loc := scope.Stack.pop()
 	val := scope.Stack.pop()
 	qrvm.StateDB.SetState(scope.Contract.Address(), loc.Bytes64(), common.StorageValue64(val.Bytes64()))
@@ -727,9 +724,6 @@ func opCall(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	// Get the arguments from the memory.
 	args := scope.Memory.GetPtr(int64(inOffset.Uint64()), int64(inSize.Uint64()))
 
-	if qrvm.readOnly && !value.IsZero() {
-		return nil, ErrWriteProtection
-	}
 	if !value.IsZero() {
 		gas += params.CallStipend
 	}
