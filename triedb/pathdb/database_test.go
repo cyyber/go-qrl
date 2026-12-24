@@ -22,6 +22,9 @@ import (
 	"fmt"
 	"math/big"
 	"math/rand"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
@@ -105,20 +108,21 @@ type tester struct {
 	snapStorages map[common.Hash512]map[common.Hash512]map[common.Hash512][]byte
 }
 
-func newTester(t *testing.T, historyLimit uint64) *tester {
-	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir(), historyLimit)
+func newTester(t *testing.T, historyLimit uint64, journalDir string) *tester {
+	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir(), historyLimit, journalDir)
 }
 
 // newTesterWithStore creates the tester on top of the given key-value store
 // and ancient store directory.
-func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, historyLimit uint64) *tester {
+func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, historyLimit uint64, journalDir string) *tester {
 	var (
 		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{
-			StateHistory:    historyLimit,
-			TrieCleanSize:   256 * 1024,
-			StateCleanSize:  256 * 1024,
-			WriteBufferSize: 256 * 1024,
+			StateHistory:     historyLimit,
+			TrieCleanSize:    256 * 1024,
+			StateCleanSize:   256 * 1024,
+			WriteBufferSize:  256 * 1024,
+			JournalDirectory: journalDir,
 		})
 		obj = &tester{
 			db:           db,
@@ -412,7 +416,7 @@ func (t *tester) bottomIndex() int {
 
 func TestDatabaseRollback(t *testing.T) {
 	// Verify state histories
-	tester := newTester(t, 0)
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	if err := tester.verifyHistory(); err != nil {
@@ -440,7 +444,7 @@ func TestDatabaseRollback(t *testing.T) {
 
 func TestDatabaseRecoverable(t *testing.T) {
 	var (
-		tester = newTester(t, 0)
+		tester = newTester(t, 0, "")
 		index  = tester.bottomIndex()
 	)
 	defer tester.release()
@@ -483,7 +487,7 @@ func TestDatabaseRecoverable(t *testing.T) {
 // chain repair Recoverable returned true while Recover returned
 // errDatabaseWaitSync, so setHeadBeyondRoot tripped a log.Crit.
 func TestRecoverableDisabled(t *testing.T) {
-	tester := newTester(t, 0)
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	// A state below the disk layer is recoverable while the database is active.
@@ -507,7 +511,7 @@ func TestRecoverableDisabled(t *testing.T) {
 }
 
 func TestDisable(t *testing.T) {
-	tester := newTester(t, 0)
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	stored := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
@@ -586,7 +590,7 @@ func TestReactivationCrash(t *testing.T) {
 	var (
 		kvdb    = newSyncTracker()
 		ancient = t.TempDir()
-		tester  = newTesterWithStore(t, kvdb, ancient, 0)
+		tester  = newTesterWithStore(t, kvdb, ancient, 0, "")
 
 		released bool
 	)
@@ -644,7 +648,7 @@ func TestReactivationCrash(t *testing.T) {
 }
 
 func TestCommit(t *testing.T) {
-	tester := newTester(t, 0)
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	if err := tester.db.Commit(tester.lastHash(), false); err != nil {
@@ -668,14 +672,19 @@ func TestCommit(t *testing.T) {
 }
 
 func TestJournal(t *testing.T) {
-	tester := newTester(t, 0)
+	testJournal(t, "")
+	testJournal(t, filepath.Join(t.TempDir(), strconv.Itoa(rand.Intn(10000))))
+}
+
+func testJournal(t *testing.T, journalDir string) {
+	tester := newTester(t, 0, journalDir)
 	defer tester.release()
 
 	if err := tester.db.Journal(tester.lastHash()); err != nil {
 		t.Errorf("Failed to journal, err: %v", err)
 	}
 	tester.db.Close()
-	tester.db = New(tester.db.diskdb, nil)
+	tester.db = New(tester.db.diskdb, tester.db.config)
 
 	// Verify states including disk layer and all diff on top.
 	for i := 0; i < len(tester.roots); i++ {
@@ -692,7 +701,24 @@ func TestJournal(t *testing.T) {
 }
 
 func TestCorruptedJournal(t *testing.T) {
-	tester := newTester(t, 0)
+	testCorruptedJournal(t, "", func(db qrldb.Database) {
+		// Mutate the journal in disk, it should be regarded as invalid
+		blob := rawdb.ReadTrieJournal(db)
+		blob[0] = 0xa
+		rawdb.WriteTrieJournal(db, blob)
+	})
+
+	directory := filepath.Join(t.TempDir(), strconv.Itoa(rand.Intn(10000)))
+	testCorruptedJournal(t, directory, func(_ qrldb.Database) {
+		f, _ := os.OpenFile(filepath.Join(directory, "merkle.journal"), os.O_WRONLY, 0644)
+		f.WriteAt([]byte{0xa}, 0)
+		f.Sync()
+		f.Close()
+	})
+}
+
+func testCorruptedJournal(t *testing.T, journalDir string, modifyFn func(database qrldb.Database)) {
+	tester := newTester(t, 0, journalDir)
 	defer tester.release()
 
 	if err := tester.db.Journal(tester.lastHash()); err != nil {
@@ -701,13 +727,10 @@ func TestCorruptedJournal(t *testing.T) {
 	tester.db.Close()
 	root := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 
-	// Mutate the journal in disk, it should be regarded as invalid
-	blob := rawdb.ReadTrieJournal(tester.db.diskdb)
-	blob[0] = byte(journalVersion + 1)
-	rawdb.WriteTrieJournal(tester.db.diskdb, blob)
+	modifyFn(tester.db.diskdb)
 
 	// Verify states, all not-yet-written states should be discarded
-	tester.db = New(tester.db.diskdb, nil)
+	tester.db = New(tester.db.diskdb, tester.db.config)
 	for i := 0; i < len(tester.roots); i++ {
 		if tester.roots[i] == root {
 			if err := tester.verifyState(root); err != nil {
@@ -734,7 +757,7 @@ func TestCorruptedJournal(t *testing.T) {
 // truncating the tail histories. This ensures that the ID of the persistent state
 // always falls within the range of [oldest-history-id, latest-history-id].
 func TestTailTruncateHistory(t *testing.T) {
-	tester := newTester(t, 10)
+	tester := newTester(t, 10, "")
 	defer tester.release()
 
 	tester.db.Close()
