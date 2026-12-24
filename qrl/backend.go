@@ -205,7 +205,11 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if fb := qrl.blockchain.CurrentFinalBlock(); fb != nil {
 		finalBlock = fb.Number.Uint64()
 	}
-	qrl.filterMaps = filtermaps.NewFilterMaps(chainDb, chainView, 0, finalBlock, filtermaps.DefaultParams, fmConfig)
+	filterMaps, err := filtermaps.NewFilterMaps(chainDb, chainView, 0, finalBlock, filtermaps.DefaultParams, fmConfig)
+	if err != nil {
+		return nil, err
+	}
+	qrl.filterMaps = filterMaps
 	qrl.closeFilterMaps = make(chan chan struct{})
 
 	if config.TxPool.Journal != "" {
