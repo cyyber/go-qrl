@@ -524,7 +524,7 @@ func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 	panic("implement me")
 }
 func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
+	return b.txpool.Add([]*types.Transaction{signedTx}, false)[0]
 }
 func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
@@ -546,7 +546,7 @@ func (b testBackend) GetPoolTransaction(txHash common.Hash512) *types.Transactio
 	return b.txpool.Get(txHash)
 }
 func (b testBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
-	return b.txpool.Nonce(addr), nil
+	return b.txpool.PoolNonce(addr), nil
 }
 func (b testBackend) Stats() (pending int, queued int) { return b.txpool.Stats() }
 func (b testBackend) TxPoolContent() (map[common.Address][]*types.Transaction, map[common.Address][]*types.Transaction) {
@@ -1489,7 +1489,7 @@ func TestSendRawTransactionRejectsNonEmptyExtraParams(t *testing.T) {
 
 	tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{
 		Nonce:     0,
-		GasTipCap: big.NewInt(0),
+		GasTipCap: big.NewInt(1),
 		GasFeeCap: big.NewInt(params.InitialBaseFee),
 		Gas:       params.TxGas,
 		To:        &common.Address{},
