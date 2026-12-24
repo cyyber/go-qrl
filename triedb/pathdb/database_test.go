@@ -126,22 +126,23 @@ type tester struct {
 	snapStorages map[common.Hash512]map[common.Hash512]map[common.Hash512][]byte // Keyed by the hash of account address and the hash of storage key
 }
 
-func newTester(t *testing.T, historyLimit uint64, layers int, journalDir string) *tester {
-	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir(), historyLimit, layers, journalDir)
+func newTester(t *testing.T, historyLimit uint64, layers int, enableIndex bool, journalDir string) *tester {
+	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir(), historyLimit, layers, enableIndex, journalDir)
 }
 
 // newTesterWithStore creates the tester on top of the given key-value store
 // and ancient store directory.
-func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, historyLimit uint64, layers int, journalDir string) *tester {
+func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, historyLimit uint64, layers int, enableIndex bool, journalDir string) *tester {
 	var (
 		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{
-			StateHistory:     historyLimit,
-			TrieCleanSize:    256 * 1024,
-			StateCleanSize:   256 * 1024,
-			WriteBufferSize:  256 * 1024,
-			NoAsyncFlush:     true,
-			JournalDirectory: journalDir,
+			StateHistory:        historyLimit,
+			EnableStateIndexing: enableIndex,
+			TrieCleanSize:       256 * 1024,
+			StateCleanSize:      256 * 1024,
+			WriteBufferSize:     256 * 1024,
+			NoAsyncFlush:        true,
+			JournalDirectory:    journalDir,
 		})
 		obj = &tester{
 			db:           db,
@@ -173,6 +174,20 @@ func (t *tester) accountPreimage(hash common.Hash512) common.Address {
 
 func (t *tester) hashPreimage(hash common.Hash512) common.Hash512 {
 	return common.BytesToHash512(t.preimages[hash])
+}
+
+func (t *tester) extend(layers int) {
+	for i := 0; i < layers; i++ {
+		var parent = types.EmptyRootHash
+		if len(t.roots) != 0 {
+			parent = t.roots[len(t.roots)-1]
+		}
+		root, nodes, states := t.generate(parent, true)
+		if err := t.db.Update(root, parent, uint64(i), nodes, states); err != nil {
+			panic(fmt.Errorf("failed to update state changes, err: %w", err))
+		}
+		t.roots = append(t.roots, root)
+	}
 }
 
 func (t *tester) release() {
@@ -462,7 +477,7 @@ func TestDatabaseRollback(t *testing.T) {
 	}()
 
 	// Verify state histories
-	tester := newTester(t, 0, 32, "")
+	tester := newTester(t, 0, 32, false, "")
 	defer tester.release()
 
 	if err := tester.verifyHistory(); err != nil {
@@ -497,7 +512,7 @@ func TestDatabaseRollbackInMemory(t *testing.T) {
 		maxDiffLayers = 128
 	}()
 
-	tester := newTesterWithStore(t, rawdb.NewMemoryDatabase(), "", 0, 12, "")
+	tester := newTesterWithStore(t, rawdb.NewMemoryDatabase(), "", 0, 12, false, "")
 	defer tester.release()
 
 	if err := tester.verifyHistory(); err != nil {
@@ -546,7 +561,7 @@ func TestDatabaseRecoverable(t *testing.T) {
 	}()
 
 	var (
-		tester = newTester(t, 0, 12, "")
+		tester = newTester(t, 0, 12, false, "")
 		index  = tester.bottomIndex()
 	)
 	defer tester.release()
@@ -595,7 +610,7 @@ func TestRecoverableDisabled(t *testing.T) {
 		maxDiffLayers = 128
 	}()
 
-	tester := newTester(t, 0, 12, "")
+	tester := newTester(t, 0, 12, false, "")
 	defer tester.release()
 
 	// A state below the disk layer is recoverable while the database is active.
@@ -625,7 +640,7 @@ func TestDisable(t *testing.T) {
 		maxDiffLayers = 128
 	}()
 
-	tester := newTester(t, 0, 32, "")
+	tester := newTester(t, 0, 32, false, "")
 	defer tester.release()
 
 	stored := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
@@ -704,7 +719,7 @@ func TestReactivationCrash(t *testing.T) {
 	var (
 		kvdb    = newSyncTracker()
 		ancient = t.TempDir()
-		tester  = newTesterWithStore(t, kvdb, ancient, 0, 12, "")
+		tester  = newTesterWithStore(t, kvdb, ancient, 0, 12, false, "")
 
 		released bool
 	)
@@ -768,7 +783,7 @@ func TestCommit(t *testing.T) {
 		maxDiffLayers = 128
 	}()
 
-	tester := newTester(t, 0, 12, "")
+	tester := newTester(t, 0, 12, false, "")
 	defer tester.release()
 
 	if err := tester.db.Commit(tester.lastHash(), false); err != nil {
@@ -803,7 +818,7 @@ func testJournal(t *testing.T, journalDir string) {
 		maxDiffLayers = 128
 	}()
 
-	tester := newTester(t, 0, 12, journalDir)
+	tester := newTester(t, 0, 12, false, journalDir)
 	defer tester.release()
 
 	if err := tester.db.Journal(tester.lastHash()); err != nil {
@@ -850,7 +865,7 @@ func testCorruptedJournal(t *testing.T, journalDir string, modifyFn func(databas
 		maxDiffLayers = 128
 	}()
 
-	tester := newTester(t, 0, 12, journalDir)
+	tester := newTester(t, 0, 12, false, journalDir)
 	defer tester.release()
 
 	if err := tester.db.Journal(tester.lastHash()); err != nil {
@@ -895,7 +910,7 @@ func TestTailTruncateHistory(t *testing.T) {
 		maxDiffLayers = 128
 	}()
 
-	tester := newTester(t, 10, 12, "")
+	tester := newTester(t, 10, 12, false, "")
 	defer tester.release()
 
 	tester.db.Close()
