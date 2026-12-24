@@ -52,6 +52,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/gasprice"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
+	"github.com/theQRL/go-qrl/qrl/protocols/webtx"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
@@ -343,6 +344,7 @@ func (s *QRL) Protocols() []p2p.Protocol {
 	if s.config.SnapshotCache > 0 {
 		protos = append(protos, snap.MakeProtocols((*snapHandler)(s.handler), s.snapDialCandidates)...)
 	}
+	protos = append(protos, webtx.NewProtocol(s.handler.txpool))
 	return protos
 }
 
