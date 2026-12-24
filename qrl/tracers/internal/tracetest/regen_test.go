@@ -487,7 +487,7 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 	triedb, _, statedb := tests.MakePreState(rawdb.NewMemoryDatabase(), genesis.Alloc, false, rawdb.HashScheme)
 	defer triedb.Close()
 
-	tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), cfg)
+	tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), cfg, genesis.Config)
 	if err != nil {
 		t.Fatalf("new tracer %s: %v", tracerName, err)
 	}
