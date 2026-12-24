@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/theQRL/go-qrl/common/bitutil"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/crypto"
 )
@@ -110,6 +111,19 @@ func CreateBloom(receipts Receipts) Bloom {
 			for k := range log.Topics {
 				bin.add(log.Topics[k][:], buf)
 			}
+		}
+	}
+	return bin
+}
+
+// MergeBloom combines the precomputed bloom filters of the receipts.
+// Each receipt's Bloom field must already be populated.
+func MergeBloom(receipts Receipts) Bloom {
+	var bin Bloom
+	for _, receipt := range receipts {
+		if len(receipt.Logs) != 0 {
+			bl := receipt.Bloom.Bytes()
+			bitutil.ORBytes(bin[:], bin[:], bl)
 		}
 	}
 	return bin
