@@ -27,8 +27,8 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
 )
 
 func FuzzStackTrie(f *testing.F) {
@@ -42,7 +42,7 @@ func fuzz(data []byte, debugging bool) {
 		input   = bytes.NewReader(data)
 		dbA     = newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme)
 		trieA   = NewEmpty(dbA)
-		spongeB = &spongeDb{sponge: sha3.NewLegacyKeccak512()}
+		spongeB = &spongeDb{sponge: keccak.NewLegacyKeccak512()}
 		dbB     = newTestDatabase(rawdb.NewDatabase(spongeB), rawdb.HashScheme)
 		trieB   = NewStackTrie(func(path []byte, hash common.Hash512, blob []byte) {
 			rawdb.WriteTrieNode(spongeB, common.Hash512{}, path, hash, blob, dbB.Scheme())

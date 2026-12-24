@@ -27,7 +27,7 @@ import (
 	"hash"
 
 	"github.com/theQRL/go-qrl/common"
-	"golang.org/x/crypto/sha3"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 )
 
 // testHasher is the helper tool for transaction/receipt list hashing.
@@ -39,7 +39,7 @@ type testHasher struct {
 
 // NewHasher returns a new testHasher instance.
 func NewHasher() *testHasher {
-	return &testHasher{hasher: sha3.NewLegacyKeccak512()}
+	return &testHasher{hasher: keccak.NewLegacyKeccak512()}
 }
 
 // Reset resets the hash state.

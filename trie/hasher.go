@@ -22,8 +22,8 @@ import (
 	"github.com/theQRL/go-qrl/common"
 
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
 // hasher is a type used for the trie Hash operation. A hasher has some
@@ -40,7 +40,7 @@ var hasherPool = sync.Pool{
 	New: func() any {
 		return &hasher{
 			tmp:    make([]byte, 0, 1100), // cap is as large as a full fullNode.
-			sha:    sha3.NewLegacyKeccak512().(crypto.KeccakState),
+			sha:    keccak.NewLegacyKeccak512().(crypto.KeccakState),
 			encbuf: rlp.NewEncoderBuffer(nil),
 		}
 	},

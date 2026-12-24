@@ -20,17 +20,17 @@ import (
 	"sync"
 
 	"github.com/theQRL/go-qrl/common"
-	"golang.org/x/crypto/sha3"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 )
 
 // NewKeccakState creates a new KeccakState
 func NewKeccakState() KeccakState {
-	return sha3.NewLegacyKeccak256().(KeccakState)
+	return keccak.NewLegacyKeccak256().(KeccakState)
 }
 
 // NewKeccak512State creates the hasher used for state commitments and storage.
 func NewKeccak512State() KeccakState {
-	return sha3.NewLegacyKeccak512().(KeccakState)
+	return keccak.NewLegacyKeccak512().(KeccakState)
 }
 
 // HashData512 hashes data with a Keccak-512 state, resetting it before use.
@@ -55,13 +55,13 @@ func Keccak512Hash(data ...[]byte) (h common.Hash512) {
 
 var hasherPool = sync.Pool{
 	New: func() any {
-		return sha3.NewLegacyKeccak256().(KeccakState)
+		return keccak.NewLegacyKeccak256().(KeccakState)
 	},
 }
 
 var hasherPool512 = sync.Pool{
 	New: func() any {
-		return sha3.NewLegacyKeccak512().(KeccakState)
+		return keccak.NewLegacyKeccak512().(KeccakState)
 	},
 }
 
