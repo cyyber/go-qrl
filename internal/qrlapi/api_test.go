@@ -2319,6 +2319,45 @@ func TestSimulateV1TxSender(t *testing.T) {
 	require.Equal(t, sender2, summary[1].Transactions[0].From, "sender address mismatch")
 }
 
+// TestSimulateV1NonceLimit checks that a call from a sender whose nonce is 2^64-1 fails in
+// both validation modes (EIP-2681), instead of wrapping the nonce when validation is off.
+func TestSimulateV1NonceLimit(t *testing.T) {
+	t.Parallel()
+
+	var (
+		accounts  = newAccounts(2)
+		sender    = accounts[0].addr
+		recipient = accounts[1].addr
+		maxNonce  = hexutil.Uint64(^uint64(0))
+	)
+	gspec := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc:  types.GenesisAlloc{sender: {Balance: big.NewInt(params.Quanta)}},
+	}
+	for _, validate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("validation=%v", validate), func(t *testing.T) {
+			backend := newTestBackend(t, 1, gspec, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+			stateDB, baseHeader, err := backend.StateAndHeaderByNumberOrHash(t.Context(), rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber))
+			if err != nil {
+				t.Fatalf("failed to get state and header: %v", err)
+			}
+			sim := &simulator{
+				b:           backend,
+				state:       stateDB,
+				base:        baseHeader,
+				chainConfig: backend.ChainConfig(),
+				gp:          new(core.GasPool).AddGas(math.MaxUint64),
+				validate:    validate,
+			}
+			_, err = sim.execute(t.Context(), []simBlock{{
+				StateOverrides: &override.StateOverride{sender: override.OverrideAccount{Nonce: &maxNonce}},
+				Calls:          []TransactionArgs{{From: &sender, To: &recipient}},
+			}})
+			require.ErrorContains(t, err, core.ErrNonceMax.Error())
+		})
+	}
+}
+
 type account struct {
 	wallet wallet.Wallet
 	addr   common.Address

@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"time"
 
@@ -264,6 +265,12 @@ func (sim *simulator) processBlock(ctx context.Context, block *simBlock, header,
 		gasCapped, err := sim.sanitizeCall(&call, sim.state, header, blockContext, &gasUsed)
 		if err != nil {
 			return nil, nil, nil, err
+		}
+		// EIP-2681 also limits the nonce when validation is off and the nonce checks are skipped.
+		if !sim.validate {
+			if from := call.from(); sim.state.GetNonce(from) == math.MaxUint64 {
+				return nil, nil, nil, txValidationError(fmt.Errorf("%w: address %v, nonce: %d", core.ErrNonceMax, from.Hex(), uint64(math.MaxUint64)))
+			}
 		}
 		var (
 			tx     = call.ToTransaction()
