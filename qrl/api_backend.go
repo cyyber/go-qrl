@@ -374,10 +374,10 @@ func (b *QRLAPIBackend) CurrentHeader() *types.Header {
 	return b.qrl.blockchain.CurrentHeader()
 }
 
-func (b *QRLAPIBackend) StateAtBlock(ctx context.Context, block *types.Block, reexec uint64, base *state.StateDB, readOnly bool, preferDisk bool) (*state.StateDB, tracers.StateReleaseFunc, error) {
-	return b.qrl.stateAtBlock(ctx, block, reexec, base, readOnly, preferDisk)
+func (b *QRLAPIBackend) StateAtBlock(ctx context.Context, block *types.Block, base *state.StateDB, readOnly bool, preferDisk bool) (*state.StateDB, tracers.StateReleaseFunc, error) {
+	return b.qrl.stateAtBlock(ctx, block, base, readOnly, preferDisk)
 }
 
-func (b *QRLAPIBackend) StateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (*types.Transaction, vm.BlockContext, *state.StateDB, tracers.StateReleaseFunc, error) {
-	return b.qrl.stateAtTransaction(ctx, block, txIndex, reexec)
+func (b *QRLAPIBackend) StateAtTransaction(ctx context.Context, block *types.Block, txIndex int) (*types.Transaction, vm.BlockContext, *state.StateDB, tracers.StateReleaseFunc, error) {
+	return b.qrl.stateAtTransaction(ctx, block, txIndex)
 }
