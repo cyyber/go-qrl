@@ -876,6 +876,7 @@ func TestCall(t *testing.T) {
 		call           TransactionArgs
 		blockOverrides override.BlockOverrides
 		expectErr      error
+		expectErrCode  int
 		want           string
 	}{
 		// transfer on genesis
@@ -1044,7 +1045,8 @@ func TestCall(t *testing.T) {
 			blockOverrides: override.BlockOverrides{
 				Withdrawals: &types.Withdrawals{},
 			},
-			expectErr: errors.New(`block override "withdrawals" is not supported for this RPC method`),
+			expectErr:     errors.New(`block override "withdrawals" is not supported for this RPC method`),
+			expectErrCode: errCodeInvalidParams,
 		},
 	}
 	for _, tc := range testSuite {
@@ -1056,8 +1058,13 @@ func TestCall(t *testing.T) {
 			}
 			if !errors.Is(err, tc.expectErr) {
 				// Second try
-				if !reflect.DeepEqual(err, tc.expectErr) {
+				if err.Error() != tc.expectErr.Error() {
 					t.Errorf("test %s: error mismatch, want %v, have %v", tc.name, tc.expectErr, err)
+				}
+			}
+			if tc.expectErrCode != 0 {
+				if rpcErr, ok := err.(rpc.Error); !ok || rpcErr.ErrorCode() != tc.expectErrCode {
+					t.Errorf("test %s: want error code %d, have %v", tc.name, tc.expectErrCode, err)
 				}
 			}
 			continue
