@@ -1733,9 +1733,9 @@ func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconf
 }
 
 // RegisterFullSyncTester adds the full-sync tester service into node.
-func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash512) {
-	catalyst.RegisterFullSyncTester(stack, qrl, target)
-	log.Info("Registered full-sync tester", "hash", target)
+func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash512, exitWhenSynced bool) {
+	catalyst.RegisterFullSyncTester(stack, qrl, target, exitWhenSynced)
+	log.Info("Registered full-sync tester", "hash", target, "exitWhenSynced", exitWhenSynced)
 }
 
 // SetupMetrics configures the metrics system.
