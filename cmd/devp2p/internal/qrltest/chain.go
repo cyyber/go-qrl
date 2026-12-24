@@ -106,13 +106,13 @@ func (c *Chain) AccountsInHashOrder() []state.DumpAccount {
 	for addr, acc := range c.state {
 		list[i] = acc
 		list[i].Address = &addr
-		if len(acc.SecureKey) != common.Hash512Length {
+		if len(acc.AddressHash) != common.Hash512Length {
 			panic(fmt.Errorf("missing/invalid SecureKey in dump account %v", addr))
 		}
 		i++
 	}
 	slices.SortFunc(list, func(x, y state.DumpAccount) int {
-		return bytes.Compare(x.SecureKey, y.SecureKey)
+		return bytes.Compare(x.AddressHash, y.AddressHash)
 	})
 	return list
 }
@@ -292,7 +292,15 @@ func readState(file string) (map[common.Address]state.DumpAccount, error) {
 		return nil, fmt.Errorf("unable to unmarshal state: %v", err)
 	}
 
-	return dump.Accounts, nil
+	state := make(map[common.Address]state.DumpAccount)
+	for key, acct := range dump.Accounts {
+		var addr common.Address
+		if err := addr.UnmarshalText([]byte(key)); err != nil {
+			return nil, fmt.Errorf("invalid address %q", key)
+		}
+		state[addr] = acct
+	}
+	return state, nil
 }
 
 func readAccounts(file string) (map[common.Address]*senderInfo, error) {
