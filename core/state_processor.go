@@ -78,7 +78,8 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 			return nil, nil, 0, fmt.Errorf("could not apply tx %d [%v]: %w", i, tx.Hash().Hex(), err)
 		}
 		statedb.SetTxContext(tx.Hash(), i)
-		receipt, err := applyTransaction(msg, gp, statedb, blockNumber, blockHash, tx, usedGas, vmenv)
+
+		receipt, err := ApplyTransactionWithQRVM(msg, gp, statedb, blockNumber, blockHash, context.Time, tx, usedGas, vmenv)
 		if err != nil {
 			return nil, nil, 0, fmt.Errorf("could not apply tx %d [%v]: %w", i, tx.Hash().Hex(), err)
 		}
@@ -92,7 +93,18 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 	return receipts, allLogs, *usedGas, nil
 }
 
-func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (*types.Receipt, error) {
+// ApplyTransactionWithQRVM attempts to apply a transaction to the given state database
+// and uses the input parameters for its environment similar to ApplyTransaction. However,
+// this method takes an already created QRVM instance as input.
+func ApplyTransactionWithQRVM(msg *Message, gp *GasPool, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, blockTime uint64, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (receipt *types.Receipt, err error) {
+	if qrvm.Config.Tracer != nil && qrvm.Config.Tracer.OnTxStart != nil {
+		qrvm.Config.Tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
+		if qrvm.Config.Tracer.OnTxEnd != nil {
+			defer func() {
+				qrvm.Config.Tracer.OnTxEnd(receipt, err)
+			}()
+		}
+	}
 	// Create a new context to be used in the QRVM environment.
 	txContext := NewQRVMTxContext(msg)
 	qrvm.Reset(txContext, statedb)
@@ -107,9 +119,14 @@ func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNu
 	statedb.Finalise(true)
 	*usedGas += result.UsedGas
 
+	return MakeReceipt(qrvm, result, statedb, blockNumber, blockHash, blockTime, tx, *usedGas), nil
+}
+
+// MakeReceipt generates the receipt object for a transaction given its execution result.
+func MakeReceipt(qrvm *vm.QRVM, result *ExecutionResult, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, blockTime uint64, tx *types.Transaction, usedGas uint64) *types.Receipt {
 	// Create a new receipt for the transaction, storing the status and gas used
 	// by the tx.
-	receipt := &types.Receipt{Type: tx.Type(), CumulativeGasUsed: *usedGas}
+	receipt := &types.Receipt{Type: tx.Type(), CumulativeGasUsed: usedGas}
 	if result.Failed() {
 		receipt.Status = types.ReceiptStatusFailed
 	} else {
@@ -117,20 +134,20 @@ func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNu
 	}
 	receipt.TxHash = tx.Hash()
 	receipt.GasUsed = result.UsedGas
-	receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
+	receipt.EffectiveGasPrice = new(big.Int).Set(qrvm.TxContext.GasPrice)
 
 	// If the transaction created a contract, store the creation address in the receipt.
-	if msg.To == nil {
+	if tx.To() == nil {
 		receipt.ContractAddress = crypto.CreateAddress(qrvm.TxContext.Origin, tx.Nonce())
 	}
 
 	// Set the receipt logs and create the bloom filter.
-	receipt.Logs = statedb.GetLogs(tx.Hash(), blockNumber.Uint64(), blockHash)
+	receipt.Logs = statedb.GetLogs(tx.Hash(), blockNumber.Uint64(), blockHash, blockTime)
 	receipt.Bloom = types.CreateBloom(types.Receipts{receipt})
 	receipt.BlockHash = blockHash
 	receipt.BlockNumber = blockNumber
 	receipt.TransactionIndex = uint(statedb.TxIndex())
-	return receipt, err
+	return receipt
 }
 
 // ApplyTransaction attempts to apply a transaction to the given state database
@@ -145,5 +162,5 @@ func ApplyTransaction(config *params.ChainConfig, bc ChainContext, author *commo
 	// Create a new context to be used in the QRVM environment
 	blockContext := NewQRVMBlockContext(header, bc, author)
 	vmenv := vm.NewQRVM(blockContext, vm.TxContext{}, statedb, config, cfg)
-	return applyTransaction(msg, gp, statedb, header.Number, header.Hash(), tx, usedGas, vmenv)
+	return ApplyTransactionWithQRVM(msg, gp, statedb, header.Number, header.Hash(), header.Time, tx, usedGas, vmenv)
 }
