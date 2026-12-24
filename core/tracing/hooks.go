@@ -43,6 +43,7 @@ type StateDB interface {
 	GetNonce(common.Address) uint64
 	GetCode(common.Address) []byte
 	GetState(common.Address, common.Hash512) common.StorageValue64
+	GetTransientState(common.Address, common.Hash512) common.StorageValue64
 	Exist(common.Address) bool
 	GetRefund() uint64
 }
