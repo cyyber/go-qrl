@@ -337,8 +337,11 @@ func TestT8nTracing(t *testing.T) {
 			input: t8nInput{
 				"alloc.json", "txs.json", "env.json", "Zond",
 			},
-			extraArgs:      []string{"--trace"},
-			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.jsonl"},
+			extraArgs: []string{"--trace"},
+			//expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.jsonl"},
+			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.jsonl",
+				"trace-1-0x90e4200825536f504c0410edfc779e82f3df68ed61d0665720b3e1cd96492c22b08f585a7d18d0776dcb70b2a9b02c84108a9de013677d58afbd1d00731a3143.jsonl",
+				"trace-2-0x5181e98dcf357f4dd4fae847d175fe72b10fddfa2869e57e138df0e845b29993105634ba7fb4bed09c2add791d1bca4eae230c6176f9e1546654cbbd1bdbb0c0.jsonl"},
 		},
 		{
 			base: "./testdata/31",
@@ -346,13 +349,16 @@ func TestT8nTracing(t *testing.T) {
 				"alloc.json", "txs.json", "env.json", "Zond",
 			},
 			extraArgs: []string{"--trace.tracer", `
-{ 
-	result: function(){ 
-		return "hello world"
-	}, 
-	fault: function(){} 
+{   count: 0,
+	result: function(){
+		this.count = this.count + 1;
+		return "hello world " + this.count
+	},
+	fault: function(){}
 }`},
-			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.json"},
+			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.json",
+				"trace-1-0x90e4200825536f504c0410edfc779e82f3df68ed61d0665720b3e1cd96492c22b08f585a7d18d0776dcb70b2a9b02c84108a9de013677d58afbd1d00731a3143.json",
+				"trace-2-0x5181e98dcf357f4dd4fae847d175fe72b10fddfa2869e57e138df0e845b29993105634ba7fb4bed09c2add791d1bca4eae230c6176f9e1546654cbbd1bdbb0c0.json"},
 		},
 		{
 			base: "./testdata/32",
