@@ -39,6 +39,11 @@ type ScopeContext struct {
 	Contract *Contract
 }
 
+// ContractCode returns the code of the contract being executed.
+func (ctx *ScopeContext) ContractCode() []byte {
+	return ctx.Contract.Code
+}
+
 // QRVMInterpreter represents a QRVM interpreter
 type QRVMInterpreter struct {
 	qrvm  *QRVM
