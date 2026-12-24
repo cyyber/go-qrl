@@ -228,7 +228,7 @@ func (DBInsert) ContractEventName() string {
 // Hyperion: event Insert(uint512 key, uint512 value, uint512 length)
 func (dB *DB) UnpackInsertEvent(log *types.Log) (*DBInsert, error) {
 	event := "Insert"
-	if log.Topics[0] != common.Hash512ToLogTopic(dB.abi.Events[event].ID) {
+	if len(log.Topics) == 0 || log.Topics[0] != common.Hash512ToLogTopic(dB.abi.Events[event].ID) {
 		return nil, errors.New("event signature mismatch")
 	}
 	out := new(DBInsert)
@@ -270,7 +270,7 @@ func (DBKeyedInsert) ContractEventName() string {
 // Hyperion: event KeyedInsert(uint512 indexed key, uint512 value)
 func (dB *DB) UnpackKeyedInsertEvent(log *types.Log) (*DBKeyedInsert, error) {
 	event := "KeyedInsert"
-	if log.Topics[0] != common.Hash512ToLogTopic(dB.abi.Events[event].ID) {
+	if len(log.Topics) == 0 || log.Topics[0] != common.Hash512ToLogTopic(dB.abi.Events[event].ID) {
 		return nil, errors.New("event signature mismatch")
 	}
 	out := new(DBKeyedInsert)
