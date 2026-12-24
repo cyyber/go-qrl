@@ -46,6 +46,7 @@ import (
 	"github.com/theQRL/go-qrl/graphql"
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
+	"github.com/theQRL/go-qrl/internal/traceapi"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/metrics/exp"
@@ -1732,6 +1733,7 @@ func RegisterQRLService(stack *node.Node, cfg *qrlconfig.Config) (qrlapi.Backend
 		Fatalf("Failed to register the QRL service: %v", err)
 	}
 	stack.RegisterAPIs(tracers.APIs(backend.APIBackend))
+	stack.RegisterAPIs(traceapi.APIs(backend.APIBackend))
 	return backend.APIBackend, backend
 }
 

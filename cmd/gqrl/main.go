@@ -39,6 +39,7 @@ import (
 	_ "github.com/theQRL/go-qrl/qrl/tracers/js"
 	_ "github.com/theQRL/go-qrl/qrl/tracers/live"
 	_ "github.com/theQRL/go-qrl/qrl/tracers/native"
+	_ "github.com/theQRL/go-qrl/qrl/tracers/parity"
 	"go.uber.org/automaxprocs/maxprocs"
 
 	"github.com/urfave/cli/v2"
