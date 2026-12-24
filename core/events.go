@@ -17,7 +17,6 @@
 package core
 
 import (
-	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
 )
 
@@ -28,11 +27,11 @@ type NewTxsEvent struct{ Txs []*types.Transaction }
 type RemovedLogsEvent struct{ Logs []*types.Log }
 
 type ChainEvent struct {
-	Block        *types.Block
-	Hash         common.Hash512
-	Logs         []*types.Log
+	Header       *types.Header
 	Receipts     []*types.Receipt
 	Transactions []*types.Transaction
 }
 
-type ChainHeadEvent struct{ Block *types.Block }
+type ChainHeadEvent struct {
+	Header *types.Header
+}
