@@ -360,17 +360,22 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 		return nil, common.Address{}, gas, ErrNonceUintOverflow
 	}
 	qrvm.StateDB.SetNonce(caller.Address(), nonce+1)
-	// We add this to the access list _before_ taking a snapshot. Even if the creation fails,
-	// the access-list change should not be rolled back
+
+	// We add this to the access list _before_ taking a snapshot. Even if the
+	// creation fails, the access-list change should not be rolled back.
 	qrvm.StateDB.AddAddressToAccessList(address)
 	// Ensure there's no existing contract already at the designated address
 	contractHash := qrvm.StateDB.GetCodeHash(address)
 	if qrvm.StateDB.GetNonce(address) != 0 || (contractHash != (common.Hash512{}) && contractHash != types.EmptyCodeHash) {
 		return nil, common.Address{}, 0, ErrContractAddressCollision
 	}
-	// Create a new account on the state
+	// Create a new account on the state only if the object was not present.
+	// It might be possible the contract code is deployed to a pre-existent
+	// account with non-zero balance.
 	snapshot := qrvm.StateDB.Snapshot()
-	qrvm.StateDB.CreateAccount(address)
+	if !qrvm.StateDB.Exist(address) {
+		qrvm.StateDB.CreateAccount(address)
+	}
 	qrvm.StateDB.SetNonce(address, 1)
 	qrvm.Context.Transfer(qrvm.StateDB, caller.Address(), address, value)
 
