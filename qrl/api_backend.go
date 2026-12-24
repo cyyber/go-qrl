@@ -28,7 +28,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/core"
-	"github.com/theQRL/go-qrl/core/bloombits"
+	"github.com/theQRL/go-qrl/core/filtermaps"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/txpool"
@@ -386,15 +386,8 @@ func (b *QRLAPIBackend) RPCTxFeeCap() float64 {
 	return b.qrl.config.RPCTxFeeCap
 }
 
-func (b *QRLAPIBackend) BloomStatus() (uint64, uint64) {
-	sections, _, _ := b.qrl.bloomIndexer.Sections()
-	return params.BloomBitsBlocks, sections
-}
-
-func (b *QRLAPIBackend) ServiceFilter(ctx context.Context, session *bloombits.MatcherSession) {
-	for range bloomFilterThreads {
-		go session.Multiplex(bloomRetrievalBatch, bloomRetrievalWait, b.qrl.bloomRequests)
-	}
+func (b *QRLAPIBackend) NewMatcherBackend() filtermaps.MatcherBackend {
+	return b.qrl.filterMaps.NewMatcherBackend()
 }
 
 func (b *QRLAPIBackend) Engine() consensus.Engine {
