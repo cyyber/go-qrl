@@ -29,14 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/qrldb/memorydb"
 )
 
-func copyDestructs(destructs map[common.Hash512]struct{}) map[common.Hash512]struct{} {
-	copy := make(map[common.Hash512]struct{})
-	for hash := range destructs {
-		copy[hash] = struct{}{}
-	}
-	return copy
-}
-
 func copyAccounts(accounts map[common.Hash512][]byte) map[common.Hash512][]byte {
 	copy := make(map[common.Hash512][]byte)
 	maps.Copy(copy, accounts)
@@ -55,9 +47,8 @@ func copyStorage(storage map[common.Hash512]map[common.Hash512][]byte) map[commo
 // TestMergeBasics tests some simple merges
 func TestMergeBasics(t *testing.T) {
 	var (
-		destructs = make(map[common.Hash512]struct{})
-		accounts  = make(map[common.Hash512][]byte)
-		storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+		accounts = make(map[common.Hash512][]byte)
+		storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 	)
 	// Fill up a parent
 	for range 100 {
@@ -66,7 +57,7 @@ func TestMergeBasics(t *testing.T) {
 
 		accounts[h] = data
 		if rand.Intn(4) == 0 {
-			destructs[h] = struct{}{}
+			accounts[h] = nil
 		}
 		if rand.Intn(2) == 0 {
 			accStorage := make(map[common.Hash512][]byte)
@@ -77,11 +68,12 @@ func TestMergeBasics(t *testing.T) {
 		}
 	}
 	// Add some (identical) layers on top
-	parent := newDiffLayer(emptyLayer(), common.Hash512{}, copyDestructs(destructs), copyAccounts(accounts), copyStorage(storage))
-	child := newDiffLayer(parent, common.Hash512{}, copyDestructs(destructs), copyAccounts(accounts), copyStorage(storage))
-	child = newDiffLayer(child, common.Hash512{}, copyDestructs(destructs), copyAccounts(accounts), copyStorage(storage))
-	child = newDiffLayer(child, common.Hash512{}, copyDestructs(destructs), copyAccounts(accounts), copyStorage(storage))
-	child = newDiffLayer(child, common.Hash512{}, copyDestructs(destructs), copyAccounts(accounts), copyStorage(storage))
+	parent := newDiffLayer(emptyLayer(), common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
+	child := newDiffLayer(parent, common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
+	child = newDiffLayer(child, common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
+	child = newDiffLayer(child, common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
+	child = newDiffLayer(child, common.Hash512{}, copyAccounts(accounts), copyStorage(storage))
+
 	// And flatten
 	merged := (child.flatten()).(*diffLayer)
 
@@ -96,18 +88,13 @@ func TestMergeBasics(t *testing.T) {
 			t.Errorf("accountList [2] wrong: have %v, want %v", have, want)
 		}
 	}
-	{ // Check account drops
-		if have, want := len(merged.destructSet), len(destructs); have != want {
-			t.Errorf("accountDrop wrong: have %v, want %v", have, want)
-		}
-	}
 	{ // Check storage lists
 		i := 0
 		for aHash, sMap := range storage {
 			if have, want := len(merged.storageList), i; have != want {
 				t.Errorf("[1] storageList wrong: have %v, want %v", have, want)
 			}
-			list, _ := merged.StorageList(aHash)
+			list := merged.StorageList(aHash)
 			if have, want := len(list), len(sMap); have != want {
 				t.Errorf("[2] StorageList() wrong: have %v, want %v", have, want)
 			}
@@ -121,41 +108,32 @@ func TestMergeBasics(t *testing.T) {
 
 // TestMergeDelete tests some deletion
 func TestMergeDelete(t *testing.T) {
-	var (
-		storage = make(map[common.Hash512]map[common.Hash512][]byte)
-	)
+	storage := make(map[common.Hash512]map[common.Hash512][]byte)
+
 	// Fill up a parent
 	h1 := common.HexToHash512("0x01")
 	h2 := common.HexToHash512("0x02")
 
-	flipDrops := func() map[common.Hash512]struct{} {
-		return map[common.Hash512]struct{}{
-			h2: {},
-		}
-	}
-	flipAccs := func() map[common.Hash512][]byte {
+	flip := func() map[common.Hash512][]byte {
 		return map[common.Hash512][]byte{
 			h1: randomAccount(),
+			h2: nil,
 		}
 	}
-	flopDrops := func() map[common.Hash512]struct{} {
-		return map[common.Hash512]struct{}{
-			h1: {},
-		}
-	}
-	flopAccs := func() map[common.Hash512][]byte {
+	flop := func() map[common.Hash512][]byte {
 		return map[common.Hash512][]byte{
+			h1: nil,
 			h2: randomAccount(),
 		}
 	}
 	// Add some flipAccs-flopping layers on top
-	parent := newDiffLayer(emptyLayer(), common.Hash512{}, flipDrops(), flipAccs(), storage)
-	child := parent.Update(common.Hash512{}, flopDrops(), flopAccs(), storage)
-	child = child.Update(common.Hash512{}, flipDrops(), flipAccs(), storage)
-	child = child.Update(common.Hash512{}, flopDrops(), flopAccs(), storage)
-	child = child.Update(common.Hash512{}, flipDrops(), flipAccs(), storage)
-	child = child.Update(common.Hash512{}, flopDrops(), flopAccs(), storage)
-	child = child.Update(common.Hash512{}, flipDrops(), flipAccs(), storage)
+	parent := newDiffLayer(emptyLayer(), common.Hash512{}, flip(), storage)
+	child := parent.Update(common.Hash512{}, flop(), storage)
+	child = child.Update(common.Hash512{}, flip(), storage)
+	child = child.Update(common.Hash512{}, flop(), storage)
+	child = child.Update(common.Hash512{}, flip(), storage)
+	child = child.Update(common.Hash512{}, flop(), storage)
+	child = child.Update(common.Hash512{}, flip(), storage)
 
 	if data, _ := child.Account(h1); data == nil {
 		t.Errorf("last diff layer: expected %x account to be non-nil", h1)
@@ -163,12 +141,7 @@ func TestMergeDelete(t *testing.T) {
 	if data, _ := child.Account(h2); data != nil {
 		t.Errorf("last diff layer: expected %x account to be nil", h2)
 	}
-	if _, ok := child.destructSet[h1]; ok {
-		t.Errorf("last diff layer: expected %x drop to be missing", h1)
-	}
-	if _, ok := child.destructSet[h2]; !ok {
-		t.Errorf("last diff layer: expected %x drop to be present", h1)
-	}
+
 	// And flatten
 	merged := (child.flatten()).(*diffLayer)
 
@@ -177,12 +150,6 @@ func TestMergeDelete(t *testing.T) {
 	}
 	if data, _ := merged.Account(h2); data != nil {
 		t.Errorf("merged layer: expected %x account to be nil", h2)
-	}
-	if _, ok := merged.destructSet[h1]; !ok { // Note, drops stay alive until persisted to disk!
-		t.Errorf("merged diff layer: expected %x drop to be present", h1)
-	}
-	if _, ok := merged.destructSet[h2]; !ok { // Note, drops stay alive until persisted to disk!
-		t.Errorf("merged diff layer: expected %x drop to be present", h1)
 	}
 	// If we add more granular metering of memory, we can enable this again,
 	// but it's not implemented for now
@@ -203,22 +170,20 @@ func TestInsertAndMerge(t *testing.T) {
 	)
 	{
 		var (
-			destructs = make(map[common.Hash512]struct{})
-			accounts  = make(map[common.Hash512][]byte)
-			storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+			accounts = make(map[common.Hash512][]byte)
+			storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
-		parent = newDiffLayer(emptyLayer(), common.Hash512{}, destructs, accounts, storage)
+		parent = newDiffLayer(emptyLayer(), common.Hash512{}, accounts, storage)
 	}
 	{
 		var (
-			destructs = make(map[common.Hash512]struct{})
-			accounts  = make(map[common.Hash512][]byte)
-			storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+			accounts = make(map[common.Hash512][]byte)
+			storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
 		accounts[acc] = randomAccount()
 		storage[acc] = make(map[common.Hash512][]byte)
 		storage[acc][slot] = []byte{0x01}
-		child = newDiffLayer(parent, common.Hash512{}, destructs, accounts, storage)
+		child = newDiffLayer(parent, common.Hash512{}, accounts, storage)
 	}
 	// And flatten
 	merged := (child.flatten()).(*diffLayer)
@@ -234,7 +199,7 @@ func TestInsertAndMerge(t *testing.T) {
 // proportionally to the number of storage slots in the requested account and
 // does not change memory usage on repeated calls for the same account.
 func TestStorageListMemoryAccounting(t *testing.T) {
-	parent := newDiffLayer(emptyLayer(), common.Hash512{}, nil, nil, nil)
+	parent := newDiffLayer(emptyLayer(), common.Hash512{}, nil, nil)
 	account := common.HexToHash512("0x01")
 
 	slots := make(map[common.Hash512][]byte)
@@ -244,10 +209,10 @@ func TestStorageListMemoryAccounting(t *testing.T) {
 	storage := map[common.Hash512]map[common.Hash512][]byte{
 		account: slots,
 	}
-	dl := newDiffLayer(parent, common.Hash512{}, nil, nil, storage)
+	dl := newDiffLayer(parent, common.Hash512{}, nil, storage)
 
 	before := dl.memory
-	list, _ := dl.StorageList(account)
+	list := dl.StorageList(account)
 	if have, want := len(list), len(slots); have != want {
 		t.Fatalf("StorageList length mismatch: have %d, want %d", have, want)
 	}
@@ -257,7 +222,7 @@ func TestStorageListMemoryAccounting(t *testing.T) {
 	}
 
 	before = dl.memory
-	_, _ = dl.StorageList(account)
+	dl.StorageList(account)
 	if dl.memory != before {
 		t.Fatalf("StorageList changed memory on cached call: have %d, want %d", dl.memory, before)
 	}
@@ -280,14 +245,13 @@ func BenchmarkSearch(b *testing.B) {
 	// First, we set up 128 diff layers, with 1K items each
 	fill := func(parent snapshot) *diffLayer {
 		var (
-			destructs = make(map[common.Hash512]struct{})
-			accounts  = make(map[common.Hash512][]byte)
-			storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+			accounts = make(map[common.Hash512][]byte)
+			storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
 		for range 10000 {
 			accounts[randomHash()] = randomAccount()
 		}
-		return newDiffLayer(parent, common.Hash512{}, destructs, accounts, storage)
+		return newDiffLayer(parent, common.Hash512{}, accounts, storage)
 	}
 	var layer snapshot
 	layer = emptyLayer()
@@ -315,9 +279,8 @@ func BenchmarkSearchSlot(b *testing.B) {
 	accountRLP := randomAccount()
 	fill := func(parent snapshot) *diffLayer {
 		var (
-			destructs = make(map[common.Hash512]struct{})
-			accounts  = make(map[common.Hash512][]byte)
-			storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+			accounts = make(map[common.Hash512][]byte)
+			storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
 		accounts[accountKey] = accountRLP
 
@@ -328,7 +291,7 @@ func BenchmarkSearchSlot(b *testing.B) {
 			accStorage[randomHash()] = value
 			storage[accountKey] = accStorage
 		}
-		return newDiffLayer(parent, common.Hash512{}, destructs, accounts, storage)
+		return newDiffLayer(parent, common.Hash512{}, accounts, storage)
 	}
 	var layer snapshot
 	layer = emptyLayer()
@@ -348,9 +311,8 @@ func BenchmarkSearchSlot(b *testing.B) {
 func BenchmarkFlatten(b *testing.B) {
 	fill := func(parent snapshot) *diffLayer {
 		var (
-			destructs = make(map[common.Hash512]struct{})
-			accounts  = make(map[common.Hash512][]byte)
-			storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+			accounts = make(map[common.Hash512][]byte)
+			storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
 		for range 100 {
 			accountKey := randomHash()
@@ -364,7 +326,7 @@ func BenchmarkFlatten(b *testing.B) {
 			}
 			storage[accountKey] = accStorage
 		}
-		return newDiffLayer(parent, common.Hash512{}, destructs, accounts, storage)
+		return newDiffLayer(parent, common.Hash512{}, accounts, storage)
 	}
 	for b.Loop() {
 		b.StopTimer()
@@ -395,9 +357,8 @@ func BenchmarkFlatten(b *testing.B) {
 func BenchmarkJournal(b *testing.B) {
 	fill := func(parent snapshot) *diffLayer {
 		var (
-			destructs = make(map[common.Hash512]struct{})
-			accounts  = make(map[common.Hash512][]byte)
-			storage   = make(map[common.Hash512]map[common.Hash512][]byte)
+			accounts = make(map[common.Hash512][]byte)
+			storage  = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
 		for range 200 {
 			accountKey := randomHash()
@@ -411,7 +372,7 @@ func BenchmarkJournal(b *testing.B) {
 			}
 			storage[accountKey] = accStorage
 		}
-		return newDiffLayer(parent, common.Hash512{}, destructs, accounts, storage)
+		return newDiffLayer(parent, common.Hash512{}, accounts, storage)
 	}
 	layer := snapshot(emptyLayer())
 	for i := 1; i < 128; i++ {

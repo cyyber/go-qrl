@@ -191,6 +191,10 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			Preimages:           config.Preimages,
 			StateHistory:        config.StateHistory,
 			StateScheme:         scheme,
+			// Enables file journaling for the trie database. The journal files will be stored
+			// within the data directory. The corresponding path will be:
+			// - DATADIR/triedb/merkle.journal
+			TrieJournalDirectory: stack.ResolvePath("triedb"),
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)
