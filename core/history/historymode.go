@@ -64,7 +64,7 @@ func (m *HistoryMode) UnmarshalText(text []byte) error {
 	case "postmerge":
 		*m = KeepPostMerge
 	default:
-		return fmt.Errorf(`unknown sync mode %q, want "all" or "postmerge"`, text)
+		return fmt.Errorf(`unknown history mode %q, want "all" or "postmerge"`, text)
 	}
 	return nil
 }
@@ -74,11 +74,26 @@ type PrunePoint struct {
 	BlockHash   common.Hash512
 }
 
-// PrunePoints the pre-defined history pruning cutoff blocks for known networks.
+// MergePrunePoints contains the pre-defined history pruning cutoff blocks for known networks.
 //
 // The QRL networks are proof-of-stake from genesis and have no pre-merge
 // history, so none of them defines a pruning point.
-var PrunePoints = map[common.Hash512]*PrunePoint{}
+var MergePrunePoints = map[common.Hash512]*PrunePoint{}
+
+// PrunePoints is an alias for MergePrunePoints for backward compatibility.
+// Deprecated: Use GetPrunePoint or MergePrunePoints directly.
+var PrunePoints = MergePrunePoints
+
+// GetPrunePoint returns the prune point for the given genesis hash and history mode.
+// Returns nil if no prune point is defined for the given combination.
+func GetPrunePoint(genesisHash common.Hash512, mode HistoryMode) *PrunePoint {
+	switch mode {
+	case KeepPostMerge:
+		return MergePrunePoints[genesisHash]
+	default:
+		return nil
+	}
+}
 
 // PrunedHistoryError is returned by APIs when the requested history is pruned.
 type PrunedHistoryError struct{}
