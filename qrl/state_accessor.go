@@ -157,7 +157,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 			return nil, nil, fmt.Errorf("processing block %d failed: %v", current.NumberU64(), err)
 		}
 		// Finalize the state so any modifications are written to the trie
-		root, err := statedb.Commit(current.NumberU64(), true)
+		root, err := statedb.Commit(current.NumberU64(), true, true)
 		if err != nil {
 			return nil, nil, fmt.Errorf("stateAtBlock commit failed, number %d root %v: %w",
 				current.NumberU64(), current.Root().Hex(), err)
