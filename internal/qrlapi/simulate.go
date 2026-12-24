@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math/big"
 	"time"
 
@@ -256,7 +255,7 @@ func (sim *simulator) sanitizeCall(call *TransactionArgs, state *state.StateDB, 
 }
 
 func (sim *simulator) activePrecompiles() vm.PrecompiledContracts {
-	return maps.Clone(vm.ActivePrecompiledContracts())
+	return vm.ActivePrecompiledContracts()
 }
 
 // sanitizeChain checks the chain integrity. Specifically it checks that
