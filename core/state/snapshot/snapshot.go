@@ -661,7 +661,7 @@ func (t *Tree) Journal(root common.Hash512) (common.Hash512, error) {
 
 	// Firstly write out the metadata of journal
 	journal := new(bytes.Buffer)
-	if err := rlp.Encode(journal, journalVersion); err != nil {
+	if err := rlp.Encode(journal, journalCurrentVersion); err != nil {
 		return common.Hash512{}, err
 	}
 	diskroot := t.diskRoot()
