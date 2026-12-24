@@ -29,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -117,7 +116,6 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig, 
 		includedTxs types.Transactions
 		gasUsed     = uint64(0)
 		receipts    = make(types.Receipts, 0)
-		txIndex     = 0
 	)
 	gaspool.AddGas(pre.Env.GasLimit)
 	vmContext := vm.BlockContext{
@@ -147,69 +145,29 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig, 
 			rejectedTxs = append(rejectedTxs, &rejectedTx{i, err.Error()})
 			continue
 		}
-		statedb.SetTxContext(tx.Hash(), txIndex)
+		statedb.SetTxContext(tx.Hash(), len(receipts))
 		var (
 			snapshot = statedb.Snapshot()
 			prevGas  = gaspool.Gas()
 		)
-		if qrvm.Config.Tracer != nil && qrvm.Config.Tracer.OnTxStart != nil {
-			qrvm.Config.Tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
-		}
-		// (ret []byte, usedGas uint64, failed bool, err error)
-		msgResult, err := core.ApplyMessage(qrvm, msg, gaspool)
+		receipt, err := core.ApplyTransactionWithQRVM(msg, gaspool, statedb, vmContext.BlockNumber, blockHash, tx, &gasUsed, qrvm)
 		if err != nil {
 			statedb.RevertToSnapshot(snapshot)
 			log.Info("rejected tx", "index", i, "hash", tx.Hash(), "from", msg.From, "error", err)
 			rejectedTxs = append(rejectedTxs, &rejectedTx{i, err.Error()})
 			gaspool.SetGas(prevGas)
-			if qrvm.Config.Tracer != nil && qrvm.Config.Tracer.OnTxEnd != nil {
-				qrvm.Config.Tracer.OnTxEnd(nil, err)
-			}
 			continue
 		}
 		includedTxs = append(includedTxs, tx)
 		if hashError != nil {
 			return nil, nil, NewError(ErrorMissingBlockhash, hashError)
 		}
-		gasUsed += msgResult.UsedGas
-
-		// Receipt:
-		{
-			statedb.Finalise(true)
-
-			// Create a new receipt for the transaction, storing the status and
-			// gas used by the tx.
-			receipt := &types.Receipt{Type: tx.Type(), CumulativeGasUsed: gasUsed}
-			if msgResult.Failed() {
-				receipt.Status = types.ReceiptStatusFailed
-			} else {
-				receipt.Status = types.ReceiptStatusSuccessful
-			}
-			receipt.TxHash = tx.Hash()
-			receipt.GasUsed = msgResult.UsedGas
-			receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
-
-			// If the transaction created a contract, store the creation address in the receipt.
-			if msg.To == nil {
-				receipt.ContractAddress = crypto.CreateAddress(qrvm.TxContext.Origin, tx.Nonce())
-			}
-
-			// Set the receipt logs and create the bloom filter.
-			receipt.Logs = statedb.GetLogs(tx.Hash(), vmContext.BlockNumber.Uint64(), blockHash)
-			receipt.Bloom = types.CreateBloom(types.Receipts{receipt})
-			// These three are non-consensus fields:
-			//receipt.BlockHash
-			//receipt.BlockNumber
-			receipt.TransactionIndex = uint(txIndex)
-			receipts = append(receipts, receipt)
-			if qrvm.Config.Tracer != nil && qrvm.Config.Tracer.OnTxEnd != nil {
-				qrvm.Config.Tracer.OnTxEnd(receipt, nil)
-			}
-		}
-
-		txIndex++
+		receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
+		receipts = append(receipts, receipt)
 	}
+
 	statedb.IntermediateRoot(true)
+
 	// Apply withdrawals
 	for _, w := range pre.Env.Withdrawals {
 		// Amount is in shor, turn into planck
