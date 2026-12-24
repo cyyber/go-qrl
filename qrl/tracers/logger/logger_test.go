@@ -28,6 +28,7 @@ import (
 	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/core/vm/runtime"
@@ -161,7 +162,7 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 				t.Fatal(err)
 			}
 			one := common.BytesToStorageValue64([]byte{1})
-			statedb.SetCode(addr, tt.code)
+			statedb.SetCode(addr, tt.code, tracing.CodeChangeUnspecified)
 			statedb.SetState(addr, common.Hash512{}, one)
 			statedb.SetState(addr, common.BigToHash512(big.NewInt(1)), one)
 			statedb.Finalise(false)

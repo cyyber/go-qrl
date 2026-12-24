@@ -459,7 +459,7 @@ func TestEmissionBaseFeeBurn(t *testing.T) {
 	sender, recipient, proposer := common.Address{1}, common.Address{2}, common.Address{3}
 	initial := uint256.NewInt(params.Quanta)
 	st.AddBalance(sender, initial, tracing.BalanceChangeUnspecified)
-	st.SetCode(recipient, []byte{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.SSTORE)})
+	st.SetCode(recipient, []byte{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.SSTORE)}, tracing.CodeChangeUnspecified)
 	st.SetState(recipient, common.Hash512{}, common.StorageValue64{1})
 	st.Finalise(false)
 	header := &types.Header{Number: big.NewInt(1), GasLimit: 200_000, BaseFee: big.NewInt(1_000_000_001)}

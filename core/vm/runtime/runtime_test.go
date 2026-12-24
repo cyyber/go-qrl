@@ -128,7 +128,7 @@ func TestCall(t *testing.T) {
 		byte(vm.PUSH1), 32,
 		byte(vm.PUSH1), 32,
 		byte(vm.RETURN),
-	})
+	}, tracing.CodeChangeUnspecified)
 
 	ret, _, err := Call(address, nil, &Config{State: state})
 	if err != nil {
@@ -180,7 +180,7 @@ func benchmarkQRVM_Create(bench *testing.B, code string) {
 	)
 
 	statedb.CreateAccount(sender)
-	statedb.SetCode(receiver, common.FromHex(code))
+	statedb.SetCode(receiver, common.FromHex(code), tracing.CodeChangeUnspecified)
 	runtimeConfig := Config{
 		Origin:      sender,
 		State:       statedb,
@@ -236,7 +236,7 @@ func BenchmarkQRVM_RETURN(b *testing.B) {
 			b.ReportAllocs()
 
 			contractCode := returnContract(n)
-			state.SetCode(contractAddr, contractCode)
+			state.SetCode(contractAddr, contractCode, tracing.CodeChangeUnspecified)
 
 			for b.Loop() {
 				ret, _, err := Call(contractAddr, []byte{}, &Config{State: state})
@@ -370,12 +370,12 @@ func benchmarkNonModifyingCode(gas uint64, code []byte, name string, tracerCode 
 			byte(vm.PUSH1), 0x00,
 			byte(vm.PUSH1), 0x00,
 			byte(vm.REVERT),
-		})
+		}, tracing.CodeChangeUnspecified)
 	}
 
 	//cfg.State.CreateAccount(cfg.Origin)
 	// set the receiver's (the executing contract) code for execution.
-	cfg.State.SetCode(destination, code)
+	cfg.State.SetCode(destination, code, tracing.CodeChangeUnspecified)
 	Call(destination, nil, cfg)
 
 	b.Run(name, func(b *testing.B) {
@@ -782,11 +782,11 @@ func TestRuntimeJSTracer(t *testing.T) {
 	for i, jsTracer := range jsTracers {
 		for j, tc := range tests {
 			statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-			statedb.SetCode(main, tc.code)
-			statedb.SetCode(address0, calleeCode)
-			statedb.SetCode(address1, calleeCode)
-			statedb.SetCode(address2, calleeCode)
-			statedb.SetCode(address3, calleeCode)
+			statedb.SetCode(main, tc.code, tracing.CodeChangeUnspecified)
+			statedb.SetCode(address0, calleeCode, tracing.CodeChangeUnspecified)
+			statedb.SetCode(address1, calleeCode, tracing.CodeChangeUnspecified)
+			statedb.SetCode(address2, calleeCode, tracing.CodeChangeUnspecified)
+			statedb.SetCode(address3, calleeCode, tracing.CodeChangeUnspecified)
 
 			tracer, err := tracers.DefaultDirectory.New(jsTracer, new(tracers.Context), nil, params.TestChainConfig)
 			if err != nil {

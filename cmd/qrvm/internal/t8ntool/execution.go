@@ -266,7 +266,7 @@ func MakePreState(db qrldb.Database, accounts types.GenesisAlloc) *state.StateDB
 		panic(fmt.Errorf("failed to create initial state: %v", err))
 	}
 	for addr, a := range accounts {
-		statedb.SetCode(addr, a.Code)
+		statedb.SetCode(addr, a.Code, tracing.CodeChangeUnspecified)
 		statedb.SetNonce(addr, a.Nonce, tracing.NonceChangeGenesis)
 		statedb.SetBalance(addr, uint256.MustFromBig(a.Balance), tracing.BalanceIncreaseGenesisBalance)
 		for k, v := range a.Storage {

@@ -17,6 +17,7 @@ import (
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm/runtime"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -344,7 +345,7 @@ func TestFailedPayoutDoesNotConsumeClaim(t *testing.T) {
 	}
 	v := setupVM(t, s)
 	recipient := common.BytesToAddress([]byte{0x99})
-	v.state.SetCode(recipient, common.FromHex("60006000fd"))
+	v.state.SetCode(recipient, common.FromHex("60006000fd"), tracing.CodeChangeUnspecified)
 	sig := signedClaim(t, v, owner, 1, owner.address, recipient)
 	if _, err = v.call(t, "claim", owner.pk, sig, recipient); err == nil {
 		t.Fatal("expected payout failure")
@@ -352,7 +353,7 @@ func TestFailedPayoutDoesNotConsumeClaim(t *testing.T) {
 	if v.value(t, "remaining", AccountID(owner.address)).Sign() == 0 || v.value(t, "usedOTS", AccountID(owner.address), big.NewInt(0)).Bit(1) != 0 {
 		t.Fatal("failed payout consumed claim")
 	}
-	v.state.SetCode(recipient, nil)
+	v.state.SetCode(recipient, nil, tracing.CodeChangeUnspecified)
 	if _, err = v.call(t, "claim", owner.pk, sig, recipient); err != nil {
 		t.Fatal("retry failed", err)
 	}
