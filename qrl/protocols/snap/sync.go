@@ -41,7 +41,6 @@ import (
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
 )
 
 const (
@@ -2574,7 +2573,7 @@ func (s *Syncer) onByteCodes(peer SyncPeer, id uint64, bytecodes [][]byte) error
 
 	// Cross reference the requested bytecodes with the response to find gaps
 	// that the serving node is missing
-	hasher := sha3.NewLegacyKeccak512().(crypto.KeccakState)
+	hasher := crypto.NewKeccak512State()
 	hash := make([]byte, common.Hash512Length)
 
 	codes := make([][]byte, len(req.hashes))
@@ -2822,7 +2821,7 @@ func (s *Syncer) OnTrieNodes(peer SyncPeer, id uint64, trienodes [][]byte) error
 	// Cross reference the requested trienodes with the response to find gaps
 	// that the serving node is missing
 	var (
-		hasher = sha3.NewLegacyKeccak512().(crypto.KeccakState)
+		hasher = crypto.NewKeccak512State()
 		hash   = make([]byte, common.Hash512Length)
 		nodes  = make([][]byte, len(req.hashes))
 		fills  uint64
@@ -2928,7 +2927,7 @@ func (s *Syncer) onHealByteCodes(peer SyncPeer, id uint64, bytecodes [][]byte) e
 
 	// Cross reference the requested bytecodes with the response to find gaps
 	// that the serving node is missing
-	hasher := sha3.NewLegacyKeccak512().(crypto.KeccakState)
+	hasher := crypto.NewKeccak512State()
 	hash := make([]byte, common.Hash512Length)
 
 	codes := make([][]byte, len(req.hashes))
