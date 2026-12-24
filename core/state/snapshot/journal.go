@@ -33,7 +33,12 @@ import (
 	"github.com/theQRL/go-qrl/triedb"
 )
 
-const journalVersion uint64 = 1
+const (
+	journalV0             uint64 = 0 // initial version
+	journalV1             uint64 = 1 // 512-bit storage keys and state hashes
+	journalV2             uint64 = 2 // current version, with destruct flag (in diff layers) removed
+	journalCurrentVersion        = journalV2
+)
 
 // journalGenerator is a disk layer entry containing the generator progress marker.
 type journalGenerator struct {
@@ -109,8 +114,8 @@ func loadAndParseJournal(db qrldb.KeyValueStore, base *diskLayer) (snapshot, jou
 	// is not matched with disk layer; or the it's the legacy-format journal,
 	// etc.), we just discard all diffs and try to recover them later.
 	var current snapshot = base
-	err := iterateJournal(db, func(parent common.Hash512, root common.Hash512, destructSet map[common.Hash512]struct{}, accountData map[common.Hash512][]byte, storageData map[common.Hash512]map[common.Hash512][]byte) error {
-		current = newDiffLayer(current, root, destructSet, accountData, storageData)
+	err := iterateJournal(db, func(parent common.Hash512, root common.Hash512, accountData map[common.Hash512][]byte, storageData map[common.Hash512]map[common.Hash512][]byte) error {
+		current = newDiffLayer(current, root, accountData, storageData)
 		return nil
 	})
 	if err != nil {
@@ -232,16 +237,12 @@ func (dl *diffLayer) Journal(buffer *bytes.Buffer) (common.Hash512, error) {
 	if err := rlp.Encode(buffer, dl.root); err != nil {
 		return common.Hash512{}, err
 	}
-	destructs := make([]journalDestruct, 0, len(dl.destructSet))
-	for hash := range dl.destructSet {
-		destructs = append(destructs, journalDestruct{Hash: hash})
-	}
-	if err := rlp.Encode(buffer, destructs); err != nil {
-		return common.Hash512{}, err
-	}
 	accounts := make([]journalAccount, 0, len(dl.accountData))
 	for hash, blob := range dl.accountData {
-		accounts = append(accounts, journalAccount{Hash: hash, Blob: blob})
+		accounts = append(accounts, journalAccount{
+			Hash: hash,
+			Blob: blob,
+		})
 	}
 	if err := rlp.Encode(buffer, accounts); err != nil {
 		return common.Hash512{}, err
@@ -265,7 +266,7 @@ func (dl *diffLayer) Journal(buffer *bytes.Buffer) (common.Hash512, error) {
 
 // journalCallback is a function which is invoked by iterateJournal, every
 // time a difflayer is loaded from disk.
-type journalCallback = func(parent common.Hash512, root common.Hash512, destructs map[common.Hash512]struct{}, accounts map[common.Hash512][]byte, storage map[common.Hash512]map[common.Hash512][]byte) error
+type journalCallback = func(parent common.Hash512, root common.Hash512, accounts map[common.Hash512][]byte, storage map[common.Hash512]map[common.Hash512][]byte) error
 
 // iterateJournal iterates through the journalled difflayers, loading them from
 // the database, and invoking the callback for each loaded layer.
@@ -286,8 +287,8 @@ func iterateJournal(db qrldb.KeyValueReader, callback journalCallback) error {
 		log.Warn("Failed to resolve the journal version", "error", err)
 		return errors.New("failed to resolve journal version")
 	}
-	if version != journalVersion {
-		log.Warn("Discarded the snapshot journal with wrong version", "required", journalVersion, "got", version)
+	if version != journalV1 && version != journalCurrentVersion {
+		log.Warn("Discarded journal with wrong version", "required", journalCurrentVersion, "got", version)
 		return errors.New("wrong journal version")
 	}
 	// Secondly, resolve the disk layer root, ensure it's continuous
@@ -304,10 +305,8 @@ func iterateJournal(db qrldb.KeyValueReader, callback journalCallback) error {
 	for {
 		var (
 			root        common.Hash512
-			destructs   []journalDestruct
 			accounts    []journalAccount
 			storage     []journalStorage
-			destructSet = make(map[common.Hash512]struct{})
 			accountData = make(map[common.Hash512][]byte)
 			storageData = make(map[common.Hash512]map[common.Hash512][]byte)
 		)
@@ -319,17 +318,32 @@ func iterateJournal(db qrldb.KeyValueReader, callback journalCallback) error {
 			}
 			return fmt.Errorf("load diff root: %v", err)
 		}
-		if err := r.Decode(&destructs); err != nil {
-			return fmt.Errorf("load diff destructs: %v", err)
+		// If a legacy journal is detected, decode the destruct set from the stream.
+		// The destruct set has been deprecated. If the journal contains non-empty
+		// destruct set, then it is deemed incompatible.
+		//
+		// There is no self-destruct, so the destruct set only contains accounts that
+		// were empty at the end of a transaction and accounts that were re-created
+		// by a contract deployment. The set is expected to be nil for most layers.
+		//
+		// This approach minimizes snapshot regeneration for Gqrl nodes upgrading from a
+		// legacy version that are already synced. The workaround can be safely removed
+		// after the next hard fork.
+		if version == journalV1 {
+			var destructs []journalDestruct
+			if err := r.Decode(&destructs); err != nil {
+				return fmt.Errorf("load diff destructs: %v", err)
+			}
+			if len(destructs) > 0 {
+				log.Warn("Incompatible legacy journal detected", "version", journalV1)
+				return fmt.Errorf("incompatible legacy journal detected")
+			}
 		}
 		if err := r.Decode(&accounts); err != nil {
 			return fmt.Errorf("load diff accounts: %v", err)
 		}
 		if err := r.Decode(&storage); err != nil {
 			return fmt.Errorf("load diff storage: %v", err)
-		}
-		for _, entry := range destructs {
-			destructSet[entry.Hash] = struct{}{}
 		}
 		for _, entry := range accounts {
 			if len(entry.Blob) > 0 { // RLP loses nil-ness, but `[]byte{}` is not a valid item, so reinterpret that
@@ -349,7 +363,7 @@ func iterateJournal(db qrldb.KeyValueReader, callback journalCallback) error {
 			}
 			storageData[entry.Hash] = slots
 		}
-		if err := callback(parent, root, destructSet, accountData, storageData); err != nil {
+		if err := callback(parent, root, accountData, storageData); err != nil {
 			return err
 		}
 		parent = root
