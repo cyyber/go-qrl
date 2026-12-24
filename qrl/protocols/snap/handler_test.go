@@ -29,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p"
@@ -159,15 +158,15 @@ func TestServiceGetStorageRangesQueryLimits(t *testing.T) {
 		},
 	}
 	_, blocks, _ := core.GenerateChainWithGenesis(gspec, beacon.NewFaker(), 1, func(int, *core.BlockGen) {})
-	cacheConf := &core.CacheConfig{
-		TrieCleanLimit:      0,
-		TrieDirtyLimit:      0,
-		TrieTimeLimit:       time.Minute,
-		TrieCleanNoPrefetch: true,
-		SnapshotLimit:       16,
-		SnapshotWait:        true,
+	options := &core.BlockChainConfig{
+		TrieCleanLimit: 0,
+		TrieDirtyLimit: 0,
+		TrieTimeLimit:  time.Minute,
+		NoPrefetch:     true,
+		SnapshotLimit:  16,
+		SnapshotWait:   true,
 	}
-	chain, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), cacheConf, gspec, beacon.NewFaker(), vm.Config{}, nil)
+	chain, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), gspec, beacon.NewFaker(), options)
 	if err != nil {
 		t.Fatal(err)
 	}

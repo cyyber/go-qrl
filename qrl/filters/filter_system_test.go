@@ -32,7 +32,6 @@ import (
 	"github.com/theQRL/go-qrl/core/bloombits"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/internal/testutil"
@@ -505,8 +504,9 @@ func TestExceedLogQueryLimit(t *testing.T) {
 	}
 	chain, _ := core.GenerateChain(gspec.Config, gspec.ToBlock(), beacon.NewFaker(), db, 1000, func(i int, gen *core.BlockGen) {})
 
-	var limit uint64 // index all txs
-	bc, err := core.NewBlockChain(db, nil, gspec, beacon.NewFaker(), vm.Config{}, &limit)
+	options := core.DefaultConfig().WithStateScheme(rawdb.HashScheme)
+	options.TxLookupLimit = 0 // index all txs
+	bc, err := core.NewBlockChain(db, gspec, beacon.NewFaker(), options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -790,7 +790,7 @@ func TestTransactionReceiptsSubscription(t *testing.T) {
 	)
 
 	// Insert the blocks into the chain
-	blockchain, err := core.NewBlockChain(db, nil, genesis, beacon.NewFaker(), vm.Config{}, nil)
+	blockchain, err := core.NewBlockChain(db, genesis, beacon.NewFaker(), nil)
 	if err != nil {
 		t.Fatalf("failed to create tester chain: %v", err)
 	}

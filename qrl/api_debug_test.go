@@ -33,7 +33,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
@@ -244,7 +243,7 @@ func TestDebugAPI_ClearTxpool(t *testing.T) {
 	// Initialize backend
 	db := rawdb.NewMemoryDatabase()
 	engine := beacon.NewFaker()
-	chain, _ := core.NewBlockChain(db, nil, testGspec, engine, vm.Config{}, nil)
+	chain, _ := core.NewBlockChain(db, testGspec, engine, nil)
 
 	txconfig := legacypool.DefaultConfig
 	txconfig.Journal = "" // Don't litter the disk with test journals
