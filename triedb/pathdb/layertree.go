@@ -23,7 +23,6 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/trie/trienode"
 )
 
 // layerTree is a group of state layers identified by the state root.
@@ -143,7 +142,7 @@ func (tree *layerTree) len() int {
 }
 
 // add inserts a new layer into the tree if it can be linked to an existing old parent.
-func (tree *layerTree) add(root common.Hash512, parentRoot common.Hash512, block uint64, nodes *trienode.MergedNodeSet, states *StateSetWithOrigin) error {
+func (tree *layerTree) add(root common.Hash512, parentRoot common.Hash512, block uint64, nodes *nodeSetWithOrigin, states *StateSetWithOrigin) error {
 	// Reject noop updates to avoid self-loops. This is a special case that can
 	// happen for proof-of-stake networks where empty blocks don't modify the
 	// state (0 block subsidy).
@@ -167,7 +166,7 @@ func (tree *layerTree) add(root common.Hash512, parentRoot common.Hash512, block
 	if parent == nil {
 		return fmt.Errorf("triedb parent [%#x] layer missing", parentRoot)
 	}
-	l := parent.update(root, parent.stateID()+1, block, newNodeSet(nodes.Flatten()), states)
+	l := parent.update(root, parent.stateID()+1, block, nodes, states)
 
 	tree.lock.Lock()
 	defer tree.lock.Unlock()
