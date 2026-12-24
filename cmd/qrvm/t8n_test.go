@@ -340,6 +340,20 @@ func TestT8nTracing(t *testing.T) {
 			extraArgs:      []string{"--trace"},
 			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.jsonl"},
 		},
+		{
+			base: "./testdata/31",
+			input: t8nInput{
+				"alloc.json", "txs.json", "env.json", "Zond",
+			},
+			extraArgs: []string{"--trace.tracer", `
+{ 
+	result: function(){ 
+		return "hello world"
+	}, 
+	fault: function(){} 
+}`},
+			expectedTraces: []string{"trace-0-0xccbf144b1d29ca4302a3dd34e1e5bcb31b4e46232642efe68cbba2d7c01df8122cc28975edd7d752abce85f51368afafc7b1591e1d64ffb9921982e871e93eb9.json"},
+		},
 	} {
 		args := []string{"t8n"}
 		args = append(args, tc.input.get(tc.base)...)
