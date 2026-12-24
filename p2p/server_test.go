@@ -705,7 +705,8 @@ func TestServerDialWrongID(t *testing.T) {
 // discovery and connects to it. The other server is configured as bootstrap node with
 // its URL.
 func TestServerDiscoveryDial(t *testing.T) {
-	srvA := startRealServer(t, Config{Name: "A"})
+	// Server A finds B as well. It doesn't dial, so B is the one that connects.
+	srvA := startRealServer(t, Config{Name: "A", NoDial: true})
 	defer srvA.Stop()
 
 	bootnode, err := qnode.ParseURL(srvA.Self().URL())
@@ -748,7 +749,7 @@ func TestServerDiscoveryFailure(t *testing.T) {
 	if !strings.Contains(err.Error(), "bad bootstrap node") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if srv.DiscV5 != nil {
+	if srv.discv5 != nil {
 		t.Fatal("discovery is set after failure")
 	}
 	srv.Stop()
