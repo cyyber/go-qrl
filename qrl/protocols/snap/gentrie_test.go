@@ -25,9 +25,9 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/testutil"
 )
 
 type replayer struct {
@@ -169,12 +169,12 @@ func TestPartialGentree(t *testing.T) {
 		for i := 0; i < n; i++ {
 			var val []byte
 			if rand.Intn(3) == 0 {
-				val = testutil.RandBytes(3)
+				val = testrand.Bytes(3)
 			} else {
-				val = testutil.RandBytes(common.Hash512Length)
+				val = testrand.Bytes(common.Hash512Length)
 			}
 			entries = append(entries, &kv{
-				k: testutil.RandBytes(common.Hash512Length),
+				k: testrand.Bytes(common.Hash512Length),
 				v: val,
 			})
 		}
@@ -260,12 +260,12 @@ func TestGentreeDanglingClearing(t *testing.T) {
 		for i := 0; i < n; i++ {
 			var val []byte
 			if rand.Intn(3) == 0 {
-				val = testutil.RandBytes(3)
+				val = testrand.Bytes(3)
 			} else {
-				val = testutil.RandBytes(common.Hash512Length)
+				val = testrand.Bytes(common.Hash512Length)
 			}
 			entries = append(entries, &kv{
-				k: testutil.RandBytes(common.Hash512Length),
+				k: testrand.Bytes(common.Hash512Length),
 				v: val,
 			})
 		}
@@ -300,7 +300,7 @@ func TestGentreeDanglingClearing(t *testing.T) {
 				return
 			}
 			for _, path := range injects {
-				rawdb.WriteAccountTrieNode(db, []byte(path), testutil.RandBytes(common.Hash512Length))
+				rawdb.WriteAccountTrieNode(db, []byte(path), testrand.Bytes(common.Hash512Length))
 			}
 
 			// Build the partial tree with specific range
@@ -364,12 +364,12 @@ func TestFlushPartialTree(t *testing.T) {
 	for i := 0; i < 1024; i++ {
 		var val []byte
 		if rand.Intn(3) == 0 {
-			val = testutil.RandBytes(3)
+			val = testrand.Bytes(3)
 		} else {
-			val = testutil.RandBytes(common.Hash512Length)
+			val = testrand.Bytes(common.Hash512Length)
 		}
 		entries = append(entries, &kv{
-			k: testutil.RandBytes(common.Hash512Length),
+			k: testrand.Bytes(common.Hash512Length),
 			v: val,
 		})
 	}
@@ -448,12 +448,12 @@ func TestBoundSplit(t *testing.T) {
 	for i := 0; i < 1024; i++ {
 		var val []byte
 		if rand.Intn(3) == 0 {
-			val = testutil.RandBytes(3)
+			val = testrand.Bytes(3)
 		} else {
-			val = testutil.RandBytes(common.Hash512Length)
+			val = testrand.Bytes(common.Hash512Length)
 		}
 		entries = append(entries, &kv{
-			k: testutil.RandBytes(common.Hash512Length),
+			k: testrand.Bytes(common.Hash512Length),
 			v: val,
 		})
 	}
@@ -522,12 +522,12 @@ func TestTinyPartialTree(t *testing.T) {
 	for i := 0; i < 1024; i++ {
 		var val []byte
 		if rand.Intn(3) == 0 {
-			val = testutil.RandBytes(3)
+			val = testrand.Bytes(3)
 		} else {
-			val = testutil.RandBytes(common.Hash512Length)
+			val = testrand.Bytes(common.Hash512Length)
 		}
 		entries = append(entries, &kv{
-			k: testutil.RandBytes(common.Hash512Length),
+			k: testrand.Bytes(common.Hash512Length),
 			v: val,
 		})
 	}
@@ -554,8 +554,8 @@ func TestTrieDelete(t *testing.T) {
 	var entries []*kv
 	for i := 0; i < 1024; i++ {
 		entries = append(entries, &kv{
-			k: testutil.RandBytes(common.Hash512Length),
-			v: testutil.RandBytes(common.Hash512Length),
+			k: testrand.Bytes(common.Hash512Length),
+			v: testrand.Bytes(common.Hash512Length),
 		})
 	}
 	slices.SortFunc(entries, (*kv).cmp)
@@ -600,7 +600,7 @@ func TestTrieDelete(t *testing.T) {
 			}
 		}
 		for _, path := range injects {
-			rawdb.WriteAccountTrieNode(db, []byte(path), testutil.RandBytes(common.Hash512Length))
+			rawdb.WriteAccountTrieNode(db, []byte(path), testrand.Bytes(common.Hash512Length))
 		}
 		tr := newPathTrie(common.Hash512{}, false, db, batch)
 		for i := 0; i < len(entries); i++ {
@@ -617,7 +617,7 @@ func TestTrieDelete(t *testing.T) {
 		batch.Write()
 
 		for _, path := range injects {
-			if rawdb.ExistsAccountTrieNode(db, []byte(path)) {
+			if rawdb.HasAccountTrieNode(db, []byte(path)) {
 				t.Fatalf("Unexpected leftover node %v", []byte(path))
 			}
 		}
