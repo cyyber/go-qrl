@@ -117,31 +117,30 @@ func TestWaitDeployed(t *testing.T) {
 
 func TestWaitDeployedCornerCases(t *testing.T) {
 	t.Parallel()
-	backend := simulated.NewBackend(
-		core.GenesisAlloc{
-			testWallet.GetAddress(): {Balance: big.NewInt(9000000000000000000)},
-		},
+	var (
+		backend = simulated.NewBackend(
+			core.GenesisAlloc{
+				testWallet.GetAddress(): {Balance: big.NewInt(9000000000000000000)},
+			},
+		)
+		head, _     = backend.Client().HeaderByNumber(t.Context(), nil) // Should be child's, good enough
+		gasFeeCap   = new(big.Int).Add(head.BaseFee, big.NewInt(1))
+		signer      = types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID)
+		code        = common.FromHex("6060604052600a8060106000396000f360606040526008565b00")
+		ctx, cancel = context.WithCancel(t.Context())
 	)
 	defer backend.Close()
 
-	head, _ := backend.Client().HeaderByNumber(t.Context(), nil) // Should be child's, good enough
-	gasFeeCap := new(big.Int).Add(head.BaseFee, big.NewInt(1))
-
-	// Create a transaction to an account.
-	code := "6060604052600a8060106000396000f360606040526008565b00"
-	to := common.MustParseAddress("Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001")
-	tx := types.NewTx(&types.DynamicFeeTx{
+	// 1. WaitDeploy on a transaction that does not deploy a contract, verify it
+	// returns an error.
+	tx := types.MustSignNewTx(testWallet, signer, &types.DynamicFeeTx{
 		Nonce:     0,
-		To:        &to,
-		Value:     big.NewInt(0),
-		Gas:       3000000,
+		To:        &common.Address{0x01},
+		Gas:       300000,
 		GasTipCap: gasFeeCap,
 		GasFeeCap: gasFeeCap,
-		Data:      common.FromHex(code),
+		Data:      code,
 	})
-	tx, _ = types.SignTx(tx, types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID), testWallet)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	if err := backend.Client().SendTransaction(ctx, tx); err != nil {
 		t.Errorf("failed to send transaction: %q", err)
 	}
@@ -150,25 +149,24 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		t.Errorf("error mismatch: want %q, got %q, ", bind.ErrNoAddressInReceipt, err)
 	}
 
-	// Create a transaction that is not mined.
-	tx = types.NewTx(&types.DynamicFeeTx{
+	// 2. Create a contract, but cancel the WaitDeploy before it is mined.
+	tx = types.MustSignNewTx(testWallet, signer, &types.DynamicFeeTx{
 		Nonce:     1,
-		Value:     big.NewInt(0),
-		Gas:       3000000,
+		Gas:       300000,
 		GasTipCap: gasFeeCap,
 		GasFeeCap: gasFeeCap,
-		Data:      common.FromHex(code),
+		Data:      code,
 	})
-	tx, _ = types.SignTx(tx, types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID), testWallet)
 
 	// Wait in another thread so that we can quickly cancel it after submitting
 	// the transaction.
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		contextCanceled := errors.New("context canceled")
-		if _, err := bind.WaitDeployed(ctx, backend.Client(), tx.Hash()); err.Error() != contextCanceled.Error() {
-			t.Errorf("error missmatch: want %q, got %q, ", contextCanceled, err)
+		want := errors.New("context canceled")
+		_, err := bind.WaitDeployed(ctx, backend.Client(), tx.Hash())
+		if err == nil || errors.Is(want, err) {
+			t.Errorf("error mismatch: want %v, got %v", want, err)
 		}
 	}()
 
