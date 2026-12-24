@@ -34,17 +34,17 @@ func TestDuplicateRootInsertion(t *testing.T) {
 		base = newDiskLayer(common.Hash512{0x1}, 0, db, nil, nil, newBuffer(defaultBufferSize, nil, nil, 0))
 		tr   = newLayerTree(base)
 	)
-	if err := tr.add(common.Hash512{0x2}, common.Hash512{0x1}, 1, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil)); err != nil {
+	if err := tr.add(common.Hash512{0x2}, common.Hash512{0x1}, 1, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil, false)); err != nil {
 		t.Fatalf("failed to add layer: %v", err)
 	}
-	if err := tr.add(common.Hash512{0x3}, common.Hash512{0x2}, 2, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil)); err != nil {
+	if err := tr.add(common.Hash512{0x3}, common.Hash512{0x2}, 2, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil, false)); err != nil {
 		t.Fatalf("failed to add layer: %v", err)
 	}
 	c2 := tr.get(common.Hash512{0x2})
 
 	// A fork block with the same state root as C2; inserting it must not
 	// replace the layer the canonical descendant C3 is built on.
-	if err := tr.add(common.Hash512{0x2}, common.Hash512{0x1}, 1, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil)); err != nil {
+	if err := tr.add(common.Hash512{0x2}, common.Hash512{0x1}, 1, trienode.NewMergedNodeSet(), NewStateSetWithOrigin(nil, nil, nil, nil, false)); err != nil {
 		t.Fatalf("failed to add layer with duplicate root: %v", err)
 	}
 	if n := tr.len(); n != 3 {

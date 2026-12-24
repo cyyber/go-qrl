@@ -234,7 +234,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.SetBalance(common.Address{1}, big.NewInt(999))
-			root, err := s.Commit(1, false)
+			root, err := s.Commit(1, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}

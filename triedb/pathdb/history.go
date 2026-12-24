@@ -68,7 +68,8 @@ const (
 	slotIndexSize    = common.Hash512Length + 5   // The length of encoded slot index
 	historyMetaSize  = 9 + 2*common.Hash512Length // The length of encoded history meta
 
-	stateHistoryVersion = uint8(1) // 512-bit state history structure.
+	stateHistoryV1 = uint8(1) // initial version of 512-bit state history structure
+	stateHistoryV2 = uint8(2) // use the storage slot raw key as the identifier instead of the key hash
 )
 
 // Each state history entry is consisted of five elements:
@@ -169,15 +170,18 @@ func (i *accountIndex) decode(blob []byte) {
 
 // slotIndex describes the metadata belonging to a storage slot.
 type slotIndex struct {
-	hash   common.Hash512 // The hash of slot key
-	length uint8          // The length of storage slot, up to 64 bytes defined in protocol
-	offset uint32         // The offset of item in storage slot data table
+	// the identifier of the storage slot. Specifically
+	// in v1, it's the hash of the raw storage slot key (64 bytes);
+	// in v2, it's the raw storage slot key (64 bytes);
+	id     common.Hash512
+	length uint8  // The length of storage slot, up to 64 bytes defined in protocol
+	offset uint32 // The offset of item in storage slot data table
 }
 
 // encode packs slot index into byte stream.
 func (i *slotIndex) encode() []byte {
 	var buf [slotIndexSize]byte
-	copy(buf[:common.Hash512Length], i.hash.Bytes())
+	copy(buf[:common.Hash512Length], i.id.Bytes())
 	buf[common.Hash512Length] = i.length
 	binary.BigEndian.PutUint32(buf[common.Hash512Length+1:], i.offset)
 	return buf[:]
@@ -185,7 +189,7 @@ func (i *slotIndex) encode() []byte {
 
 // decode unpack slot index from the byte stream.
 func (i *slotIndex) decode(blob []byte) {
-	i.hash = common.BytesToHash512(blob[:common.Hash512Length])
+	i.id = common.BytesToHash512(blob[:common.Hash512Length])
 	i.length = blob[common.Hash512Length]
 	i.offset = binary.BigEndian.Uint32(blob[common.Hash512Length+1:])
 }
@@ -214,7 +218,7 @@ func (m *meta) decode(blob []byte) error {
 		return errors.New("no version tag")
 	}
 	switch blob[0] {
-	case stateHistoryVersion:
+	case stateHistoryV1, stateHistoryV2:
 		if len(blob) != historyMetaSize {
 			return fmt.Errorf("invalid state history meta, len: %d", len(blob))
 		}
@@ -242,7 +246,7 @@ type history struct {
 }
 
 // newHistory constructs the state history object with provided state change set.
-func newHistory(root common.Hash512, parent common.Hash512, block uint64, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte) *history {
+func newHistory(root common.Hash512, parent common.Hash512, block uint64, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte, rawStorageKey bool) *history {
 	var (
 		accountList = maps.Keys(accounts)
 		storageList = make(map[common.Address][]common.Hash512)
@@ -254,9 +258,13 @@ func newHistory(root common.Hash512, parent common.Hash512, block uint64, accoun
 		slices.SortFunc(slist, common.Hash512.Cmp)
 		storageList[addr] = slist
 	}
+	version := stateHistoryV1
+	if rawStorageKey {
+		version = stateHistoryV2
+	}
 	return &history{
 		meta: &meta{
-			version: stateHistoryVersion,
+			version: version,
 			parent:  parent,
 			root:    root,
 			block:   block,
@@ -289,7 +297,7 @@ func (h *history) encode() ([]byte, []byte, []byte, []byte) {
 			// Encode storage slots in order
 			for _, slotHash := range h.storageList[addr] {
 				sIndex := slotIndex{
-					hash:   slotHash,
+					id:     slotHash,
 					length: uint8(len(slots[slotHash])),
 					offset: uint32(len(storageData)),
 				}
@@ -377,7 +385,7 @@ func (r *decoder) readAccount(pos int) (accountIndex, []byte, error) {
 // readStorage parses the storage slots from the byte stream with specified account.
 func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[common.Hash512][]byte, error) {
 	var (
-		last    common.Hash512
+		last    *common.Hash512
 		list    []common.Hash512
 		storage = make(map[common.Hash512][]byte)
 	)
@@ -401,8 +409,10 @@ func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[comm
 		}
 		index.decode(r.storageIndexes[start:end])
 
-		if bytes.Compare(last.Bytes(), index.hash.Bytes()) >= 0 {
-			return nil, nil, errors.New("storage slot is not in order")
+		if last != nil {
+			if bytes.Compare(last.Bytes(), index.id.Bytes()) >= 0 {
+				return nil, nil, fmt.Errorf("storage slot is not in order, last: %x, current: %x", *last, index.id)
+			}
 		}
 		if index.offset != r.lastSlotDataRead {
 			return nil, nil, errors.New("storage data buffer is gapped")
@@ -411,10 +421,10 @@ func (r *decoder) readStorage(accIndex accountIndex) ([]common.Hash512, map[comm
 		if uint32(len(r.storageData)) < sEnd {
 			return nil, nil, errors.New("storage data buffer is corrupted")
 		}
-		storage[index.hash] = r.storageData[r.lastSlotDataRead:sEnd]
-		list = append(list, index.hash)
+		storage[index.id] = r.storageData[r.lastSlotDataRead:sEnd]
+		list = append(list, index.id)
 
-		last = index.hash
+		last = &index.id
 		r.lastSlotIndexRead = end
 		r.lastSlotDataRead = sEnd
 	}
@@ -496,7 +506,7 @@ func writeHistory(writer qrldb.AncientWriter, dl *diffLayer) error {
 	}
 	var (
 		start   = time.Now()
-		history = newHistory(dl.rootHash(), dl.parentLayer().rootHash(), dl.block, dl.states.accountOrigin, dl.states.storageOrigin)
+		history = newHistory(dl.rootHash(), dl.parentLayer().rootHash(), dl.block, dl.states.accountOrigin, dl.states.storageOrigin, dl.states.rawStorageKey)
 	)
 	accountData, storageData, accountIndex, storageIndex := history.encode()
 	dataSize := common.StorageSize(len(accountData) + len(storageData))

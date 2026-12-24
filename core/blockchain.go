@@ -1433,7 +1433,7 @@ func (bc *BlockChain) writeBlockWithState(block *types.Block, receipts []*types.
 		log.Crit("Failed to write block into disk", "err", err)
 	}
 	// Commit all cached state changes into underlying memory database.
-	root, err := statedb.Commit(block.NumberU64(), true)
+	root, err := statedb.Commit(block.NumberU64(), true, true)
 	if err != nil {
 		return err
 	}

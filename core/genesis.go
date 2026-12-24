@@ -151,7 +151,7 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 			statedb.SetState(addr, key, value)
 		}
 	}
-	return statedb.Commit(0, false)
+	return statedb.Commit(0, false, false)
 }
 
 // flush is very similar with deriveHash, but the main difference is
@@ -172,7 +172,7 @@ func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database, blockh
 			statedb.SetState(addr, key, value)
 		}
 	}
-	root, err := statedb.Commit(0, false)
+	root, err := statedb.Commit(0, false, false)
 	if err != nil {
 		return err
 	}

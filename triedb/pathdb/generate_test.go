@@ -56,7 +56,7 @@ func newGenTester() *genTester {
 		db:       db,
 		acctTrie: tr,
 		nodes:    trienode.NewMergedNodeSet(),
-		states:   NewStateSetWithOrigin(nil, nil, nil, nil),
+		states:   NewStateSetWithOrigin(nil, nil, nil, nil, false),
 	}
 }
 
