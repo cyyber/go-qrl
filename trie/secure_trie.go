@@ -233,11 +233,11 @@ func (t *StateTrie) GetKey(shaKey []byte) []byte {
 func (t *StateTrie) Commit(collectLeaf bool) (common.Hash512, *trienode.NodeSet) {
 	// Write all the pre-images to the actual disk database
 	if len(t.secKeyCache) > 0 {
-		preimages := make(map[common.Hash512][]byte)
-		for hk, key := range t.secKeyCache {
-			preimages[common.BytesToHash512([]byte(hk))] = key
-		}
 		if t.preimages != nil {
+			preimages := make(map[common.Hash512][]byte, len(t.secKeyCache))
+			for hk, key := range t.secKeyCache {
+				preimages[common.BytesToHash512([]byte(hk))] = key
+			}
 			t.preimages.InsertPreimage(preimages)
 		}
 		clear(t.secKeyCache)
