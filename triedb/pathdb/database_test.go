@@ -28,10 +28,10 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/memorydb"
 	"github.com/theQRL/go-qrl/rlp"
-	"github.com/theQRL/go-qrl/trie/testutil"
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/trie/triestate"
 )
@@ -48,7 +48,10 @@ func updateTrie(addrHash common.Hash512, root common.Hash512, dirties, cleans ma
 			h.Update(key.Bytes(), val)
 		}
 	}
-	root, nodes, _ := h.Commit(false)
+	root, nodes, err := h.Commit(false)
+	if err != nil {
+		panic(fmt.Errorf("failed to commit hasher, err: %w", err))
+	}
 	return root, nodes
 }
 
@@ -56,7 +59,7 @@ func generateAccount(storageRoot common.Hash512) types.StateAccount {
 	return types.StateAccount{
 		Nonce:    uint64(rand.Intn(100)),
 		Balance:  big.NewInt(rand.Int63()),
-		CodeHash: testutil.RandBytes(32),
+		CodeHash: testrand.Bytes(32),
 		Root:     storageRoot,
 	}
 }
@@ -109,8 +112,8 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{
 			StateHistory:   historyLimit,
-			CleanCacheSize: 256 * 1024,
-			DirtyCacheSize: 256 * 1024,
+			CleanCacheSize: 16 * 1024,
+			DirtyCacheSize: 16 * 1024,
 		})
 		obj = &tester{
 			db:           db,
@@ -121,7 +124,7 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 			snapStorages: make(map[common.Hash512]map[common.Hash512]map[common.Hash512][]byte),
 		}
 	)
-	for i := range 2 * 128 {
+	for i := range 8 {
 		var parent = types.EmptyRootHash
 		if len(obj.roots) != 0 {
 			parent = obj.roots[len(obj.roots)-1]
@@ -154,8 +157,8 @@ func (t *tester) generateStorage(ctx *genctx, addr common.Address) common.Hash51
 		origin   = make(map[common.Hash512][]byte)
 	)
 	for range 10 {
-		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testutil.RandBytes(32)))
-		hash := testutil.RandomHash()
+		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testrand.Bytes(32)))
+		hash := testrand.Hash()
 
 		storage[hash] = v
 		origin[hash] = nil
@@ -183,8 +186,8 @@ func (t *tester) mutateStorage(ctx *genctx, addr common.Address, root common.Has
 		}
 	}
 	for range 3 {
-		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testutil.RandBytes(32)))
-		hash := testutil.RandomHash()
+		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testrand.Bytes(32)))
+		hash := testrand.Hash()
 
 		storage[hash] = v
 		origin[hash] = nil
@@ -231,7 +234,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 		switch op {
 		case createAccountOp:
 			// account creation
-			addr := testutil.RandomAddress()
+			addr := testrand.Address()
 			addrHash := crypto.Keccak512Hash(addr.Bytes())
 			if _, ok := t.accounts[addrHash]; ok {
 				continue
@@ -394,6 +397,12 @@ func (t *tester) bottomIndex() int {
 }
 
 func TestDatabaseRollback(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	// Verify state histories
 	tester := newTester(t, 0)
 	defer tester.release()
@@ -424,6 +433,12 @@ func TestDatabaseRollback(t *testing.T) {
 }
 
 func TestDatabaseRecoverable(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	var (
 		tester = newTester(t, 0)
 		index  = tester.bottomIndex()
@@ -468,6 +483,12 @@ func TestDatabaseRecoverable(t *testing.T) {
 // chain repair Recoverable returned true while Recover returned
 // errDatabaseWaitSync, so setHeadBeyondRoot tripped a log.Crit.
 func TestRecoverableDisabled(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	tester := newTester(t, 0)
 	defer tester.release()
 
@@ -493,6 +514,12 @@ func TestRecoverableDisabled(t *testing.T) {
 }
 
 func TestDisable(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	tester := newTester(t, 0)
 	defer tester.release()
 
@@ -630,6 +657,12 @@ func TestReactivationCrash(t *testing.T) {
 }
 
 func TestCommit(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	tester := newTester(t, 0)
 	defer tester.release()
 
@@ -654,6 +687,12 @@ func TestCommit(t *testing.T) {
 }
 
 func TestJournal(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	tester := newTester(t, 0)
 	defer tester.release()
 
@@ -678,6 +717,12 @@ func TestJournal(t *testing.T) {
 }
 
 func TestCorruptedJournal(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	tester := newTester(t, 0)
 	defer tester.release()
 
@@ -720,6 +765,12 @@ func TestCorruptedJournal(t *testing.T) {
 // truncating the tail histories. This ensures that the ID of the persistent state
 // always falls within the range of [oldest-history-id, latest-history-id].
 func TestTailTruncateHistory(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	tester := newTester(t, 10)
 	defer tester.release()
 
