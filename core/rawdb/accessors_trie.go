@@ -150,7 +150,7 @@ func HasTrieNode(db qrldb.KeyValueReader, owner common.Hash512, path []byte, has
 		if len(blob) == 0 {
 			return false
 		}
-		return crypto.Keccak512Hash(blob) == hash // exists but not match
+		return crypto.Keccak512Hash(blob) == hash // exist and match
 	default:
 		panic(fmt.Sprintf("Unknown scheme %v", scheme))
 	}
@@ -173,7 +173,7 @@ func ReadTrieNode(db qrldb.KeyValueReader, owner common.Hash512, path []byte, ha
 			return nil
 		}
 		if crypto.Keccak512Hash(blob) != hash {
-			return nil // exists but not match
+			return nil // exist but not match
 		}
 		return blob
 	default:
