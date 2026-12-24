@@ -138,7 +138,7 @@ func createMiner(t *testing.T) *Miner {
 	triedb := triedb.NewDatabase(chainDB, nil)
 	faucet := common.MustParseAddress("Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012345")
 	genesis := minerTestGenesisBlock(11_500_000, faucet)
-	chainConfig, _, err := core.SetupGenesisBlock(chainDB, triedb, genesis)
+	chainConfig, _, _, err := core.SetupGenesisBlock(chainDB, triedb, genesis)
 	if err != nil {
 		t.Fatalf("can't create new chain config: %v", err)
 	}

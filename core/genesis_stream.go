@@ -58,10 +58,10 @@ type streamedGenesis struct {
 // filesystem (not tmpfs); an empty value uses the OS temporary directory.
 // Temporary files are removed on return. No chain state is changed until the
 // entire document, state root, and existing genesis compatibility are checked.
-func SetupGenesisBlockFromJSON(db qrldb.Database, triedb *triedb.Database, input io.Reader, workDir string) (*params.ChainConfig, common.Hash512, error) {
+func SetupGenesisBlockFromJSON(db qrldb.Database, triedb *triedb.Database, input io.Reader, workDir string) (*params.ChainConfig, common.Hash512, *params.ConfigCompatError, error) {
 	g, err := prepareGenesisJSON(input, workDir, triedb.Scheme(), triedb.PreimagesEnabled())
 	if err != nil {
-		return nil, common.Hash512{}, err
+		return nil, common.Hash512{}, nil, err
 	}
 	defer g.stream.close()
 	return SetupGenesisBlock(db, triedb, g)
