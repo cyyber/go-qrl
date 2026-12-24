@@ -976,28 +976,1136 @@ func opPush2(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	return nil, nil
 }
 
-// make push instruction function
-func makePush(size uint64, pushByteSize int) executionFunc {
-	return func(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
-		codeLen := len(scope.Contract.Code)
+func opPush3(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+3)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
 
-		startMin := min(int(*pc+1), codeLen)
-
-		endMin := min(startMin+pushByteSize, codeLen)
-
-		integer := new(uint512.Int)
-		scope.Stack.push(integer.SetBytes(common.RightPadBytes(
-			scope.Contract.Code[startMin:endMin], pushByteSize)))
-
-		*pc += size
-		return nil, nil
+	// Missing bytes: 3 - len(pushData)
+	if missing := 3 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
 	}
+	scope.Stack.push(integer)
+	*pc += 3
+	return nil, nil
 }
 
-// make dup instruction function
-func makeDup(size int64) executionFunc {
-	return func(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
-		scope.Stack.dup(int(size))
-		return nil, nil
+func opPush4(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+4)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 4 - len(pushData)
+	if missing := 4 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
 	}
+	scope.Stack.push(integer)
+	*pc += 4
+	return nil, nil
+}
+
+func opPush5(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+5)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 5 - len(pushData)
+	if missing := 5 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 5
+	return nil, nil
+}
+
+func opPush6(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+6)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 6 - len(pushData)
+	if missing := 6 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 6
+	return nil, nil
+}
+
+func opPush7(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+7)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 7 - len(pushData)
+	if missing := 7 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 7
+	return nil, nil
+}
+
+func opPush8(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+8)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 8 - len(pushData)
+	if missing := 8 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 8
+	return nil, nil
+}
+
+func opPush9(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+9)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 9 - len(pushData)
+	if missing := 9 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 9
+	return nil, nil
+}
+
+func opPush10(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+10)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 10 - len(pushData)
+	if missing := 10 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 10
+	return nil, nil
+}
+
+func opPush11(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+11)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 11 - len(pushData)
+	if missing := 11 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 11
+	return nil, nil
+}
+
+func opPush12(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+12)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 12 - len(pushData)
+	if missing := 12 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 12
+	return nil, nil
+}
+
+func opPush13(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+13)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 13 - len(pushData)
+	if missing := 13 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 13
+	return nil, nil
+}
+
+func opPush14(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+14)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 14 - len(pushData)
+	if missing := 14 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 14
+	return nil, nil
+}
+
+func opPush15(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+15)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 15 - len(pushData)
+	if missing := 15 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 15
+	return nil, nil
+}
+
+func opPush16(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+16)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 16 - len(pushData)
+	if missing := 16 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 16
+	return nil, nil
+}
+
+func opPush17(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+17)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 17 - len(pushData)
+	if missing := 17 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 17
+	return nil, nil
+}
+
+func opPush18(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+18)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 18 - len(pushData)
+	if missing := 18 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 18
+	return nil, nil
+}
+
+func opPush19(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+19)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 19 - len(pushData)
+	if missing := 19 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 19
+	return nil, nil
+}
+
+func opPush20(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+20)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 20 - len(pushData)
+	if missing := 20 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 20
+	return nil, nil
+}
+
+func opPush21(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+21)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 21 - len(pushData)
+	if missing := 21 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 21
+	return nil, nil
+}
+
+func opPush22(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+22)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 22 - len(pushData)
+	if missing := 22 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 22
+	return nil, nil
+}
+
+func opPush23(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+23)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 23 - len(pushData)
+	if missing := 23 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 23
+	return nil, nil
+}
+
+func opPush24(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+24)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 24 - len(pushData)
+	if missing := 24 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 24
+	return nil, nil
+}
+
+func opPush25(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+25)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 25 - len(pushData)
+	if missing := 25 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 25
+	return nil, nil
+}
+
+func opPush26(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+26)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 26 - len(pushData)
+	if missing := 26 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 26
+	return nil, nil
+}
+
+func opPush27(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+27)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 27 - len(pushData)
+	if missing := 27 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 27
+	return nil, nil
+}
+
+func opPush28(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+28)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 28 - len(pushData)
+	if missing := 28 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 28
+	return nil, nil
+}
+
+func opPush29(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+29)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 29 - len(pushData)
+	if missing := 29 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 29
+	return nil, nil
+}
+
+func opPush30(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+30)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 30 - len(pushData)
+	if missing := 30 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 30
+	return nil, nil
+}
+
+func opPush31(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+31)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 31 - len(pushData)
+	if missing := 31 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 31
+	return nil, nil
+}
+
+func opPush32(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+32)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 32 - len(pushData)
+	if missing := 32 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 32
+	return nil, nil
+}
+
+func opPush33(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+33)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 33 - len(pushData)
+	if missing := 33 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 33
+	return nil, nil
+}
+
+func opPush34(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+34)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 34 - len(pushData)
+	if missing := 34 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 34
+	return nil, nil
+}
+
+func opPush35(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+35)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 35 - len(pushData)
+	if missing := 35 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 35
+	return nil, nil
+}
+
+func opPush36(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+36)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 36 - len(pushData)
+	if missing := 36 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 36
+	return nil, nil
+}
+
+func opPush37(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+37)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 37 - len(pushData)
+	if missing := 37 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 37
+	return nil, nil
+}
+
+func opPush38(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+38)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 38 - len(pushData)
+	if missing := 38 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 38
+	return nil, nil
+}
+
+func opPush39(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+39)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 39 - len(pushData)
+	if missing := 39 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 39
+	return nil, nil
+}
+
+func opPush40(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+40)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 40 - len(pushData)
+	if missing := 40 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 40
+	return nil, nil
+}
+
+func opPush41(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+41)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 41 - len(pushData)
+	if missing := 41 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 41
+	return nil, nil
+}
+
+func opPush42(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+42)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 42 - len(pushData)
+	if missing := 42 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 42
+	return nil, nil
+}
+
+func opPush43(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+43)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 43 - len(pushData)
+	if missing := 43 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 43
+	return nil, nil
+}
+
+func opPush44(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+44)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 44 - len(pushData)
+	if missing := 44 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 44
+	return nil, nil
+}
+
+func opPush45(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+45)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 45 - len(pushData)
+	if missing := 45 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 45
+	return nil, nil
+}
+
+func opPush46(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+46)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 46 - len(pushData)
+	if missing := 46 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 46
+	return nil, nil
+}
+
+func opPush47(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+47)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 47 - len(pushData)
+	if missing := 47 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 47
+	return nil, nil
+}
+
+func opPush48(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+48)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 48 - len(pushData)
+	if missing := 48 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 48
+	return nil, nil
+}
+
+func opPush49(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+49)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 49 - len(pushData)
+	if missing := 49 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 49
+	return nil, nil
+}
+
+func opPush50(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+50)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 50 - len(pushData)
+	if missing := 50 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 50
+	return nil, nil
+}
+
+func opPush51(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+51)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 51 - len(pushData)
+	if missing := 51 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 51
+	return nil, nil
+}
+
+func opPush52(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+52)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 52 - len(pushData)
+	if missing := 52 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 52
+	return nil, nil
+}
+
+func opPush53(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+53)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 53 - len(pushData)
+	if missing := 53 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 53
+	return nil, nil
+}
+
+func opPush54(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+54)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 54 - len(pushData)
+	if missing := 54 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 54
+	return nil, nil
+}
+
+func opPush55(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+55)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 55 - len(pushData)
+	if missing := 55 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 55
+	return nil, nil
+}
+
+func opPush56(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+56)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 56 - len(pushData)
+	if missing := 56 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 56
+	return nil, nil
+}
+
+func opPush57(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+57)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 57 - len(pushData)
+	if missing := 57 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 57
+	return nil, nil
+}
+
+func opPush58(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+58)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 58 - len(pushData)
+	if missing := 58 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 58
+	return nil, nil
+}
+
+func opPush59(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+59)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 59 - len(pushData)
+	if missing := 59 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 59
+	return nil, nil
+}
+
+func opPush60(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+60)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 60 - len(pushData)
+	if missing := 60 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 60
+	return nil, nil
+}
+
+func opPush61(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+61)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 61 - len(pushData)
+	if missing := 61 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 61
+	return nil, nil
+}
+
+func opPush62(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+62)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 62 - len(pushData)
+	if missing := 62 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 62
+	return nil, nil
+}
+
+func opPush63(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+63)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 63 - len(pushData)
+	if missing := 63 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 63
+	return nil, nil
+}
+
+func opPush64(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	var (
+		codeLen = len(scope.Contract.Code)
+		start   = min(codeLen, int(*pc+1))
+		end     = min(codeLen, start+64)
+	)
+	integer := new(uint512.Int).SetBytes(scope.Contract.Code[start:end])
+
+	// Missing bytes: 64 - len(pushData)
+	if missing := 64 - (end - start); missing > 0 {
+		integer.Lsh(integer, uint(8*missing))
+	}
+	scope.Stack.push(integer)
+	*pc += 64
+	return nil, nil
+}
+
+func opDup1(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(1)
+	return nil, nil
+}
+
+func opDup2(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(2)
+	return nil, nil
+}
+
+func opDup3(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(3)
+	return nil, nil
+}
+
+func opDup4(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(4)
+	return nil, nil
+}
+
+func opDup5(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(5)
+	return nil, nil
+}
+
+func opDup6(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(6)
+	return nil, nil
+}
+
+func opDup7(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(7)
+	return nil, nil
+}
+
+func opDup8(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(8)
+	return nil, nil
+}
+
+func opDup9(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(9)
+	return nil, nil
+}
+
+func opDup10(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(10)
+	return nil, nil
+}
+
+func opDup11(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(11)
+	return nil, nil
+}
+
+func opDup12(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(12)
+	return nil, nil
+}
+
+func opDup13(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(13)
+	return nil, nil
+}
+
+func opDup14(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(14)
+	return nil, nil
+}
+
+func opDup15(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(15)
+	return nil, nil
+}
+
+func opDup16(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.dup(16)
+	return nil, nil
 }

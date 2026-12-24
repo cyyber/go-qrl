@@ -141,6 +141,14 @@ compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/txfetcher \
   Fuzz fuzzTxfetcher \
   $repo/tests/fuzzers/txfetcher/txfetcher_test.go
 
+compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/qrvm \
+  FuzzCode fuzzQrvmCode \
+  $repo/tests/fuzzers/qrvm/qrvm_test.go
+
+compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/qrvm \
+  FuzzDeepStack fuzzQrvmDeepStack \
+  $repo/tests/fuzzers/qrvm/qrvm_test.go
+
 compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/secp256k1 \
   Fuzz fuzzSecp256k1\
   $repo/tests/fuzzers/secp256k1/secp_test.go
