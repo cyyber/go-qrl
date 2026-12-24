@@ -24,6 +24,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/history"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/miner"
 	"github.com/theQRL/go-qrl/params"
@@ -43,7 +44,7 @@ var FullNodeGPO = gasprice.Config{
 
 // Defaults contains default settings for use on the QRL main net.
 var Defaults = Config{
-	HistoryMode:         AllHistory,
+	HistoryMode:         history.KeepAll,
 	SyncMode:            downloader.SnapSync,
 	NetworkId:           1,
 	TransactionHistory:  2350000,
@@ -82,7 +83,7 @@ type Config struct {
 	SyncMode  downloader.SyncMode
 
 	// HistoryMode configures chain history retention.
-	HistoryMode HistoryMode
+	HistoryMode history.HistoryMode
 
 	// This can be set to list of qnrtree:// URLs which will be queried for
 	// for nodes to connect to.

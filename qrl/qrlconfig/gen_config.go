@@ -7,6 +7,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/history"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/miner"
 	"github.com/theQRL/go-qrl/qrl/downloader"
@@ -19,7 +20,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		Genesis                 *core.Genesis `toml:",omitempty"`
 		NetworkId               uint64
 		SyncMode                downloader.SyncMode
-		HistoryMode             HistoryMode
+		HistoryMode             history.HistoryMode
 		QRLDiscoveryURLs        []string
 		SnapDiscoveryURLs       []string
 		NoPruning               bool
@@ -97,7 +98,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		Genesis                 *core.Genesis `toml:",omitempty"`
 		NetworkId               *uint64
 		SyncMode                *downloader.SyncMode
-		HistoryMode             *HistoryMode
+		HistoryMode             *history.HistoryMode
 		QRLDiscoveryURLs        []string
 		SnapDiscoveryURLs       []string
 		NoPruning               *bool
