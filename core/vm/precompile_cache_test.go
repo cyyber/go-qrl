@@ -18,9 +18,13 @@ package vm
 
 import (
 	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
@@ -28,52 +32,247 @@ import (
 	"github.com/theQRL/go-qrl/common"
 )
 
-// cacheProbeInputs returns the inputs the cached and the uncached precompiles
-// are compared on: every test vector, which is where the succeeding cases are,
-// variants of each that are cut, extended or corrupted, and plain inputs of the
-// lengths around the limits of the precompiles and of the cache.
-func cacheProbeInputs(t *testing.T) [][]byte {
-	t.Helper()
+// probeGasLimit is a generous stand-in for the block gas limit, bounding the
+// probe corpus to invocations the QRVM could actually pay to run.
+const probeGasLimit = 1 << 30
 
-	rng := rand.New(rand.NewSource(1))
-	inputs := [][]byte{nil, {}}
-	for _, n := range []int{1, 31, 32, 63, 64, 65, 96, 128, 1024, 7295, 7355,
-		maxCacheablePrecompileInput - 1, maxCacheablePrecompileInput, maxCacheablePrecompileInput + 1} {
+// cacheProbeInputs builds inputs that stress normalization: the lengths each
+// precompile cares about, either side of them, zero padded and non-zero padded
+// variants, and a few random ones.
+//
+// Random bytes alone are not enough. They fail every signature and curve check,
+// so a precompile whose failure path returns one fixed value looks consistent
+// no matter how badly its inputs are merged. The corpus therefore also carries
+// every input from testdata, which is where the succeeding cases live, and pads
+// each of them so a valid call and its padded form can be caught colliding.
+func cacheProbeInputs(t *testing.T, rng *rand.Rand) [][]byte {
+	lengths := []int{0, 1, 31, 32, 63, 64, 65, 70, 71, 95, 96, 97, 127, 128, 129, 160, 161,
+		255, 256, 257, 512, 1920, 4096, 7283, 7284, 7285, 7354, 7355, 7356, 8192, 8193}
+
+	var inputs [][]byte
+	for _, n := range lengths {
+		inputs = append(inputs, make([]byte, n)) // all zero
+
 		filled := make([]byte, n)
 		rng.Read(filled)
-		inputs = append(inputs, make([]byte, n), filled)
-	}
-	for _, name := range []string{"depositroot", "mldsa87_verify", "modexp", "xmss_verify"} {
-		tests, err := loadJson(name)
-		if err != nil {
-			t.Fatal(err)
+		inputs = append(inputs, filled)
+
+		// A short body followed by zeros, which normalization is allowed to
+		// drop, and by non-zeros, which it is not unless unread.
+		if n >= 64 {
+			zeroTail := make([]byte, n)
+			copy(zeroTail, filled[:32])
+			inputs = append(inputs, zeroTail)
+
+			oneTail := make([]byte, n)
+			copy(oneTail, filled[:32])
+			for i := 32; i < n; i++ {
+				oneTail[i] = 1
+			}
+			inputs = append(inputs, oneTail)
 		}
-		for _, test := range tests {
-			input := common.Hex2Bytes(test.Input)
-			inputs = append(inputs, input, append(common.CopyBytes(input), 0), append(common.CopyBytes(input), 1))
-			if len(input) > 0 {
-				corrupted := common.CopyBytes(input)
-				corrupted[len(corrupted)/2] ^= 1
-				inputs = append(inputs, input[:len(input)-1], corrupted)
+	}
+	for _, fixture := range precompileFixtureInputs(t) {
+		inputs = append(inputs, fixture)
+		for _, extra := range []int{1, 64, 512} {
+			padded := make([]byte, len(fixture)+extra)
+			copy(padded, fixture)
+			inputs = append(inputs, padded)
+
+			nonzero := make([]byte, len(fixture)+extra)
+			copy(nonzero, fixture)
+			for i := len(fixture); i < len(nonzero); i++ {
+				nonzero[i] = 0xff
+			}
+			inputs = append(inputs, nonzero)
+		}
+	}
+	return inputs
+}
+
+// precompileFixtureInputs reads every precompile test vector on disk. These are
+// the inputs that actually exercise success paths.
+func precompileFixtureInputs(t *testing.T) [][]byte {
+	t.Helper()
+
+	entries, err := os.ReadDir("testdata/precompiles")
+	if err != nil {
+		t.Fatalf("reading precompile fixtures: %v", err)
+	}
+	var inputs [][]byte
+	for _, entry := range entries {
+		if filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		blob, err := os.ReadFile(filepath.Join("testdata/precompiles", entry.Name()))
+		if err != nil {
+			t.Fatalf("reading %s: %v", entry.Name(), err)
+		}
+		var cases []struct{ Input string }
+		if err := json.Unmarshal(blob, &cases); err != nil {
+			t.Fatalf("parsing %s: %v", entry.Name(), err)
+		}
+		for _, c := range cases {
+			if in, err := hex.DecodeString(c.Input); err == nil && len(in) <= maxCacheablePrecompileInput {
+				inputs = append(inputs, in)
 			}
 		}
 	}
-	// Lengths beyond the limit of modexp, which is an error and not a result.
-	long := make([]byte, 96)
-	long[30] = 0xff
-	return append(inputs, long)
+	if len(inputs) == 0 {
+		t.Fatal("no precompile fixtures found")
+	}
+	return inputs
+}
+
+// TestPrecompileCacheNormalizationSound is the load bearing test of the cache:
+// two inputs that normalize to the same key are served the same entry, so they
+// must run to the same result. A violation here is a consensus bug, not a
+// performance one.
+func TestPrecompileCacheNormalizationSound(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	inputs := cacheProbeInputs(t, rng)
+
+	for addr, p := range *activePrecompiledContracts() {
+		type outcome struct {
+			input  []byte
+			output []byte
+			err    error
+		}
+		seen := make(map[string]outcome)
+		for _, in := range inputs {
+			// Skip what the QRVM could never reach. A random modexp header
+			// declares operands nobody can pay for, and RunPrecompiledContract
+			// charges before it runs, so Run never sees them.
+			if p.RequiredGas(in) > probeGasLimit {
+				continue
+			}
+			key, ok := precompileCacheKey(p, in)
+			if !ok {
+				continue
+			}
+			output, err := p.Run(in)
+			prev, dup := seen[string(key)]
+			if !dup {
+				seen[string(key)] = outcome{in, output, err}
+				continue
+			}
+			if !bytes.Equal(output, prev.output) || !errEqual(err, prev.err) {
+				t.Errorf("%T (%x): inputs %x and %x share key %x but run differently:\n  %x / %v\n  %x / %v",
+					p, addr, prev.input, in, key, prev.output, prev.err, output, err)
+			}
+		}
+	}
+}
+
+// TestPrecompileCacheNormalizationCollapsesPadding checks the other direction
+// for the precompiles that read a fixed prefix: padding must land on the entry
+// the unpadded call already made, otherwise every padded call mints its own.
+func TestPrecompileCacheNormalizationCollapsesPadding(t *testing.T) {
+	rng := rand.New(rand.NewSource(2))
+	for _, tc := range []struct {
+		name  string
+		p     PrecompiledContract
+		read  int
+		valid int
+	}{
+		{"depositroot", &depositroot{}, depositInputLength, depositInputLength},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := make([]byte, tc.valid)
+			rng.Read(body)
+
+			want, ok := precompileCacheKey(tc.p, body)
+			if !ok {
+				t.Fatal("unpadded input is not cacheable")
+			}
+			for _, n := range []int{tc.read + 1, maxCacheablePrecompileInput, maxCacheablePrecompileInput * 2} {
+				padded := make([]byte, n)
+				copy(padded, body)
+				got, ok := precompileCacheKey(tc.p, padded)
+				if !ok {
+					t.Errorf("input padded to %d is not cacheable", n)
+					continue
+				}
+				if !bytes.Equal(got, want) {
+					t.Errorf("padding to %d changed the key: %x != %x", n, got, want)
+				}
+			}
+		})
+	}
+	// modexp declares its own operand lengths, so padding past them collapses
+	// too even though the read length is not a constant.
+	modexp := &bigModExp{}
+	header := make([]byte, modExpHeaderLength)
+	header[31], header[63], header[95] = 1, 1, 1 // one byte each of base, exp, mod
+	body := append(append([]byte{}, header...), 2, 3, 5)
+
+	want, ok := precompileCacheKey(modexp, body)
+	if !ok {
+		t.Fatal("modexp body is not cacheable")
+	}
+	padded := make([]byte, 4096)
+	copy(padded, body)
+	got, ok := precompileCacheKey(modexp, padded)
+	if !ok {
+		t.Fatal("padded modexp is not cacheable")
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("modexp padding changed the key: %x != %x", got, want)
+	}
+}
+
+// TestPrecompileCacheOptIn asserts that caching is opt in, so a new precompile
+// cannot be enrolled by accident before anyone has checked that its output is a
+// pure function of its input.
+func TestPrecompileCacheOptIn(t *testing.T) {
+	if _, ok := precompileCacheKey(&undeclaredPrecompile{}, nil); ok {
+		t.Fatal("a precompile that does not implement CacheablePrecompile is cacheable")
+	}
+}
+
+// TestPrecompileCacheHit runs a precompile twice through the cache and asserts
+// the served result matches the computed one, gas included.
+func TestPrecompileCacheHit(t *testing.T) {
+	var (
+		cache = NewPrecompileCache()
+		addr  = common.BytesToAddress([]byte{1})
+		p     = PrecompiledContractsZond[addr]
+		input = make([]byte, 192)
+	)
+	gasCost := p.RequiredGas(input)
+	key, ok := precompileCacheKey(p, input)
+	if !ok {
+		t.Fatalf("%T is not cacheable, pick a different fixture", p)
+	}
+	want, wantGas, wantErr := RunPrecompiledContract(p, addr, input, gasCost, cache)
+	got, gotGas, gotErr := RunPrecompiledContract(p, addr, input, gasCost, cache)
+	if !bytes.Equal(got, want) {
+		t.Errorf("cached output %x, computed %x", got, want)
+	}
+	if gotGas != wantGas {
+		t.Errorf("cached gas %v, computed %v", gotGas, wantGas)
+	}
+	if gotErr != wantErr {
+		t.Errorf("cached error %v, computed %v", gotErr, wantErr)
+	}
+	// Prove the second call was served rather than recomputed, the assertions
+	// above would also pass if the cache never stored anything.
+	scope := precompileCacheScope{activePrecompiledContracts(), addr}
+	if _, ok := cache.load(scope, key); !ok {
+		t.Error("result was not stored under its key")
+	}
 }
 
 // Tests that a precompile call has the same output, gas and error without the
 // cache, when it fills the cache and when it is served from it, and that the
 // cache is unaffected by callers changing their input and output buffers.
 func TestPrecompileCacheEquivalence(t *testing.T) {
-	inputs := cacheProbeInputs(t)
+	inputs := cacheProbeInputs(t, rand.New(rand.NewSource(3)))
 	for addr, p := range *activePrecompiledContracts() {
 		cache := NewPrecompileCache()
 		for i, input := range inputs {
 			cost := p.RequiredGas(input)
-			if cost > 1<<30 {
+			if cost > probeGasLimit {
 				continue // a block can't pay for it
 			}
 			for _, gas := range []uint64{0, cost - 1, cost, cost + 12345} {
@@ -106,38 +305,11 @@ func TestPrecompileCacheEquivalence(t *testing.T) {
 	}
 }
 
-// Tests which precompiles are cached. A precompile is cached unless it opts out,
-// so this makes adding one a decision: its output has to be a pure function of
-// its input, and it has to be much slower than hashing the input for the key.
-func TestPrecompileCacheable(t *testing.T) {
-	want := map[common.Address]bool{
-		common.BytesToAddress([]byte{1}): true,  // depositroot
-		common.BytesToAddress([]byte{2}): false, // sha256hash
-		common.BytesToAddress([]byte{3}): true,  // mldsa87Verify
-		common.BytesToAddress([]byte{4}): false, // dataCopy
-		common.BytesToAddress([]byte{5}): true,  // bigModExp
-		common.BytesToAddress([]byte{6}): false, // shake256hash
-		common.BytesToAddress([]byte{7}): true,  // xmssVerify
-		common.BytesToAddress([]byte{8}): false, // sha512hash
-	}
-	set := *activePrecompiledContracts()
-	if len(set) != len(want) {
-		t.Fatalf("have %d precompiles, want %d", len(set), len(want))
-	}
-	for addr, p := range set {
-		if have := cacheablePrecompile(p, nil); have != want[addr] {
-			t.Errorf("precompile %x: cacheable %v, want %v", addr.Big(), have, want[addr])
-		}
-		if cacheablePrecompile(p, make([]byte, maxCacheablePrecompileInput+1)) {
-			t.Errorf("precompile %x: oversized input is cacheable", addr.Big())
-		}
-	}
-}
-
 // countingPrecompile returns the number of times it ran, or an error if the
 // input is empty.
 type countingPrecompile struct{ runs byte }
 
+func (p *countingPrecompile) Cacheable() bool           { return true }
 func (p *countingPrecompile) RequiredGas([]byte) uint64 { return 1 }
 func (p *countingPrecompile) Run(input []byte) ([]byte, error) {
 	p.runs++
@@ -171,12 +343,12 @@ func TestPrecompileCacheKey(t *testing.T) {
 	run(addrA, []byte{1}, 1)
 
 	// Another set, as a fork would bring, starts without results.
-	key := precompileCacheKey(addrA, []byte{1})
-	if _, ok := cache.load(activePrecompiledContracts(), addrA, key); !ok {
+	key, _ := precompileCacheKey(p, []byte{1})
+	if _, ok := cache.load(precompileCacheScope{activePrecompiledContracts(), addrA}, key); !ok {
 		t.Fatal("result is missing in the active set")
 	}
 	fork := PrecompiledContracts{addrA: p}
-	if _, ok := cache.load(&fork, addrA, key); ok {
+	if _, ok := cache.load(precompileCacheScope{&fork, addrA}, key); ok {
 		t.Fatal("result is served across precompile sets")
 	}
 	// Errors are returned again by running the precompile again.
@@ -258,8 +430,8 @@ func TestPrecompileCacheQRVM(t *testing.T) {
 	for addr, name := range fixtures {
 		tests, _ := loadJson(name)
 		address := common.BytesToAddress([]byte{addr})
-		key := precompileCacheKey(address, common.Hex2Bytes(tests[0].Input))
-		if _, ok := cache.load(activePrecompiledContracts(), address, key); !ok {
+		key, _ := precompileCacheKey(allPrecompiles[address], common.Hex2Bytes(tests[0].Input))
+		if _, ok := cache.load(precompileCacheScope{activePrecompiledContracts(), address}, key); !ok {
 			t.Errorf("result of %s was not cached", name)
 		}
 	}
@@ -296,70 +468,127 @@ func TestPrecompileCacheConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
-// BenchmarkPrecompileCache compares running a precompile with serving it from
-// the cache, and with looking it up in vain before running it. It is what the
-// choice of the cached precompiles is based on.
-func BenchmarkPrecompileCache(b *testing.B) {
-	bench := func(name string, addr byte, input []byte) {
-		address := common.BytesToAddress([]byte{addr})
-		p := (*activePrecompiledContracts())[address]
-		gas := p.RequiredGas(input)
+func errEqual(a, b error) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Error() == b.Error()
+}
 
-		// Look up precompiles that opted out like the cached ones, to have
-		// something to compare them on.
-		set, key := activePrecompiledContracts(), precompileCacheKey(address, input)
-		output, err := p.Run(input)
-		if err != nil {
-			b.Fatal(err)
-		}
-		cache := NewPrecompileCache()
-		cache.store(set, address, key, output)
+// undeclaredPrecompile stands in for a precompile added without a caching
+// decision.
+type undeclaredPrecompile struct{}
 
-		b.Run(name+"/run", func(b *testing.B) {
-			for b.Loop() {
-				RunPrecompiledContract(p, address, input, gas, nil)
-			}
-		})
-		b.Run(name+"/hit", func(b *testing.B) {
-			for b.Loop() {
-				p.RequiredGas(input)
-				cache.load(set, address, precompileCacheKey(address, input))
-			}
-		})
-		b.Run(name+"/miss", func(b *testing.B) {
-			empty := NewPrecompileCache()
-			for b.Loop() {
-				p.RequiredGas(input)
-				key := precompileCacheKey(address, input)
-				empty.load(set, address, key)
-				output, _ := p.Run(input)
-				cache.store(set, address, key, output)
-			}
-		})
-	}
-	for _, f := range []struct {
-		name string
-		addr byte
-	}{{"depositroot", 1}, {"mldsa87_verify", 3}, {"xmss_verify", 7}} {
-		tests, err := loadJson(f.name)
+func (c *undeclaredPrecompile) RequiredGas([]byte) uint64  { return 0 }
+func (c *undeclaredPrecompile) Run([]byte) ([]byte, error) { return nil, nil }
+
+// precompileCacheSynthetic lists the precompiles with no test vectors on disk,
+// benchmarked on generated inputs instead.
+var precompileCacheSynthetic = []struct{ name, addr string }{
+	{"SHA256", "02"}, {"ID", "04"}, {"SHAKE256", "06"}, {"SHA512", "08"},
+}
+
+// precompileCacheFixtures maps a testdata fixture to the address its precompile
+// sits at in allPrecompiles.
+var precompileCacheFixtures = []struct{ fixture, addr string }{
+	{"depositroot", "01"}, {"mldsa87_verify", "03"}, {"modexp", "05"}, {"xmss_verify", "07"},
+}
+
+// BenchmarkPrecompileCacheHitVsRun compares serving a warm entry against just
+// running the precompile, over the real test vectors. It is the evidence for
+// which precompiles opt in: caching only belongs where the hit is the cheaper
+// path, and for sha256 that margin is thin enough to be worth
+// rechecking on the machine you care about. Run it with -count and read
+// medians, the first case measured absorbs the warm-up.
+func BenchmarkPrecompileCacheHitVsRun(b *testing.B) {
+	set := activePrecompiledContracts()
+
+	for _, bench := range precompileCacheFixtures {
+		tests, err := loadJson(bench.fixture)
 		if err != nil {
-			b.Fatal(err)
+			b.Fatalf("%s: %v", bench.fixture, err)
 		}
-		bench(f.name, f.addr, common.Hex2Bytes(tests[0].Input))
-	}
-	tests, err := loadJson("modexp")
-	if err != nil {
-		b.Fatal(err)
-	}
-	for _, test := range tests {
-		if test.Name == "nagydani-1-square" || test.Name == "nagydani-5-pow0x10001" {
-			bench("modexp-"+test.Name, 5, common.Hex2Bytes(test.Input))
+		addr := common.MustParseAddress(precompileAddress(bench.addr))
+		p := allPrecompiles[addr]
+		for _, tc := range tests {
+			if tc.NoBenchmark {
+				continue
+			}
+			in := common.Hex2Bytes(tc.Input)
+			key, ok := precompileCacheKey(p, in)
+			if !ok || p.RequiredGas(in) > probeGasLimit {
+				continue
+			}
+			out, err := p.Run(in)
+			if err != nil {
+				continue // errors are never cached, there is no hit to measure
+			}
+			cache := NewPrecompileCache()
+			scope := precompileCacheScope{set, addr}
+			cache.store(scope, key, out)
+
+			label := fmt.Sprintf("%s/%s/len=%d", bench.fixture, tc.Name, len(in))
+			b.Run(label+"/hit", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					k, _ := precompileCacheKey(p, in)
+					cache.load(scope, k)
+				}
+			})
+			b.Run(label+"/run", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					p.Run(in)
+				}
+			})
 		}
 	}
-	for _, size := range []int{64, 1024, 8192} {
-		bench(fmt.Sprintf("sha256-%d", size), 2, make([]byte, size))
-		bench(fmt.Sprintf("identity-%d", size), 4, make([]byte, size))
-		bench(fmt.Sprintf("shake256-%d", size), 6, make([]byte, size))
-		bench(fmt.Sprintf("sha512-%d", size), 8, make([]byte, size))
+}
+
+// BenchmarkPrecompileCacheSynthetic covers the precompiles that ship no test
+// vectors, which are also the ones whose caching decision is closest. Their
+// cost scales with input length rather than varying per vector, so synthetic
+// inputs of a few sizes say more here than a fixture corpus would.
+func BenchmarkPrecompileCacheSynthetic(b *testing.B) {
+	set := activePrecompiledContracts()
+
+	for _, tc := range precompileCacheSynthetic {
+		addr := common.MustParseAddress(precompileAddress(tc.addr))
+		p := allPrecompiles[addr]
+		for _, n := range []int{32, 128, 1024, 8192} {
+			in := make([]byte, n)
+			for i := range in {
+				in[i] = byte(i)
+			}
+			out, err := p.Run(in)
+			if err != nil {
+				continue
+			}
+			var (
+				scope = precompileCacheScope{set, addr}
+				cache = NewPrecompileCache()
+			)
+			label := fmt.Sprintf("%s/len=%d", tc.name, n)
+
+			// Only the precompiles that opt in get a hit measured, going through
+			// the same path RunPrecompiledContract does. For the one that does
+			// not, its run cost against the lookups below is the whole argument.
+			if key, ok := precompileCacheKey(p, in); ok && len(out) <= maxCacheablePrecompileOutput {
+				cache.store(scope, key, out)
+				b.Run(label+"/hit", func(b *testing.B) {
+					b.ReportAllocs()
+					for b.Loop() {
+						k, _ := precompileCacheKey(p, in)
+						cache.load(scope, k)
+					}
+				})
+			}
+			b.Run(label+"/run", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					p.Run(in)
+				}
+			})
+		}
 	}
 }
