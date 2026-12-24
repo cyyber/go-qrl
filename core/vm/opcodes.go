@@ -197,7 +197,7 @@ const (
 
 // 0xa0 range - dups.
 const (
-	DUP1 = 0xa0 + iota
+	DUP1 OpCode = 0xa0 + iota
 	DUP2
 	DUP3
 	DUP4
@@ -217,7 +217,7 @@ const (
 
 // 0xb0 range - swaps.
 const (
-	SWAP1 = 0xb0 + iota
+	SWAP1 OpCode = 0xb0 + iota
 	SWAP2
 	SWAP3
 	SWAP4
