@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/big"
 	"runtime"
+	"time"
 
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common"
@@ -55,6 +56,22 @@ import (
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/rpc"
 	gqrlversion "github.com/theQRL/go-qrl/version"
+)
+
+const (
+	// This is the fairness knob for the discovery mixer. When looking for peers, we'll
+	// wait this long for a single source of candidates before moving on and trying other
+	// sources. If this timeout expires, the source will be skipped in this round, but it
+	// will continue to fetch in the background and will have a chance with a new timeout
+	// in the next rounds, giving it overall more time but a proportionally smaller share.
+	// We expect a normal source to produce ~10 candidates per second.
+	discmixTimeout = 100 * time.Millisecond
+
+	// discoveryPrefetchBuffer is the number of peers to pre-fetch from a discovery
+	// source. It is useful to avoid the negative effects of potential longer timeouts
+	// in the discovery, keeping dial progress while waiting for the next batch of
+	// candidates.
+	discoveryPrefetchBuffer = 32
 )
 
 // QRL implements the QRL full node service.
@@ -156,7 +173,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		bloomRequests:     make(chan chan *bloombits.Retrieval),
 		bloomIndexer:      core.NewBloomIndexer(chainDb, params.BloomBitsBlocks, params.BloomConfirms),
 		p2pServer:         stack.Server(),
-		discmix:           qnode.NewFairMix(0),
+		discmix:           qnode.NewFairMix(discmixTimeout),
 		shutdownTracker:   shutdowncheck.NewShutdownTracker(chainDb),
 	}
 	bcVersion := rawdb.ReadDatabaseVersion(chainDb)
@@ -364,6 +381,7 @@ func (s *QRL) setupDiscovery() error {
 	if s.p2pServer.DiscV5 != nil {
 		filter := qrl.NewNodeFilter(s.blockchain)
 		iter := qnode.Filter(s.p2pServer.DiscV5.RandomNodes(), filter)
+		iter = qnode.NewBufferIter(iter, discoveryPrefetchBuffer)
 		s.discmix.AddSource(iter)
 	}
 
