@@ -212,7 +212,7 @@ func (qc *Client) SubscribePendingTransactions(ctx context.Context, ch chan<- co
 // and returns them as a JSON object.
 func (qc *Client) TraceTransaction(ctx context.Context, hash common.Hash512, config *tracers.TraceConfig) (any, error) {
 	var result any
-	err := qc.c.CallContext(ctx, &result, "debug_traceTransaction", hash.Hex(), config)
+	err := qc.c.CallContext(ctx, &result, "debug_traceTransaction", hash, config)
 	if err != nil {
 		return nil, err
 	}
