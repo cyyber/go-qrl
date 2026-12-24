@@ -17,12 +17,11 @@
 package qrlapi
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/theQRL/go-qrl/accounts/abi"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/vm"
 )
 
 // revertError is an API error that encompasses a QRVM revert with JSON error
@@ -44,15 +43,16 @@ func (e *revertError) ErrorData() any {
 }
 
 // newRevertError creates a revertError instance with the provided revert data.
-func newRevertError(result *core.ExecutionResult) *revertError {
-	reason, errUnpack := abi.UnpackRevert(result.Revert())
-	err := errors.New("execution reverted")
+func newRevertError(revert []byte) *revertError {
+	err := vm.ErrExecutionReverted
+
+	reason, errUnpack := abi.UnpackRevert(revert)
 	if errUnpack == nil {
-		err = fmt.Errorf("execution reverted: %v", reason)
+		err = fmt.Errorf("%w: %v", vm.ErrExecutionReverted, reason)
 	}
 	return &revertError{
 		error:  err,
-		reason: hexutil.Encode(result.Revert()),
+		reason: hexutil.Encode(revert),
 	}
 }
 
