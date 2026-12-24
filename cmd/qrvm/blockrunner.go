@@ -82,7 +82,7 @@ func blockTestCmd(ctx *cli.Context) error {
 			continue
 		}
 		test := tests[name]
-		if err := test.Run(false, rawdb.HashScheme, tracer); err != nil {
+		if err := test.Run(false, rawdb.PathScheme, tracer); err != nil {
 			return fmt.Errorf("test %v: %w", name, err)
 		}
 	}
