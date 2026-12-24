@@ -664,7 +664,9 @@ func (context *ChainContext) GetHeader(hash common.Hash512, number uint64) *type
 func doCall(ctx context.Context, b Backend, args TransactionArgs, state *state.StateDB, header *types.Header, overrides *override.StateOverride, blockOverrides *override.BlockOverrides, timeout time.Duration, globalGasCap uint64) (*core.ExecutionResult, error) {
 	blockCtx := core.NewQRVMBlockContext(header, NewChainContext(ctx, b), nil)
 	if blockOverrides != nil {
-		blockOverrides.Apply(&blockCtx)
+		if err := blockOverrides.Apply(&blockCtx); err != nil {
+			return nil, err
+		}
 	}
 	precompiles := vm.ActivePrecompiledContracts()
 	if err := overrides.Apply(state, precompiles); err != nil {

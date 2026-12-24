@@ -910,7 +910,9 @@ func (api *API) TraceCall(ctx context.Context, args qrlapi.TransactionArgs, bloc
 			h.ParentHash = h.Hash()
 			h.Number.Add(h.Number, big.NewInt(1))
 		}
-		config.BlockOverrides.Apply(&vmctx)
+		if overrideErr := config.BlockOverrides.Apply(&vmctx); overrideErr != nil {
+			return nil, overrideErr
+		}
 
 		precompiles = vm.ActivePrecompiledContracts()
 		if err := config.StateOverrides.Apply(statedb, precompiles); err != nil {
