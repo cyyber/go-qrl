@@ -119,13 +119,6 @@ func WriteStateID(db qrldb.KeyValueWriter, root common.Hash512, id uint64) {
 	}
 }
 
-// DeleteStateID deletes the specified state lookup from the database.
-func DeleteStateID(db qrldb.KeyValueWriter, root common.Hash512) {
-	if err := db.Delete(stateIDKey(root)); err != nil {
-		log.Crit("Failed to delete state ID", "err", err)
-	}
-}
-
 // ReadPersistentStateID retrieves the id of the persistent state from the database.
 func ReadPersistentStateID(db qrldb.KeyValueReader) uint64 {
 	data, _ := db.Get(persistentStateIDKey)
