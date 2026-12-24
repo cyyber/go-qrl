@@ -122,11 +122,6 @@ func NewQRVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainCo
 	return qrvm
 }
 
-// SetTracer sets the tracer for following state transition.
-func (qrvm *QRVM) SetTracer(tracer *tracing.Hooks) {
-	qrvm.Config.Tracer = tracer
-}
-
 // SetTxContext resets the QRVM with a new transaction context.
 // This is not threadsafe and should only be done very cautiously.
 func (qrvm *QRVM) SetTxContext(txCtx TxContext) {
