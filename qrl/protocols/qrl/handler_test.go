@@ -809,7 +809,7 @@ func TestGetPooledTransactionsLookupCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if errs := backend.txpool.Add([]*types.Transaction{tx}, false, true); errs[0] != nil {
+	if errs := backend.txpool.Add([]*types.Transaction{tx}, true); errs[0] != nil {
 		t.Fatal(errs[0])
 	}
 	// Pad the request with unknown hashes so the known one lands at the given index
