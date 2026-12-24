@@ -133,8 +133,9 @@ type BlockChainConfig struct {
 	SnapshotWait    bool // Wait for snapshot construction on startup. TODO(karalabe): This is a dirty hack for testing, nuke it
 
 	// Misc options
-	NoPrefetch bool      // Whether to disable heuristic state prefetching when processing blocks
-	VmConfig   vm.Config // Config options for the QRVM Interpreter
+	NoPrefetch        bool      // Whether to disable heuristic state prefetching when processing blocks
+	NoPrecompileCache bool      // Whether to disable precompile result caching when processing blocks
+	VmConfig          vm.Config // Config options for the QRVM Interpreter
 
 	// TxLookupLimit specifies the maximum number of blocks from head for which
 	// transaction hashes will be indexed.
@@ -294,13 +295,18 @@ func NewBlockChain(db qrldb.Database, genesis *Genesis, engine consensus.Engine,
 	log.Info(strings.Repeat("-", 153))
 	log.Info("")
 
+	var pcache *vm.PrecompileCache
+	if !cfg.NoPrecompileCache {
+		pcache = vm.NewPrecompileCache()
+	}
+
 	bc := &BlockChain{
 		chainConfig:     chainConfig,
 		cfg:             cfg,
 		db:              db,
 		triedb:          triedb,
 		jumpDestCache:   NewJumpDestCache(),
-		precompileCache: vm.NewPrecompileCache(),
+		precompileCache: pcache,
 		triegc:          prque.New[int64, common.Hash512](nil),
 		chainmu:         syncx.NewClosableMutex(),
 		bodyCache:       lru.NewWeightedCache[common.Hash512, *types.Body](bodyCacheLimit, bodyCacheMaxBytes, bodyCacheWeight),

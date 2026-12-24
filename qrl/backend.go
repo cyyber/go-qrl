@@ -183,17 +183,18 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			EnablePreimageRecording: config.EnablePreimageRecording,
 		}
 		options = &core.BlockChainConfig{
-			TrieCleanLimit: config.TrieCleanCache,
-			NoPrefetch:     config.NoPrefetch,
-			TrieDirtyLimit: config.TrieDirtyCache,
-			ArchiveMode:    config.NoPruning,
-			TrieTimeLimit:  config.TrieTimeout,
-			SnapshotLimit:  config.SnapshotCache,
-			Preimages:      config.Preimages,
-			StateHistory:   config.StateHistory,
-			StateScheme:    scheme,
-			TxLookupLimit:  int64(min(config.TransactionHistory, math.MaxInt64)),
-			VmConfig:       vmConfig,
+			TrieCleanLimit:    config.TrieCleanCache,
+			NoPrefetch:        config.NoPrefetch,
+			NoPrecompileCache: config.NoPrecompileCache,
+			TrieDirtyLimit:    config.TrieDirtyCache,
+			ArchiveMode:       config.NoPruning,
+			TrieTimeLimit:     config.TrieTimeout,
+			SnapshotLimit:     config.SnapshotCache,
+			Preimages:         config.Preimages,
+			StateHistory:      config.StateHistory,
+			StateScheme:       scheme,
+			TxLookupLimit:     int64(min(config.TransactionHistory, math.MaxInt64)),
+			VmConfig:          vmConfig,
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, config.Genesis, qrl.engine, options)
