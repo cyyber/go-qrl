@@ -1,0 +1,15 @@
+\[
+  \{
+    "name": "00000006-naivefuzz-0",
+    "pass": false,
+    "stateRoot": "0x742ccef3623547871eb2a89363f36b8b6f27838eb2f45c04251f8217e01331bbc453eb384eb4b1b36cb1926270aa2d7ea13a50533e68b00c1c1f65571c6aaecb",
+    "fork": "Zond",
+    "error": "post state root mismatch: got 742ccef3623547871eb2a89363f36b8b6f27838eb2f45c04251f8217e01331bbc453eb384eb4b1b36cb1926270aa2d7ea13a50533e68b00c1c1f65571c6aaecb, want 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "benchStats": \{
+      "time": \d+,
+      "allocs": \d+,
+      "bytesAllocated": \d+,
+      "gasUsed": \d+
+    \}
+  \}
+\]
