@@ -178,9 +178,12 @@ func initGenesis(ctx *cli.Context) error {
 		triedb := utils.MakeTrieDatabase(ctx, chaindb, ctx.Bool(utils.CachePreimagesFlag.Name), false)
 		defer triedb.Close()
 
-		_, hash, _, err := core.SetupGenesisBlockFromJSON(chaindb, triedb, file, workDir)
+		_, hash, compatErr, err := core.SetupGenesisBlockFromJSON(chaindb, triedb, file, workDir)
 		if err != nil {
 			return fmt.Errorf("failed to write genesis block: %w", err)
+		}
+		if compatErr != nil {
+			return fmt.Errorf("failed to write chain config: %w", err)
 		}
 		log.Info("Successfully wrote genesis state", "database", name, "hash", hash)
 	}
