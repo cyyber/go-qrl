@@ -1901,6 +1901,11 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 		Preimages:           ctx.Bool(CachePreimagesFlag.Name),
 		StateScheme:         scheme,
 		StateHistory:        ctx.Uint64(StateHistoryFlag.Name),
+
+		// Enables file journaling for the trie database. The journal files will be stored
+		// within the data directory. The corresponding path will be:
+		// - DATADIR/triedb/merkle.journal
+		TrieJournalDirectory: stack.ResolvePath("triedb"),
 	}
 	if cache.TrieDirtyDisabled && !cache.Preimages {
 		cache.Preimages = true
