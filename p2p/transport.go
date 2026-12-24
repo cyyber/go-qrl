@@ -50,11 +50,12 @@ const (
 type rlpxTransport struct {
 	rmu, wmu sync.Mutex
 	wbuf     bytes.Buffer
+	fd       net.Conn
 	conn     *rlpx.Conn
 }
 
 func newRLPX(conn net.Conn, dialDest *qnode.ID) transport {
-	return &rlpxTransport{conn: rlpx.NewConn(conn, dialDest)}
+	return &rlpxTransport{fd: conn, conn: rlpx.NewConn(conn, dialDest)}
 }
 
 func (t *rlpxTransport) ReadMsg() (Msg, error) {
@@ -127,54 +128,84 @@ func (t *rlpxTransport) close(err error) {
 	t.conn.Close()
 }
 
-func (t *rlpxTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
+func (t *rlpxTransport) doEncHandshake(prv *nodekey.PrivateKey) (*qnode.Node, error) {
 	t.conn.SetDeadline(time.Now().Add(handshakeTimeout))
-	return t.conn.Handshake(prv)
+	pubkey, err := t.conn.Handshake(prv)
+	if err != nil {
+		return nil, err
+	}
+	return nodeFromConn(pubkey, t.fd), nil
 }
 
-func (t *rlpxTransport) doProtoHandshake(our *protoHandshake) (their *protoHandshake, err error) {
+func nodeFromConn(pubkey *nodekey.PublicKey, conn net.Conn) *qnode.Node {
+	var ip net.IP
+	var port int
+	switch addr := conn.RemoteAddr().(type) {
+	case *net.TCPAddr:
+		ip, port = addr.IP, addr.Port
+	case *net.UDPAddr:
+		ip, port = addr.IP, addr.Port
+	}
+	return qnode.NewUnsigned(qnode.PubkeyToID(pubkey), ip, port, port)
+}
+
+func (t *rlpxTransport) doProtoHandshake(our *devp2pProtocolHandshake) (transportHello, error) {
 	// Writing our handshake happens concurrently, we prefer
 	// returning the handshake read error. If the remote side
 	// disconnects us early with a valid reason, we should return it
 	// as the error so it can be tracked elsewhere.
 	werr := make(chan error, 1)
 	go func() { werr <- Send(t, handshakeMsg, our) }()
-	if their, err = readProtocolHandshake(t); err != nil {
+
+	var their devp2pProtocolHandshake
+	if err := readProtocolHandshake(t, &their); err != nil {
 		<-werr // make sure the write terminates too
-		return nil, err
+		return transportHello{}, err
 	}
 	if err := <-werr; err != nil {
-		return nil, fmt.Errorf("write error: %v", err)
+		return transportHello{}, fmt.Errorf("write error: %v", err)
 	}
 	// If the protocol version supports Snappy encoding, upgrade immediately
 	t.conn.SetSnappy(their.Version >= snappyProtocolVersion)
 
-	return their, nil
+	hello := transportHello{NodeID: qnode.ID(their.ID), Caps: their.Caps, Name: their.Name}
+	return hello, nil
 }
 
-func readProtocolHandshake(rw MsgReader) (*protoHandshake, error) {
+// devp2pProtocolHandshake is the RLP structure of the protocol handshake.
+type devp2pProtocolHandshake struct {
+	Version    uint64
+	Name       string
+	Caps       []Cap
+	ListenPort uint64
+	ID         []byte // node ID
+
+	// Ignore additional fields (for forward compatibility).
+	Rest []rlp.RawValue `rlp:"tail"`
+}
+
+func readProtocolHandshake(rw MsgReader, hs *devp2pProtocolHandshake) error {
 	msg, err := rw.ReadMsg()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if msg.Size > baseProtocolMaxMsgSize {
-		return nil, errors.New("message too big")
+		return errors.New("message too big")
 	}
 	if msg.Code == discMsg {
 		// Disconnect before protocol handshake is valid according to the
 		// spec and we send it ourself if the post-handshake checks fail.
 		r := decodeDisconnectMessage(msg.Payload)
-		return nil, r
+		return r
 	}
 	if msg.Code != handshakeMsg {
-		return nil, fmt.Errorf("expected handshake, got %x", msg.Code)
+		return fmt.Errorf("expected handshake, got %x", msg.Code)
 	}
-	var hs protoHandshake
 	if err := msg.Decode(&hs); err != nil {
-		return nil, err
+		return err
 	}
 	if len(hs.ID) != len(qnode.ID{}) || !bitutil.TestBytes(hs.ID) {
-		return nil, DiscInvalidIdentity
+		return DiscInvalidIdentity
 	}
-	return &hs, nil
+	return nil
 }
