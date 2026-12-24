@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/olekukonko/tablewriter"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/internal/tablewriter"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/memorydb"
