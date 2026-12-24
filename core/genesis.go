@@ -18,21 +18,21 @@ package core
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"math/big"
 	"path/filepath"
 	"strings"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
@@ -43,9 +43,14 @@ import (
 )
 
 //go:generate go run github.com/fjl/gencodec -type Genesis -field-override genesisSpecMarshaling -out gen_genesis.go
-//go:generate go run github.com/fjl/gencodec -type GenesisAccount -field-override genesisAccountMarshaling -out gen_genesis_account.go
 
 var errGenesisNoConfig = errors.New("genesis has no chain configuration")
+
+// Deprecated: use types.GenesisAccount instead.
+type GenesisAccount = types.Account
+
+// Deprecated: use types.GenesisAlloc instead.
+type GenesisAlloc = types.GenesisAlloc
 
 // Genesis specifies the header fields, state of a genesis block. It also defines hard
 // fork switch-over blocks through the chain configuration.
@@ -56,7 +61,7 @@ type Genesis struct {
 	GasLimit  uint64              `json:"gasLimit"   gencodec:"required"`
 	Mixhash   common.Hash512      `json:"mixHash"`
 	Coinbase  common.Address      `json:"coinbase"`
-	Alloc     GenesisAlloc        `json:"alloc"      gencodec:"required"`
+	Alloc     types.GenesisAlloc  `json:"alloc"      gencodec:"required"`
 
 	// These fields are used for consensus tests. Please don't use them
 	// in actual genesis blocks.
@@ -119,21 +124,8 @@ func ReadGenesis(db qrldb.Database) (*Genesis, error) {
 	return &genesis, nil
 }
 
-// GenesisAlloc specifies the initial state that is part of the genesis block.
-type GenesisAlloc map[common.Address]GenesisAccount
-
-func (ga *GenesisAlloc) UnmarshalJSON(data []byte) error {
-	m := make(map[common.Address]GenesisAccount)
-	if err := json.Unmarshal(data, &m); err != nil {
-		return err
-	}
-	*ga = make(GenesisAlloc)
-	maps.Copy((*ga), m)
-	return nil
-}
-
-// deriveHash computes the state root according to the genesis specification.
-func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
+// hashAlloc computes the state root according to the genesis specification.
+func hashAlloc(ga *types.GenesisAlloc) (common.Hash512, error) {
 	// Create an ephemeral in-memory database for computing hash,
 	// all the derived states will be discarded to not pollute disk.
 	db := state.NewDatabase(rawdb.NewMemoryDatabase())
@@ -143,7 +135,7 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 	}
 	for addr, account := range *ga {
 		if account.Balance != nil {
-			statedb.AddBalance(addr, account.Balance)
+			statedb.AddBalance(addr, uint256.MustFromBig(account.Balance), tracing.BalanceIncreaseGenesisBalance)
 		}
 		statedb.SetCode(addr, account.Code)
 		statedb.SetNonce(addr, account.Nonce)
@@ -154,17 +146,19 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 	return statedb.Commit(0, false)
 }
 
-// flush is very similar with deriveHash, but the main difference is
+// flushAlloc is very similar with hashAlloc, but the main difference is
 // all the generated states will be persisted into the given database.
 // Also, the genesis state specification will be flushed as well.
-func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
+func flushAlloc(ga *types.GenesisAlloc, db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
 	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseWithNodeDB(db, triedb), nil)
 	if err != nil {
 		return err
 	}
 	for addr, account := range *ga {
 		if account.Balance != nil {
-			statedb.AddBalance(addr, account.Balance)
+			// This is not actually logged via tracer because OnGenesisBlock
+			// already captures the allocations.
+			statedb.AddBalance(addr, uint256.MustFromBig(account.Balance), tracing.BalanceIncreaseGenesisBalance)
 		}
 		statedb.SetCode(addr, account.Code)
 		statedb.SetNonce(addr, account.Nonce)
@@ -191,6 +185,53 @@ func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database, blockh
 	return nil
 }
 
+func getGenesisState(db qrldb.Database, blockhash common.Hash512) (alloc types.GenesisAlloc, err error) {
+	source, err := rawdb.OpenGenesisJSON(db, blockhash)
+	if err != nil {
+		return nil, err
+	}
+	if source != nil {
+		// The genesis was imported as a stream, decode its allocation
+		// into memory.
+		var genesis Genesis
+		d := json.NewDecoder(source)
+		if err := d.Decode(&genesis); err != nil {
+			return nil, err
+		}
+		if _, err := d.Token(); err != io.EOF {
+			return nil, fmt.Errorf("invalid stored genesis ending: %v", err)
+		}
+
+		return genesis.Alloc, nil
+	}
+	blob := rawdb.ReadGenesisStateSpec(db, blockhash)
+	if len(blob) != 0 {
+		if err := alloc.UnmarshalJSON(blob); err != nil {
+			return nil, err
+		}
+
+		return alloc, nil
+	}
+
+	// Genesis allocation is missing and there are several possibilities:
+	// the node is legacy which doesn't persist the genesis allocation or
+	// the persisted allocation is just lost.
+	// - supported networks(mainnet, testnets), recover with defined allocations
+	// - private network, can't recover
+	var genesis *Genesis
+	switch blockhash {
+	case params.MainnetGenesisHash:
+		genesis = DefaultGenesisBlock()
+	case params.BetaNetGenesisHash:
+		genesis = DefaultBetaNetGenesisBlock()
+	}
+	if genesis != nil {
+		return genesis.Alloc, nil
+	}
+
+	return nil, nil
+}
+
 // CommitGenesisState loads the stored genesis state with the given block
 // hash and commits it into the provided trie database.
 func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
@@ -213,7 +254,7 @@ func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash co
 		}
 		return g.stream.flush(db, triedb, blockhash)
 	}
-	var alloc GenesisAlloc
+	var alloc types.GenesisAlloc
 	blob := rawdb.ReadGenesisStateSpec(db, blockhash)
 	if len(blob) != 0 {
 		if err := alloc.UnmarshalJSON(blob); err != nil {
@@ -238,16 +279,7 @@ func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash co
 			return errors.New("not found")
 		}
 	}
-	return alloc.flush(db, triedb, blockhash)
-}
-
-// GenesisAccount is an account in the state of the genesis block.
-type GenesisAccount struct {
-	Code    []byte                                   `json:"code,omitempty"`
-	Storage map[common.Hash512]common.StorageValue64 `json:"storage,omitempty"`
-	Balance *big.Int                                 `json:"balance" gencodec:"required"`
-	Nonce   uint64                                   `json:"nonce,omitempty"`
-	Seed    []byte                                   `json:"seed,omitempty"` // for tests
+	return flushAlloc(&alloc, db, triedb, blockhash)
 }
 
 // field type overrides for gencodec
@@ -257,56 +289,8 @@ type genesisSpecMarshaling struct {
 	GasLimit  math.HexOrDecimal64
 	GasUsed   math.HexOrDecimal64
 	Number    math.HexOrDecimal64
-	Alloc     map[common.Address]GenesisAccount
+	Alloc     map[common.Address]types.Account
 	BaseFee   *math.HexOrDecimal256
-}
-
-type genesisAccountMarshaling struct {
-	Code    hexutil.Bytes
-	Balance *math.HexOrDecimal256
-	Nonce   math.HexOrDecimal64
-	Storage map[storageJSON]storageValue64JSON
-	Seed    hexutil.Bytes
-}
-
-// storageJSON represents a 512-bit byte array (storage key) that allows less
-// than 512 bits when unmarshaling from hex.
-type storageJSON common.StorageKey
-
-func (h *storageJSON) UnmarshalText(text []byte) error {
-	text = bytes.TrimPrefix(text, []byte("0x"))
-	if len(text) > 128 {
-		return fmt.Errorf("too many hex characters in storage key %q", text)
-	}
-	offset := len(h) - len(text)/2 // pad on the left
-	if _, err := hex.Decode(h[offset:], text); err != nil {
-		return fmt.Errorf("invalid hex storage key %q", text)
-	}
-	return nil
-}
-
-func (h storageJSON) MarshalText() ([]byte, error) {
-	return hexutil.Bytes(h[:]).MarshalText()
-}
-
-// storageValue64JSON represents a 512-bit byte array (storage value) that
-// allows less than 512 bits when unmarshaling from hex.
-type storageValue64JSON common.StorageValue64
-
-func (v *storageValue64JSON) UnmarshalText(text []byte) error {
-	text = bytes.TrimPrefix(text, []byte("0x"))
-	if len(text) > 128 {
-		return fmt.Errorf("too many hex characters in storage value %q", text)
-	}
-	offset := len(v) - len(text)/2 // pad on the left
-	if _, err := hex.Decode(v[offset:], text); err != nil {
-		return fmt.Errorf("invalid hex storage value %q", text)
-	}
-	return nil
-}
-
-func (v storageValue64JSON) MarshalText() ([]byte, error) {
-	return hexutil.Bytes(v[:]).MarshalText()
 }
 
 // GenesisMismatchError is raised when trying to overwrite an existing
@@ -488,7 +472,7 @@ func (g *Genesis) ToBlock() *types.Block {
 		root = g.stream.root
 	} else {
 		var err error
-		root, err = g.Alloc.deriveHash()
+		root, err = hashAlloc(&g.Alloc)
 		if err != nil {
 			panic(err)
 		}
@@ -537,7 +521,7 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Blo
 	if err := config.CheckConfigForkOrder(); err != nil {
 		return nil, err
 	}
-	// All the checks has passed, flush the states derived from the genesis
+	// All the checks has passed, flushAlloc the states derived from the genesis
 	// specification as well as the specification itself into the provided
 	// database.
 	if g.stream != nil {
@@ -545,7 +529,7 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Blo
 			return nil, err
 		}
 	} else {
-		if err := g.Alloc.flush(db, triedb, block.Hash()); err != nil {
+		if err := flushAlloc(&g.Alloc, db, triedb, block.Hash()); err != nil {
 			return nil, err
 		}
 	}
@@ -618,7 +602,7 @@ func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
 		Config:   &config,
 		GasLimit: gasLimit,
 		BaseFee:  big.NewInt(params.InitialBaseFee),
-		Alloc: map[common.Address]GenesisAccount{
+		Alloc: map[common.Address]types.Account{
 			common.BytesToAddress([]byte{1}): {Balance: big.NewInt(1)}, // DepositRoot
 			common.BytesToAddress([]byte{2}): {Balance: big.NewInt(1)}, // SHA256
 			common.BytesToAddress([]byte{3}): {Balance: big.NewInt(1)}, // MLDSA87Verify
@@ -632,7 +616,7 @@ func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
 	}
 }
 
-func decodePrealloc(data string) GenesisAlloc {
+func decodePrealloc(data string) types.GenesisAlloc {
 	// Prealloc data was encoded with 32-byte storage values; decode into
 	// byte slices and zero-extend to the 64-byte StorageValue64 width.
 	var p []struct {
@@ -650,9 +634,9 @@ func decodePrealloc(data string) GenesisAlloc {
 	if err := rlp.NewStream(strings.NewReader(data), 0).Decode(&p); err != nil {
 		panic(err)
 	}
-	ga := make(GenesisAlloc, len(p))
+	ga := make(types.GenesisAlloc, len(p))
 	for _, account := range p {
-		acc := GenesisAccount{Balance: account.Balance}
+		acc := types.Account{Balance: account.Balance}
 		if account.Misc != nil {
 			acc.Nonce = account.Misc.Nonce
 			acc.Code = account.Misc.Code
@@ -667,7 +651,7 @@ func decodePrealloc(data string) GenesisAlloc {
 	return ga
 }
 
-func decodePreallocWithContractCode(data string) GenesisAlloc {
+func decodePreallocWithContractCode(data string) types.GenesisAlloc {
 	var p []struct {
 		Addr, Balance *big.Int
 		Code          []byte
@@ -675,9 +659,9 @@ func decodePreallocWithContractCode(data string) GenesisAlloc {
 	if err := rlp.NewStream(strings.NewReader(data), 0).Decode(&p); err != nil {
 		panic(err)
 	}
-	ga := make(GenesisAlloc, len(p))
+	ga := make(types.GenesisAlloc, len(p))
 	for _, account := range p {
-		ga[common.BigToAddress(account.Addr)] = GenesisAccount{Balance: account.Balance, Code: account.Code}
+		ga[common.BigToAddress(account.Addr)] = types.Account{Balance: account.Balance, Code: account.Code}
 	}
 	return ga
 }

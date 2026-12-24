@@ -30,9 +30,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
+	"github.com/theQRL/go-qrl/core/tracing"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -52,7 +55,7 @@ func streamGenesisFixture() *Genesis {
 	return &Genesis{
 		Config: params.TestChainConfig, Timestamp: 12345, GasLimit: 30_000_000,
 		ExtraData: []byte{1, 2, 3},
-		Alloc: GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			{1}: {Balance: big.NewInt(321), Nonce: 7, Code: []byte{0x60, 0x00}, Storage: storage},
 			{2}: {Balance: new(big.Int)},
 			{3}: {Balance: big.NewInt(123), Nonce: 8},
@@ -67,7 +70,7 @@ func assertStreamedState(t *testing.T, db qrldb.Database, tdb *triedb.Database, 
 		t.Fatal(err)
 	}
 	for address, account := range g.Alloc {
-		if !s.Exist(address) || s.GetBalance(address).Cmp(account.Balance) != 0 || s.GetNonce(address) != account.Nonce || !bytes.Equal(s.GetCode(address), account.Code) {
+		if !s.Exist(address) || s.GetBalance(address).ToBig().Cmp(account.Balance) != 0 || s.GetNonce(address) != account.Nonce || !bytes.Equal(s.GetCode(address), account.Code) {
 			t.Fatalf("account differs at %s", address)
 		}
 		for key, value := range account.Storage {
@@ -232,7 +235,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.SetBalance(common.Address{1}, big.NewInt(999))
+			s.SetBalance(common.Address{1}, uint256.NewInt(999), tracing.BalanceChangeUnspecified)
 			root, err := s.Commit(1, false)
 			if err != nil {
 				t.Fatal(err)
@@ -251,7 +254,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 				t.Fatal("reinitialization changed head")
 			}
 			s, err = state.New(root, state.NewDatabaseWithNodeDB(db, tdb), nil)
-			if err != nil || s.GetBalance(common.Address{1}).Cmp(big.NewInt(999)) != 0 {
+			if err != nil || s.GetBalance(common.Address{1}).Cmp(uint256.NewInt(999)) != 0 {
 				t.Fatalf("reinitialization changed current state: %v", err)
 			}
 		})
