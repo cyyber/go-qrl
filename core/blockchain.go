@@ -363,11 +363,11 @@ func NewBlockChain(db qrldb.Database, cacheConfig *CacheConfig, genesis *Genesis
 			needRewind bool
 			low        uint64
 		)
-		// The head full block may be rolled back to a very low height due to
-		// blockchain repair. If the head full block is even lower than the ancient
-		// chain, truncate the ancient store.
+		// If the head header and the head full block are both lower than the
+		// ancient chain, truncate the ancient store. A chain repair only rolls
+		// back the head full block, the ancient chain stays valid then.
 		fullBlock := bc.CurrentBlock()
-		if fullBlock != nil && fullBlock.Hash() != bc.genesisBlock.Hash() && fullBlock.Number.Uint64() < frozen-1 {
+		if fullBlock != nil && fullBlock.Hash() != bc.genesisBlock.Hash() && fullBlock.Number.Uint64() < frozen-1 && bc.CurrentHeader().Number.Uint64() < frozen-1 {
 			needRewind = true
 			low = fullBlock.Number.Uint64()
 		}
@@ -843,12 +843,12 @@ func (bc *BlockChain) setHeadBeyondRoot(head uint64, time uint64, root common.Ha
 		}
 		// Todo(rjl493456442) txlookup, bloombits, etc
 	}
-	// If SetHead was only called as a chain reparation method, try to skip
-	// touching the header chain altogether, unless the freezer is broken
+	// If SetHead was only called as a chain reparation method, only the state is
+	// missing. Keep the blocks above the new head, frozen or not: they are valid
+	// and the next forkchoice update executes them again. After an outage of the
+	// whole network, no peer can serve them.
 	if repair {
-		if target, force := updateFn(bc.db, bc.CurrentBlock()); force {
-			bc.hc.SetHead(target.Number.Uint64(), nil, delFn)
-		}
+		updateFn(bc.db, bc.CurrentBlock())
 	} else {
 		// Rewind the chain to the requested head and keep going backwards until a
 		// block with a state is found or snap sync pivot is passed
@@ -1651,6 +1651,17 @@ func (bc *BlockChain) insertChain(chain types.Blocks, setHead bool) (int, error)
 			_, err := bc.recoverAncestors(block)
 			return it.index, err
 		}
+		// The blocks link to a stored parent without state, as after a chain
+		// repair. Execute the stored ancestors again and import the blocks on top.
+		log.Debug("Pruned ancestor, recovering its state", "number", block.Number(), "hash", block.Hash())
+		parent := bc.GetBlock(block.ParentHash(), block.NumberU64()-1)
+		if parent == nil {
+			return it.index, consensus.ErrUnknownAncestor
+		}
+		if _, err := bc.recoverAncestors(parent); err != nil {
+			return it.index, err
+		}
+		err = nil
 
 	// Some other error(except ErrKnownBlock) occurred, abort.
 	// ErrKnownBlock is allowed here since some known blocks
@@ -2142,8 +2153,15 @@ func (bc *BlockChain) InsertBlockWithoutSetHead(block *types.Block) error {
 	}
 	defer bc.chainmu.Unlock()
 
-	_, err := bc.insertChain(types.Blocks{block}, false)
-	return err
+	if _, err := bc.insertChain(types.Blocks{block}, false); err != nil {
+		return err
+	}
+	// The consensus client takes the block as valid from here on and doesn't send
+	// it again. Flush it to disk first, a crash would lose it otherwise.
+	if err := bc.db.SyncKeyValue(); err != nil {
+		log.Crit("Failed to sync the inserted block to disk", "err", err)
+	}
+	return nil
 }
 
 // SetCanonical rewinds the chain to set the new head block as the specified
