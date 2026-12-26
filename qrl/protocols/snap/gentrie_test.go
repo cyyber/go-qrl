@@ -617,7 +617,7 @@ func TestTrieDelete(t *testing.T) {
 		batch.Write()
 
 		for _, path := range injects {
-			if rawdb.ExistsAccountTrieNode(db, []byte(path)) {
+			if rawdb.HasAccountTrieNode(db, []byte(path)) {
 				t.Fatalf("Unexpected leftover node %v", []byte(path))
 			}
 		}

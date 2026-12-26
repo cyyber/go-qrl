@@ -20,9 +20,9 @@ import (
 	"errors"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/trie/triestate"
 	"github.com/theQRL/go-qrl/triedb/database"
@@ -47,9 +47,6 @@ var HashDefaults = &Config{
 // backend defines the methods needed to access/update trie nodes in different
 // state scheme.
 type backend interface {
-	// Scheme returns the identifier of used storage scheme.
-	Scheme() string
-
 	// Initialized returns an indicator if the state data is already initialized
 	// according to the state scheme.
 	Initialized(genesisRoot common.Hash512) bool
@@ -75,6 +72,10 @@ type backend interface {
 
 	// Close closes the trie database backend and releases all held resources.
 	Close() error
+
+	// Reader returns a reader for accessing all trie nodes with provided state
+	// root. An error will be returned if the requested state is not available.
+	Reader(root common.Hash512) (database.Reader, error)
 }
 
 // Database is the wrapper of the underlying backend which is shared by different
@@ -109,7 +110,7 @@ func NewDatabase(diskdb qrldb.Database, config *Config) *Database {
 	if config.PathDB != nil {
 		db.backend = pathdb.New(diskdb, config.PathDB)
 	} else {
-		db.backend = hashdb.New(diskdb, config.HashDB, trie.MerkleResolver{})
+		db.backend = hashdb.New(diskdb, config.HashDB)
 	}
 	return db
 }
@@ -117,13 +118,7 @@ func NewDatabase(diskdb qrldb.Database, config *Config) *Database {
 // Reader returns a reader for accessing all trie nodes with provided state root.
 // An error will be returned if the requested state is not available.
 func (db *Database) Reader(blockRoot common.Hash512) (database.Reader, error) {
-	switch b := db.backend.(type) {
-	case *hashdb.Database:
-		return b.Reader(blockRoot)
-	case *pathdb.Database:
-		return b.Reader(blockRoot)
-	}
-	return nil, errors.New("unknown backend")
+	return db.backend.Reader(blockRoot)
 }
 
 // Update performs a state transition by committing dirty nodes contained in the
@@ -173,7 +168,10 @@ func (db *Database) Initialized(genesisRoot common.Hash512) bool {
 
 // Scheme returns the node scheme used in the database.
 func (db *Database) Scheme() string {
-	return db.backend.Scheme()
+	if db.config.PathDB != nil {
+		return rawdb.PathScheme
+	}
+	return rawdb.HashScheme
 }
 
 // PreimagesEnabled reports whether imports should persist trie key preimages.
@@ -260,7 +258,7 @@ func (db *Database) Recover(target common.Hash512) error {
 	if !ok {
 		return errors.New("not supported")
 	}
-	return pdb.Recover(target, trie.NewMerkleLoader(db))
+	return pdb.Recover(target)
 }
 
 // Recoverable returns the indicator if the specified state is enabled to be
@@ -327,4 +325,9 @@ func (db *Database) SetBufferSize(size int) error {
 		return errors.New("not supported")
 	}
 	return pdb.SetBufferSize(size)
+}
+
+// Disk returns the underlying disk database.
+func (db *Database) Disk() qrldb.Database {
+	return db.diskdb
 }
