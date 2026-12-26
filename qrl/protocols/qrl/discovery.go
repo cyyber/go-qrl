@@ -65,3 +65,17 @@ func currentQNREntry(chain *core.BlockChain) *qnrEntry {
 		ForkID: forkid.NewID(chain.Config(), chain.Genesis(), head.Number.Uint64(), head.Time),
 	}
 }
+
+// NewNodeFilter returns a filtering function that returns whether the provided
+// qnode advertises a forkid compatible with the current chain.
+func NewNodeFilter(chain *core.BlockChain) func(*qnode.Node) bool {
+	filter := forkid.NewFilter(chain)
+	return func(n *qnode.Node) bool {
+		var entry qnrEntry
+		if err := n.Load(&entry); err != nil {
+			return false
+		}
+		err := filter(entry.ForkID)
+		return err == nil
+	}
+}
