@@ -143,7 +143,7 @@ func newFlatReader(reader database.StateReader) *flatReader {
 //
 // The returned account might be nil if it's not existent.
 func (r *flatReader) Account(addr common.Address) (*types.StateAccount, error) {
-	account, err := r.reader.Account(crypto.HashData512(r.buff, addr.Bytes()))
+	account, err := r.reader.Account(crypto.HashData512(r.buff, addr[:]))
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +173,8 @@ func (r *flatReader) Account(addr common.Address) (*types.StateAccount, error) {
 //
 // The returned storage slot might be empty if it's not existent.
 func (r *flatReader) Storage(addr common.Address, key common.Hash512) (common.StorageValue64, error) {
-	addrHash := crypto.HashData512(r.buff, addr.Bytes())
-	slotHash := crypto.HashData512(r.buff, key.Bytes())
+	addrHash := crypto.HashData512(r.buff, addr[:])
+	slotHash := crypto.HashData512(r.buff, key[:])
 	ret, err := r.reader.Storage(addrHash, slotHash)
 	if err != nil {
 		return common.StorageValue64{}, err
