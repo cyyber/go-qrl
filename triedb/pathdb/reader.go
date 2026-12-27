@@ -198,7 +198,7 @@ func (db *Database) StateReader(root common.Hash512) (database.StateReader, erro
 // historical state.
 type HistoricalStateReader struct {
 	db     *Database
-	reader *historyReader
+	reader *stateHistoryReader
 	id     uint64
 }
 
@@ -232,7 +232,7 @@ func (db *Database) HistoricReader(root common.Hash512) (*HistoricalStateReader,
 	return &HistoricalStateReader{
 		id:     *id,
 		db:     db,
-		reader: newHistoryReader(db.diskdb, db.stateFreezer),
+		reader: newStateHistoryReader(db.diskdb, db.stateFreezer),
 	}, nil
 }
 
