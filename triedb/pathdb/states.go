@@ -50,6 +50,21 @@ func (c *counter) report(count, size *metrics.Meter) {
 	size.Mark(int64(c.size))
 }
 
+// storageKey returns a key for uniquely identifying the storage slot.
+func storageKey(accountHash common.Hash512, slotHash common.Hash512) [128]byte {
+	var key [128]byte
+	copy(key[:64], accountHash[:])
+	copy(key[64:], slotHash[:])
+	return key
+}
+
+// storageKeySlice returns a key for uniquely identifying the storage slot in
+// the slice format.
+func storageKeySlice(accountHash common.Hash512, slotHash common.Hash512) []byte {
+	key := storageKey(accountHash, slotHash)
+	return key[:]
+}
+
 // stateSet represents a collection of state modifications associated with a
 // transition (e.g., a block execution) or multiple aggregated transitions.
 //
