@@ -730,9 +730,7 @@ func (s *Sync) hasNode(owner common.Hash512, path []byte, hash common.Hash512) (
 	} else {
 		blob = rawdb.ReadStorageTrieNode(s.database, owner, path)
 	}
-	h := newBlobHasher()
-	defer h.release()
-	exists = hash == h.hash(blob)
+	exists = hash == crypto.Keccak512Hash(blob)
 	inconsistent = !exists && len(blob) != 0
 	return exists, inconsistent
 }
@@ -746,24 +744,4 @@ func ResolvePath(path []byte) (common.Hash512, []byte) {
 		path = path[2*common.Hash512Length:]
 	}
 	return owner, path
-}
-
-// blobHasher is used to compute the keccak512 hash of the provided data.
-type blobHasher struct{ state crypto.KeccakState }
-
-// blobHasherPool is the pool for reusing pre-allocated hash state.
-var blobHasherPool = sync.Pool{
-	New: func() any { return &blobHasher{state: crypto.NewKeccak512State()} },
-}
-
-func newBlobHasher() *blobHasher {
-	return blobHasherPool.Get().(*blobHasher)
-}
-
-func (h *blobHasher) hash(data []byte) common.Hash512 {
-	return crypto.HashData512(h.state, data)
-}
-
-func (h *blobHasher) release() {
-	blobHasherPool.Put(h)
 }

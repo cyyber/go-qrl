@@ -125,14 +125,12 @@ func (r *cachingCodeReader) CodeSize(addr common.Address, codeHash common.Hash51
 // flatReader wraps a database state reader.
 type flatReader struct {
 	reader database.StateReader
-	buff   crypto.KeccakState
 }
 
 // newFlatReader constructs a state reader with on the given state root.
 func newFlatReader(reader database.StateReader) *flatReader {
 	return &flatReader{
 		reader: reader,
-		buff:   crypto.NewKeccak512State(),
 	}
 }
 
@@ -143,7 +141,7 @@ func newFlatReader(reader database.StateReader) *flatReader {
 //
 // The returned account might be nil if it's not existent.
 func (r *flatReader) Account(addr common.Address) (*types.StateAccount, error) {
-	account, err := r.reader.Account(crypto.HashData512(r.buff, addr[:]))
+	account, err := r.reader.Account(crypto.Keccak512Hash(addr.Bytes()))
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +171,8 @@ func (r *flatReader) Account(addr common.Address) (*types.StateAccount, error) {
 //
 // The returned storage slot might be empty if it's not existent.
 func (r *flatReader) Storage(addr common.Address, key common.Hash512) (common.StorageValue64, error) {
-	addrHash := crypto.HashData512(r.buff, addr[:])
-	slotHash := crypto.HashData512(r.buff, key[:])
+	addrHash := crypto.Keccak512Hash(addr.Bytes())
+	slotHash := crypto.Keccak512Hash(key.Bytes())
 	ret, err := r.reader.Storage(addrHash, slotHash)
 	if err != nil {
 		return common.StorageValue64{}, err

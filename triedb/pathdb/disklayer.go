@@ -137,15 +137,12 @@ func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte,
 	dirtyNodeMissMeter.Mark(1)
 
 	// Try to retrieve the trie node from the clean memory cache
-	h := newHasher()
-	defer h.release()
-
 	key := nodeCacheKey(owner, path)
 	if dl.nodes != nil {
 		if blob := dl.nodes.Get(nil, key); len(blob) > 0 {
 			cleanNodeHitMeter.Mark(1)
 			cleanNodeReadMeter.Mark(int64(len(blob)))
-			return blob, h.hash(blob), nodeLoc{loc: locCleanCache, depth: depth}, nil
+			return blob, crypto.Keccak512Hash(blob), nodeLoc{loc: locCleanCache, depth: depth}, nil
 		}
 		cleanNodeMissMeter.Mark(1)
 	}
@@ -166,7 +163,7 @@ func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte,
 		cleanNodeWriteMeter.Mark(int64(len(blob)))
 	}
 
-	return blob, h.hash(blob), nodeLoc{loc: locDiskLayer, depth: depth}, nil
+	return blob, crypto.Keccak512Hash(blob), nodeLoc{loc: locDiskLayer, depth: depth}, nil
 }
 
 // account directly retrieves the account RLP associated with a particular
@@ -740,23 +737,4 @@ func (dl *diskLayer) terminate() error {
 		dl.generator.stop()
 	}
 	return nil
-}
-
-// hasher is used to compute the sha256 hash of the provided data.
-type hasher struct{ sha crypto.KeccakState }
-
-var hasherPool = sync.Pool{
-	New: func() any { return &hasher{sha: crypto.NewKeccak512State()} },
-}
-
-func newHasher() *hasher {
-	return hasherPool.Get().(*hasher)
-}
-
-func (h *hasher) hash(data []byte) common.Hash512 {
-	return crypto.HashData512(h.sha, data)
-}
-
-func (h *hasher) release() {
-	hasherPool.Put(h)
 }
