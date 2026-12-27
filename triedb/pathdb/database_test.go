@@ -188,6 +188,7 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 			WriteBufferSize:     config.writeBufferSize(),
 			NoAsyncFlush:        true,
 			JournalDirectory:    config.journalDir,
+			NoHistoryIndexDelay: true,
 		})
 		obj = &tester{
 			db:           db,
