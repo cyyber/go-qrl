@@ -187,8 +187,56 @@ func encodeSlot(value common.StorageValue64) []byte {
 	if value == (common.StorageValue64{}) {
 		return nil
 	}
-	blob, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(value[:]))
+	// The trimmed value is between 1 and 64 bytes, so its RLP is a short string,
+	// or a long string with a single length byte. Writing it directly saves a trip
+	// through the encoder, which this is called a few thousand times per block.
+	trimmed := common.TrimLeftZeroes(value[:])
+	if len(trimmed) == 1 && trimmed[0] < 0x80 {
+		return []byte{trimmed[0]}
+	}
+	if len(trimmed) > 55 {
+		blob := make([]byte, 2+len(trimmed))
+		blob[0], blob[1] = 0xb8, byte(len(trimmed))
+		copy(blob[2:], trimmed)
+		return blob
+	}
+	blob := make([]byte, 1+len(trimmed))
+	blob[0] = 0x80 + byte(len(trimmed))
+	copy(blob[1:], trimmed)
 	return blob
+}
+
+// encodeAccounts encodes the given accounts into their slim RLP form, reusing a
+// single encoder across all of them.
+func encodeAccounts[K comparable](src map[K]*types.StateAccount) map[K][]byte {
+	out := make(map[K][]byte, len(src))
+	if len(src) == 0 {
+		return out
+	}
+	buf := rlp.NewEncoderBuffer(nil)
+	defer buf.Flush()
+
+	for key, account := range src {
+		if account == nil {
+			out[key] = nil
+			continue
+		}
+		out[key] = types.SlimAccountRLPInto(&buf, *account)
+	}
+	return out
+}
+
+// encodeStorages encodes the given storage slots into their trie form.
+func encodeStorages[K comparable](src map[K]map[common.Hash512]common.StorageValue64) map[K]map[common.Hash512][]byte {
+	out := make(map[K]map[common.Hash512][]byte, len(src))
+	for key, slots := range src {
+		subset := make(map[common.Hash512][]byte, len(slots))
+		for slot, value := range slots {
+			subset[slot] = encodeSlot(value)
+		}
+		out[key] = subset
+	}
+	return out
 }
 
 // EncodeMPTState encodes all state mutations alongside their original value
@@ -197,39 +245,5 @@ func encodeSlot(value common.StorageValue64) []byte {
 // It transforms account and storage updates into their corresponding MPT-encoded
 // key-value mappings, using the same encoding rules as the QRL state trie.
 func (sc *StateUpdate) EncodeMPTState() (map[common.Hash512][]byte, map[common.Address][]byte, map[common.Hash512]map[common.Hash512][]byte, map[common.Address]map[common.Hash512][]byte) {
-	var (
-		accounts      = make(map[common.Hash512][]byte, len(sc.Accounts))
-		storages      = make(map[common.Hash512]map[common.Hash512][]byte, len(sc.Storages))
-		accountOrigin = make(map[common.Address][]byte, len(sc.AccountsOrigin))
-		storageOrigin = make(map[common.Address]map[common.Hash512][]byte, len(sc.StoragesOrigin))
-	)
-	for addr, prev := range sc.AccountsOrigin {
-		if prev == nil {
-			accountOrigin[addr] = nil
-		} else {
-			accountOrigin[addr] = types.SlimAccountRLP(*prev)
-		}
-	}
-	for addrHash, data := range sc.Accounts {
-		if data == nil {
-			accounts[addrHash] = nil
-		} else {
-			accounts[addrHash] = types.SlimAccountRLP(*data)
-		}
-	}
-	for addr, slots := range sc.StoragesOrigin {
-		subset := make(map[common.Hash512][]byte)
-		for key, val := range slots {
-			subset[key] = encodeSlot(val)
-		}
-		storageOrigin[addr] = subset
-	}
-	for addrHash, slots := range sc.Storages {
-		subset := make(map[common.Hash512][]byte)
-		for key, val := range slots {
-			subset[key] = encodeSlot(val)
-		}
-		storages[addrHash] = subset
-	}
-	return accounts, accountOrigin, storages, storageOrigin
+	return encodeAccounts(sc.Accounts), encodeAccounts(sc.AccountsOrigin), encodeStorages(sc.Storages), encodeStorages(sc.StoragesOrigin)
 }
