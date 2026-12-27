@@ -532,15 +532,16 @@ func (pool *LegacyPool) Pending(filter txpool.PendingFilter) map[common.Address]
 	pool.mu.RLock()
 	defer pool.mu.RUnlock()
 
+	// Convert the new uint256.Int types to the old big.Int ones used by the legacy pool
 	var (
 		minTipBig  *big.Int
 		baseFeeBig *big.Int
 	)
 	if filter.MinTip != nil {
-		minTipBig = filter.MinTip
+		minTipBig = filter.MinTip.ToBig()
 	}
 	if filter.BaseFee != nil {
-		baseFeeBig = filter.BaseFee
+		baseFeeBig = filter.BaseFee.ToBig()
 	}
 	pending := make(map[common.Address][]*txpool.LazyTransaction, len(pool.pending))
 	for addr, list := range pool.pending {
