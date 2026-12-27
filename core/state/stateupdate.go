@@ -18,6 +18,7 @@ package state
 
 import (
 	"maps"
+	"sync"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
@@ -245,5 +246,32 @@ func encodeStorages[K comparable](src map[K]map[common.Hash512]common.StorageVal
 // It transforms account and storage updates into their corresponding MPT-encoded
 // key-value mappings, using the same encoding rules as the QRL state trie.
 func (sc *StateUpdate) EncodeMPTState() (map[common.Hash512][]byte, map[common.Address][]byte, map[common.Hash512]map[common.Hash512][]byte, map[common.Address]map[common.Hash512][]byte) {
-	return encodeAccounts(sc.Accounts), encodeAccounts(sc.AccountsOrigin), encodeStorages(sc.Storages), encodeStorages(sc.StoragesOrigin)
+	return sc.encodeState()
+}
+
+// encodeState encodes the state mutations alongside their original values, with
+// the four sets encoded concurrently.
+func (sc *StateUpdate) encodeState() (map[common.Hash512][]byte, map[common.Address][]byte, map[common.Hash512]map[common.Hash512][]byte, map[common.Address]map[common.Hash512][]byte) {
+	var (
+		wg             sync.WaitGroup
+		accounts       map[common.Hash512][]byte
+		accountsOrigin map[common.Address][]byte
+		storages       map[common.Hash512]map[common.Hash512][]byte
+	)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		accounts = encodeAccounts(sc.Accounts)
+	}()
+	go func() {
+		defer wg.Done()
+		accountsOrigin = encodeAccounts(sc.AccountsOrigin)
+	}()
+	go func() {
+		defer wg.Done()
+		storages = encodeStorages(sc.Storages)
+	}()
+	storagesOrigin := encodeStorages(sc.StoragesOrigin)
+	wg.Wait()
+	return accounts, accountsOrigin, storages, storagesOrigin
 }
