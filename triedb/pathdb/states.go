@@ -170,12 +170,13 @@ func (s *stateSet) accountList() []common.Hash512 {
 	if list != nil {
 		return list
 	}
-	// No old sorted account list exists, generate a new one. It's possible that
-	// multiple threads waiting for the write lock may regenerate the list
-	// multiple times, which is acceptable.
 	s.listLock.Lock()
 	defer s.listLock.Unlock()
 
+	// Double check after acquiring the write lock
+	if list = s.accountListSorted; list != nil {
+		return list
+	}
 	list = maps.Keys(s.accountData)
 	slices.SortFunc(list, common.Hash512.Cmp)
 	s.accountListSorted = list
@@ -201,12 +202,13 @@ func (s *stateSet) storageList(accountHash common.Hash512) []common.Hash512 {
 	}
 	s.listLock.RUnlock()
 
-	// No old sorted account list exists, generate a new one. It's possible that
-	// multiple threads waiting for the write lock may regenerate the list
-	// multiple times, which is acceptable.
 	s.listLock.Lock()
 	defer s.listLock.Unlock()
 
+	// Double check after acquiring the write lock
+	if list := s.storageListSorted[accountHash]; list != nil {
+		return list
+	}
 	list := maps.Keys(s.storageData[accountHash])
 	slices.SortFunc(list, common.Hash512.Cmp)
 	s.storageListSorted[accountHash] = list
