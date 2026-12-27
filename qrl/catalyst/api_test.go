@@ -37,6 +37,7 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/internal/testutil"
+	"github.com/theQRL/go-qrl/internal/version"
 	"github.com/theQRL/go-qrl/miner"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/p2p"
@@ -1636,5 +1637,28 @@ func TestRejectNilWithdrawalElements(t *testing.T) {
 		Withdrawals: []*types.Withdrawal{nil},
 	}); err == nil {
 		t.Fatal("expected error for nil withdrawal in ExecutableDataToBlockNoHash, got nil")
+	}
+}
+
+// TestGetClientVersion verifies the expected version info is returned.
+func TestGetClientVersion(t *testing.T) {
+	genesis, blocks := generateChain(10)
+	n, qrlservice := startQRLService(t, genesis, blocks)
+	defer n.Close()
+
+	api := newConsensusAPIWithoutHeartbeat(qrlservice)
+	info := engine.ClientVersionV1{
+		Code:    "TT",
+		Name:    "test",
+		Version: "1.1.1",
+		Commit:  "0x12345678",
+	}
+	infos := api.GetClientVersionV1(info)
+	if len(infos) != 1 {
+		t.Fatalf("expected only one returned client version, got %d", len(infos))
+	}
+	info = infos[0]
+	if info.Code != engine.ClientCode || info.Name != engine.ClientName || info.Version != version.WithMeta {
+		t.Fatalf("client info does match expected, got %s", info.String())
 	}
 }
