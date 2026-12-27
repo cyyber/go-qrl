@@ -134,6 +134,12 @@ type CacheConfig struct {
 	// If set to -1, no trienode history will be retained;
 	TrienodeHistory int64
 
+	// The frequency of full-value encoding. For example, a value of 16 means
+	// that, on average, for a given trie node across its 16 consecutive historical
+	// versions, only one version is stored in full format, while the others
+	// are stored in diff mode for storage compression.
+	NodeFullValueCheckpoint uint32
+
 	SnapshotNoBuild bool // Whether the background generation is allowed
 	SnapshotWait    bool // Wait for snapshot construction on startup. TODO(karalabe): This is a dirty hack for testing, nuke it
 }
@@ -148,18 +154,22 @@ func (c *CacheConfig) triedbConfig() *triedb.Config {
 	}
 	if c.StateScheme == rawdb.PathScheme {
 		config.PathDB = &pathdb.Config{
-			StateHistory:        c.StateHistory,
-			TrienodeHistory:     c.TrienodeHistory,
-			EnableStateIndexing: c.TrieDirtyDisabled,
-			TrieCleanSize:       c.TrieCleanLimit * 1024 * 1024,
-			StateCleanSize:      c.SnapshotLimit * 1024 * 1024,
-			JournalDirectory:    c.TrieJournalDirectory,
-
+			TrieCleanSize:  c.TrieCleanLimit * 1024 * 1024,
+			StateCleanSize: c.SnapshotLimit * 1024 * 1024,
 			// TODO(rjl493456442): The write buffer represents the memory limit used
 			// for flushing both trie data and state data to disk. The config name
 			// should be updated to eliminate the confusion.
-			WriteBufferSize: c.TrieDirtyLimit * 1024 * 1024,
-			NoAsyncFlush:    c.TrieNoAsyncFlush,
+			WriteBufferSize:  c.TrieDirtyLimit * 1024 * 1024,
+			JournalDirectory: c.TrieJournalDirectory,
+
+			// Historical state configurations
+			StateHistory:        c.StateHistory,
+			TrienodeHistory:     c.TrienodeHistory,
+			EnableStateIndexing: c.TrieDirtyDisabled,
+			FullValueCheckpoint: c.NodeFullValueCheckpoint,
+
+			// Testing configurations
+			NoAsyncFlush: c.TrieNoAsyncFlush,
 		}
 	}
 	return config

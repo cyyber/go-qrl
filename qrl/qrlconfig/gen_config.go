@@ -26,6 +26,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		TransactionHistory      uint64                    `toml:",omitempty"`
 		StateHistory            uint64                    `toml:",omitempty"`
 		TrienodeHistory         int64                     `toml:",omitempty"`
+		NodeFullValueCheckpoint uint32                    `toml:",omitempty"`
 		StateScheme             string                    `toml:",omitempty"`
 		RequiredBlocks          map[uint64]common.Hash512 `toml:"-"`
 		SkipBcVersionCheck      bool                      `toml:"-"`
@@ -63,6 +64,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 	enc.TransactionHistory = c.TransactionHistory
 	enc.StateHistory = c.StateHistory
 	enc.TrienodeHistory = c.TrienodeHistory
+	enc.NodeFullValueCheckpoint = c.NodeFullValueCheckpoint
 	enc.StateScheme = c.StateScheme
 	enc.RequiredBlocks = c.RequiredBlocks
 	enc.SkipBcVersionCheck = c.SkipBcVersionCheck
@@ -104,6 +106,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		TransactionHistory      *uint64                   `toml:",omitempty"`
 		StateHistory            *uint64                   `toml:",omitempty"`
 		TrienodeHistory         *int64                    `toml:",omitempty"`
+		NodeFullValueCheckpoint *uint32                   `toml:",omitempty"`
 		StateScheme             *string                   `toml:",omitempty"`
 		RequiredBlocks          map[uint64]common.Hash512 `toml:"-"`
 		SkipBcVersionCheck      *bool                     `toml:"-"`
@@ -163,6 +166,9 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 	}
 	if dec.TrienodeHistory != nil {
 		c.TrienodeHistory = *dec.TrienodeHistory
+	}
+	if dec.NodeFullValueCheckpoint != nil {
+		c.NodeFullValueCheckpoint = *dec.NodeFullValueCheckpoint
 	}
 	if dec.StateScheme != nil {
 		c.StateScheme = *dec.StateScheme

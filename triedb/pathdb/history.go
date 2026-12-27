@@ -158,8 +158,6 @@ func newStorageIdent(addressHash common.Hash512, storageHash common.Hash512) sta
 // newTrienodeIdent constructs a state identifier for a trie node.
 // The address denotes the address hash of the associated account;
 // the path denotes the path of the node within the trie;
-//
-// nolint:unused
 func newTrienodeIdent(addressHash common.Hash512, path string) stateIdent {
 	return stateIdent{
 		typ:         typeTrienode,

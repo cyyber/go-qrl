@@ -390,7 +390,8 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 		beaconHeaders   stat
 
 		// Path-mode archive data
-		stateIndex stat
+		stateIndex    stat
+		trienodeIndex stat
 
 		// Meta- and unaccounted data
 		metadata    stat
@@ -447,8 +448,19 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 			beaconHeaders.Add(size)
 
 		// Path-based historic state indexes
-		case bytes.HasPrefix(key, StateHistoryIndexPrefix) && len(key) >= len(StateHistoryIndexPrefix)+common.Hash512Length:
+		case bytes.HasPrefix(key, StateHistoryAccountMetadataPrefix) && len(key) == len(StateHistoryAccountMetadataPrefix)+common.Hash512Length:
 			stateIndex.Add(size)
+		case bytes.HasPrefix(key, StateHistoryStorageMetadataPrefix) && len(key) == len(StateHistoryStorageMetadataPrefix)+2*common.Hash512Length:
+			stateIndex.Add(size)
+		case bytes.HasPrefix(key, StateHistoryAccountBlockPrefix) && len(key) == len(StateHistoryAccountBlockPrefix)+common.Hash512Length+4:
+			stateIndex.Add(size)
+		case bytes.HasPrefix(key, StateHistoryStorageBlockPrefix) && len(key) == len(StateHistoryStorageBlockPrefix)+2*common.Hash512Length+4:
+			stateIndex.Add(size)
+
+		case bytes.HasPrefix(key, TrienodeHistoryMetadataPrefix) && len(key) >= len(TrienodeHistoryMetadataPrefix)+common.Hash512Length:
+			trienodeIndex.Add(size)
+		case bytes.HasPrefix(key, TrienodeHistoryBlockPrefix) && len(key) >= len(TrienodeHistoryBlockPrefix)+common.Hash512Length+4:
+			trienodeIndex.Add(size)
 		default:
 			var accounted bool
 			for _, meta := range [][]byte{
@@ -457,7 +469,7 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 				snapshotGeneratorKey, snapshotRecoveryKey, txIndexTailKey, fastTxLookupLimitKey,
 				uncleanShutdownKey, badBlockKey, skeletonSyncStatusKey,
 				persistentStateIDKey, trieJournalKey, snapshotSyncStatusKey, snapSyncStatusFlagKey,
-				headStateHistoryIndexKey,
+				headStateHistoryIndexKey, headTrienodeHistoryIndexKey,
 			} {
 				if bytes.Equal(key, meta) {
 					metadata.Add(size)
@@ -489,10 +501,11 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 		{"Key-Value store", "Path trie state lookups", stateLookups.Size(), stateLookups.Count()},
 		{"Key-Value store", "Path trie account nodes", accountTries.Size(), accountTries.Count()},
 		{"Key-Value store", "Path trie storage nodes", storageTries.Size(), storageTries.Count()},
-		{"Key-Value store", "Path state history indexes", stateIndex.Size(), stateIndex.Count()},
 		{"Key-Value store", "Trie preimages", preimages.Size(), preimages.Count()},
 		{"Key-Value store", "Account snapshot", accountSnaps.Size(), accountSnaps.Count()},
 		{"Key-Value store", "Storage snapshot", storageSnaps.Size(), storageSnaps.Count()},
+		{"Key-Value store", "Historical state index", stateIndex.Size(), stateIndex.Count()},
+		{"Key-Value store", "Historical trie index", trienodeIndex.Size(), trienodeIndex.Count()},
 		{"Key-Value store", "Beacon sync headers", beaconHeaders.Size(), beaconHeaders.Count()},
 		{"Key-Value store", "Singleton metadata", metadata.Size(), metadata.Count()},
 	}

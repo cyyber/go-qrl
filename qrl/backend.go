@@ -176,16 +176,17 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			EnablePreimageRecording: config.EnablePreimageRecording,
 		}
 		cacheConfig = &core.CacheConfig{
-			TrieCleanLimit:      config.TrieCleanCache,
-			TrieCleanNoPrefetch: config.NoPrefetch,
-			TrieDirtyLimit:      config.TrieDirtyCache,
-			TrieDirtyDisabled:   config.NoPruning,
-			TrieTimeLimit:       config.TrieTimeout,
-			SnapshotLimit:       config.SnapshotCache,
-			Preimages:           config.Preimages,
-			StateHistory:        config.StateHistory,
-			TrienodeHistory:     config.TrienodeHistory,
-			StateScheme:         scheme,
+			TrieCleanLimit:          config.TrieCleanCache,
+			TrieCleanNoPrefetch:     config.NoPrefetch,
+			TrieDirtyLimit:          config.TrieDirtyCache,
+			TrieDirtyDisabled:       config.NoPruning,
+			TrieTimeLimit:           config.TrieTimeout,
+			SnapshotLimit:           config.SnapshotCache,
+			Preimages:               config.Preimages,
+			StateHistory:            config.StateHistory,
+			TrienodeHistory:         config.TrienodeHistory,
+			NodeFullValueCheckpoint: config.NodeFullValueCheckpoint,
+			StateScheme:             scheme,
 			// Enables file journaling for the trie database. The journal files will be stored
 			// within the data directory. The corresponding path will be:
 			// - DATADIR/triedb/merkle.journal
