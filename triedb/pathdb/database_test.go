@@ -1184,28 +1184,54 @@ func (s *syncTracker) crash() qrldb.KeyValueStore {
 	return db
 }
 
+// crashOnReset takes the crash state of the key-value store when the freezer is
+// reset. The reset can survive a crash that loses the unsynced key-value writes:
+// a crash right after it keeps the reset, and of the key-value writes only those
+// synced before it.
+type crashOnReset struct {
+	qrldb.ResettableAncientStore
+	crash func()
+}
+
+func (f *crashOnReset) Reset() error {
+	f.crash()
+	return f.ResettableAncientStore.Reset()
+}
+
 // TestReactivationCrash checks that the database can be opened after a crash
-// right after its reactivation at the end of a state sync reset the state
-// histories: the persistent state id reset must reach the disk before the
-// freezer is reset.
+// right after its reactivation at the end of a state sync purged the state
+// histories: the persistent state id reset and the removal of the history index
+// must reach the disk before the freezer is reset.
 func TestReactivationCrash(t *testing.T) {
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	var (
 		kvdb    = newSyncTracker()
 		ancient = t.TempDir()
 		tester  = newTesterWithStore(t, kvdb, ancient, &testerConfig{layers: 12})
 
 		released bool
+		addr     = common.Hash512{0xaa}
+		slot     = common.Hash512{0xbb}
 	)
 	defer func() {
 		if !released {
 			tester.release()
 		}
 	}()
-	// Persist everything: a state id above zero and the state histories,
-	// all on disk.
+	// Persist everything: a state id above zero, state histories and an index
+	// over them, all on disk.
 	if err := tester.db.Commit(tester.lastHash(), false); err != nil {
 		t.Fatalf("Failed to commit, err: %v", err)
 	}
+	storeIndexMetadata(kvdb, typeStateHistory, rawdb.ReadPersistentStateID(kvdb))
+	rawdb.WriteAccountHistoryIndex(kvdb, addr, []byte{1})
+	rawdb.WriteAccountHistoryIndexBlock(kvdb, addr, 0, []byte{1})
+	rawdb.WriteStorageHistoryIndex(kvdb, addr, slot, []byte{1})
+	rawdb.WriteStorageHistoryIndexBlock(kvdb, addr, slot, 0, []byte{1})
 	if err := kvdb.SyncKeyValue(); err != nil {
 		t.Fatalf("Failed to sync, err: %v", err)
 	}
@@ -1216,37 +1242,44 @@ func TestReactivationCrash(t *testing.T) {
 
 	// A state sync ends with the reactivation, and the machine crashes right
 	// after the freezer reset: only the key-value writes synced before it
-	// survive, the freezer keeps its files.
+	// survive, the freezers keep their files.
+	var crashed qrldb.KeyValueStore
+	tester.db.stateFreezer = &crashOnReset{
+		tester.db.stateFreezer,
+		func() { crashed = kvdb.crash() },
+	}
 	if err := tester.db.Disable(); err != nil {
 		t.Fatalf("Failed to disable database: %v", err)
 	}
 	if err := tester.db.Enable(stored); err != nil {
 		t.Fatalf("Failed to enable database: %v", err)
 	}
-	if n, err := tester.db.stateFreezer.Ancients(); err != nil || n != 0 {
-		t.Fatalf("The state histories weren't reset, items: %d, err: %v", n, err)
+	if crashed == nil {
+		t.Fatal("The state histories weren't purged")
 	}
-	crashed := kvdb.crash()
 	tester.release()
 	released = true
 
-	// The state id that survived the crash must match the emptied state
-	// history, otherwise the database can't be opened.
-	if id := rawdb.ReadPersistentStateID(crashed); id != 0 {
-		t.Fatalf("Persistent state id %d survived the crash, the state histories did not", id)
-	}
 	disk, err := rawdb.NewDatabaseWithFreezer(crashed, ancient, "", false)
 	if err != nil {
 		t.Fatalf("Failed to reopen database: %v", err)
 	}
 	defer disk.Close()
 
-	db := New(disk, &Config{TrieCleanSize: 256 * 1024, WriteBufferSize: 256 * 1024})
-	defer db.Close()
-
-	if db.tree.bottom().stateID() != 0 {
-		t.Fatalf("Unexpected state id %d of the reopened database", db.tree.bottom().stateID())
+	// No index of the purged histories may be left to be taken for new ones.
+	if loadIndexMetadata(disk, typeStateHistory) != nil {
+		t.Error("Index metadata of the purged state histories survived the crash")
 	}
+	if rawdb.ReadAccountHistoryIndex(disk, addr) != nil || rawdb.ReadAccountHistoryIndexBlock(disk, addr, 0) != nil ||
+		rawdb.ReadStorageHistoryIndex(disk, addr, slot) != nil || rawdb.ReadStorageHistoryIndexBlock(disk, addr, slot, 0) != nil {
+		t.Error("Index entries of the purged state histories survived the crash")
+	}
+	// The history repair at startup must accept the persisted state id.
+	states, _, err := repairHistory(disk, false, rawdb.ReadPersistentStateID(disk), false)
+	if err != nil {
+		t.Fatalf("Database can't be opened after the crash: %v", err)
+	}
+	states.Close()
 }
 
 func TestCommit(t *testing.T) {
