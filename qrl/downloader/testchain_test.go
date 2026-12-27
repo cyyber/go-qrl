@@ -50,6 +50,9 @@ var (
 // The common prefix of all test chains:
 var testChainBase *testChain
 
+// Different forks on top of the base chain:
+var testChainForkLightA, testChainForkLightB *testChain
+
 var pregenerated bool
 
 func init() {
@@ -59,6 +62,15 @@ func init() {
 	fsHeaderContCheck = 500 * time.Millisecond
 
 	testChainBase = newTestChain(blockCacheMaxItems+200, testGenesis)
+
+	var forkLen = MaxHeaderFetch
+	var wg sync.WaitGroup
+
+	// Generate the test chains to seed the peers with
+	wg.Add(2)
+	go func() { testChainForkLightA = testChainBase.makeFork(forkLen, 1); wg.Done() }()
+	go func() { testChainForkLightB = testChainBase.makeFork(forkLen, 2); wg.Done() }()
+	wg.Wait()
 
 	// Generate the test peers used by the tests to avoid overloading during testing.
 	// These seemingly random chains are used in various downloader tests. We're just
@@ -80,8 +92,9 @@ func init() {
 		testChainBase.shorten(800 / 8),
 		testChainBase.shorten(3*fsHeaderSafetyNet + 256 + fsMinFullBlocks),
 		testChainBase.shorten(fsMinFullBlocks + 256 - 1),
+		testChainForkLightA.shorten(len(testChainBase.blocks) + 80),
+		testChainForkLightB.shorten(len(testChainBase.blocks) + MaxHeaderFetch),
 	}
-	var wg sync.WaitGroup
 	wg.Add(len(chains))
 	for _, chain := range chains {
 		go func(blocks []*types.Block) {
@@ -106,6 +119,13 @@ func newTestChain(length int, genesis *types.Block) *testChain {
 	}
 	tc.generate(length-1, 0, genesis)
 	return tc
+}
+
+// makeFork creates a fork on top of the test chain.
+func (tc *testChain) makeFork(length int, seed byte) *testChain {
+	fork := tc.copy(len(tc.blocks) + length)
+	fork.generate(length, seed, tc.blocks[len(tc.blocks)-1])
+	return fork
 }
 
 // shorten creates a copy of the chain with the given length. It panics if the
