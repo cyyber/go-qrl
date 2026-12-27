@@ -216,6 +216,12 @@ func (db *Database) HistoricReader(root common.Hash512) (*HistoricalStateReader,
 	//
 	// - States older than the current disk layer (including the disk layer
 	//   itself) are available via `db.HistoricReader`.
+	//
+	// The lookup and the history are written in background, wait for the
+	// scheduled writes first.
+	if err := db.waitWrites(); err != nil {
+		return nil, err
+	}
 	id := rawdb.ReadStateID(db.diskdb, root)
 	if id == nil {
 		return nil, fmt.Errorf("state %#x is not available", root)
@@ -232,7 +238,7 @@ func (db *Database) HistoricReader(root common.Hash512) (*HistoricalStateReader,
 	return &HistoricalStateReader{
 		id:     *id,
 		db:     db,
-		reader: newStateHistoryReader(db.diskdb, db.stateFreezer),
+		reader: newStateHistoryReader(db.diskdb, db.stateFreezer, db.waitWrites),
 	}, nil
 }
 
@@ -339,6 +345,12 @@ func (db *Database) HistoricNodeReader(root common.Hash512) (*HistoricalNodeRead
 	//
 	// - States older than the current disk layer (including the disk layer
 	//   itself) are available via `db.HistoricalNodeReader`.
+	//
+	// The lookup and the history are written in background, wait for the
+	// scheduled writes first.
+	if err := db.waitWrites(); err != nil {
+		return nil, err
+	}
 	id := rawdb.ReadStateID(db.diskdb, root)
 	if id == nil {
 		return nil, fmt.Errorf("state %#x is not available", root)
@@ -355,7 +367,7 @@ func (db *Database) HistoricNodeReader(root common.Hash512) (*HistoricalNodeRead
 	return &HistoricalNodeReader{
 		id:     *id,
 		db:     db,
-		reader: newTrienodeReader(db.diskdb, db.trienodeFreezer, int(db.config.FullValueCheckpoint)),
+		reader: newTrienodeReader(db.diskdb, db.trienodeFreezer, db.waitWrites, int(db.config.FullValueCheckpoint)),
 	}, nil
 }
 

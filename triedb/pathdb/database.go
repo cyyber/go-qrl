@@ -113,6 +113,7 @@ type Database struct {
 
 	trienodeFreezer qrldb.ResettableAncientStore // Freezer for storing trienode histories, nil possible in tests
 	trienodeIndexer *historyIndexer              // History indexer for historical trienode data
+	writer          *asyncWriter                 // Background writer off the commit path
 
 	lock sync.RWMutex // Lock to prevent mutations from happening at the same time
 }
@@ -130,6 +131,7 @@ func New(diskdb qrldb.Database, config *Config) *Database {
 		readOnly: config.ReadOnly,
 		config:   config,
 		diskdb:   diskdb,
+		writer:   newAsyncWriter(),
 	}
 	// Construct the layer tree by resolving the in-disk singleton state
 	// and in-memory layer journal.
@@ -158,6 +160,20 @@ func New(diskdb qrldb.Database, config *Config) *Database {
 
 	log.Info("Initialized path database", config.fields()...)
 	return db
+}
+
+// waitWrites blocks until the writes scheduled so far are done.
+func (db *Database) waitWrites() error {
+	return db.writer.wait()
+}
+
+// persistHistory blocks until the writes scheduled so far are done and syncs
+// the history freezers, making the histories durable.
+func (db *Database) persistHistory() error {
+	if err := db.waitWrites(); err != nil {
+		return err
+	}
+	return syncHistory(db.stateFreezer, db.trienodeFreezer)
 }
 
 // setHistoryIndexer initializes the indexers for both state history and
@@ -314,6 +330,10 @@ func (db *Database) Disable() error {
 	disk.resetCache() // a stale layer can no longer release its caches
 	disk.markStale()
 
+	if err := db.waitWrites(); err != nil {
+		return err
+	}
+
 	// Write the initial sync flag to persist it across restarts.
 	rawdb.WriteSnapSyncStatusFlag(db.diskdb, rawdb.StateSyncRunning)
 	log.Info("Disabled trie database due to state sync")
@@ -361,6 +381,9 @@ func (db *Database) Enable(root common.Hash512) error {
 	// all root->id mappings should be removed as well. Since
 	// mappings can be huge and might take a while to clear
 	// them, just leave them in disk and wait for overwriting.
+	if err := db.waitWrites(); err != nil {
+		return err
+	}
 	purgeHistory(db.stateFreezer, db.diskdb, typeStateHistory)
 	purgeHistory(db.trienodeFreezer, db.diskdb, typeTrienodeHistory)
 
@@ -395,6 +418,9 @@ func (db *Database) Recover(root common.Hash512) error {
 	}
 	if db.stateFreezer == nil {
 		return errors.New("state rollback is non-supported")
+	}
+	if err := db.waitWrites(); err != nil {
+		return err
 	}
 	// Short circuit if the target state is not recoverable
 	root = types.TrieRootHash(root)
@@ -456,7 +482,11 @@ func (db *Database) Recoverable(root common.Hash512) bool {
 	if db.waitSync {
 		return false
 	}
-	// Ensure the requested state is a known state.
+	// Ensure the requested state is a known state. The lookup and the history
+	// are written in background, wait for the scheduled writes first.
+	if err := db.waitWrites(); err != nil {
+		return false
+	}
 	root = types.TrieRootHash(root)
 	id := rawdb.ReadStateID(db.diskdb, root)
 	if id == nil {
@@ -505,6 +535,10 @@ func (db *Database) Close() error {
 	}
 	dl.resetCache() // release the memory held by clean cache
 
+	// Terminate the background writer after the scheduled writes
+	if err := db.writer.close(); err != nil {
+		return err
+	}
 	// Terminate the background state history indexer
 	if db.stateIndexer != nil {
 		db.stateIndexer.close()

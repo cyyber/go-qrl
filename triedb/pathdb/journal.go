@@ -338,7 +338,7 @@ func (db *Database) Journal(root common.Hash512) error {
 	// but the ancient store is not properly closed, resulting in recent writes
 	// being lost. After a restart, the ancient store would then be misaligned
 	// with the disk layer, causing data corruption.
-	if err := syncHistory(db.stateFreezer, db.trienodeFreezer); err != nil {
+	if err := db.persistHistory(); err != nil {
 		return err
 	}
 
