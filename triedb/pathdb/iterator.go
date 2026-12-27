@@ -96,7 +96,7 @@ func newDiffAccountIterator(seek common.Hash512, accountList []common.Hash512, f
 	index := sort.Search(len(accountList), func(i int) bool {
 		return bytes.Compare(seek[:], accountList[i][:]) <= 0
 	})
-	// Assemble and returned the already seeked iterator
+	// Assemble and returned the already sought iterator
 	return &diffAccountIterator{
 		keys:   accountList[index:],
 		loadFn: fn,
@@ -239,7 +239,7 @@ func newDiffStorageIterator(account common.Hash512, seek common.Hash512, storage
 	index := sort.Search(len(storageList), func(i int) bool {
 		return bytes.Compare(seek[:], storageList[i][:]) <= 0
 	})
-	// Assemble and returned the already seeked iterator
+	// Assemble and returned the already sought iterator
 	return &diffStorageIterator{
 		account: account,
 		keys:    storageList[index:],
