@@ -361,9 +361,10 @@ func (b *QRLAPIBackend) SyncProgress() qrl.SyncProgress {
 		prog.TxIndexFinishedBlocks = txProg.Indexed
 		prog.TxIndexRemainingBlocks = txProg.Remaining
 	}
-	remain, err := b.qrl.blockchain.StateIndexProgress()
+	stateRemain, trienodeRemain, err := b.qrl.blockchain.StateIndexProgress()
 	if err == nil {
-		prog.StateIndexRemaining = remain
+		prog.StateIndexRemaining = stateRemain
+		prog.TrienodeIndexRemaining = trienodeRemain
 	}
 	return prog
 }
