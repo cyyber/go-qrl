@@ -44,6 +44,10 @@ type Database interface {
 	// Reader returns a state reader associated with the specified state root.
 	Reader(root common.Hash512) (Reader, error)
 
+	// Iteratee returns a state iteratee associated with the specified state root,
+	// through which the account iterator and storage iterator can be created.
+	Iteratee(root common.Hash512) (Iteratee, error)
+
 	// OpenTrie opens the main account trie.
 	OpenTrie(root common.Hash512) (Trie, error)
 
@@ -243,6 +247,12 @@ func (db *CachingDB) TrieDB() *triedb.Database {
 // Snapshot returns the underlying state snapshot.
 func (db *CachingDB) Snapshot() *snapshot.Tree {
 	return db.snap
+}
+
+// Iteratee returns a state iteratee associated with the specified state root,
+// through which the account iterator and storage iterator can be created.
+func (db *CachingDB) Iteratee(root common.Hash512) (Iteratee, error) {
+	return newStateIteratee(root, db.triedb, db.snap)
 }
 
 // mustCopyTrie returns a deep-copied trie.
