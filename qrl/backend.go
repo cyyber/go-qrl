@@ -184,6 +184,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			SnapshotLimit:       config.SnapshotCache,
 			Preimages:           config.Preimages,
 			StateHistory:        config.StateHistory,
+			TrienodeHistory:     config.TrienodeHistory,
 			StateScheme:         scheme,
 			// Enables file journaling for the trie database. The journal files will be stored
 			// within the data directory. The corresponding path will be:

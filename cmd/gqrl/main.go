@@ -75,6 +75,7 @@ var (
 		utils.SnapshotFlag,
 		utils.TransactionHistoryFlag,
 		utils.StateHistoryFlag,
+		utils.TrienodeHistoryFlag,
 		utils.LightKDFFlag,
 		utils.QRLRequiredBlocksFlag,
 		utils.CacheFlag,

@@ -129,6 +129,11 @@ type CacheConfig struct {
 	// If set to 0, all state histories across the entire chain will be retained;
 	StateHistory uint64
 
+	// Number of blocks from the chain head for which trienode histories are retained.
+	// If set to 0, all trienode histories across the entire chain will be retained;
+	// If set to -1, no trienode history will be retained;
+	TrienodeHistory int64
+
 	SnapshotNoBuild bool // Whether the background generation is allowed
 	SnapshotWait    bool // Wait for snapshot construction on startup. TODO(karalabe): This is a dirty hack for testing, nuke it
 }
@@ -144,6 +149,7 @@ func (c *CacheConfig) triedbConfig() *triedb.Config {
 	if c.StateScheme == rawdb.PathScheme {
 		config.PathDB = &pathdb.Config{
 			StateHistory:        c.StateHistory,
+			TrienodeHistory:     c.TrienodeHistory,
 			EnableStateIndexing: c.TrieDirtyDisabled,
 			TrieCleanSize:       c.TrieCleanLimit * 1024 * 1024,
 			StateCleanSize:      c.SnapshotLimit * 1024 * 1024,
