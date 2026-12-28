@@ -454,7 +454,7 @@ func TestGenesisSupplyLimit(t *testing.T) {
 
 func TestDeveloperGenesisSupply(t *testing.T) {
 	faucet := common.BytesToAddress([]byte{0xff})
-	g := DeveloperGenesisBlock(30_000_000, faucet)
+	g := DeveloperGenesisBlock(30_000_000, &faucet)
 	db := rawdb.NewMemoryDatabase()
 	defer db.Close()
 	tdb := triedb.NewDatabase(db, triedb.HashDefaults)

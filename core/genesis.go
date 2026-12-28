@@ -92,7 +92,7 @@ type Genesis struct {
 }
 
 func (g *Genesis) validateSupply() error {
-	if g.devFaucet != nil && reflect.DeepEqual(g, DeveloperGenesisBlock(g.GasLimit, *g.devFaucet)) {
+	if g.devFaucet != nil && reflect.DeepEqual(g, DeveloperGenesisBlock(g.GasLimit, g.devFaucet)) {
 		return nil
 	}
 	var total big.Int
@@ -292,7 +292,7 @@ func storedDeveloperGenesis(db qrldb.Database, hash common.Hash512, alloc Genesi
 	}
 	for addr, account := range alloc {
 		if account.Balance != nil && account.Balance.Cmp(maxGenesisSupply) > 0 {
-			dev := DeveloperGenesisBlock(header.GasLimit, addr)
+			dev := DeveloperGenesisBlock(header.GasLimit, &addr)
 			return reflect.DeepEqual(dev.Alloc, alloc) && dev.ToBlock().Hash() == hash
 		}
 	}
@@ -675,13 +675,13 @@ func DefaultTestnetGenesisBlock() *Genesis {
 }
 
 // DeveloperGenesisBlock returns the 'gqrl --dev' genesis block.
-func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
+func DeveloperGenesisBlock(gasLimit uint64, faucet *common.Address) *Genesis {
 	// Override the default period to the user requested one
 	config := *params.AllDevChainProtocolChanges
 
 	// Assemble and return the genesis with the precompiles and faucet pre-funded
-	return &Genesis{
-		devFaucet: &faucet,
+	genesis := &Genesis{
+		devFaucet: faucet,
 		Config:    &config,
 		GasLimit:  gasLimit,
 		BaseFee:   big.NewInt(params.InitialBaseFee),
@@ -694,9 +694,12 @@ func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
 			common.BytesToAddress([]byte{6}): {Balance: big.NewInt(1)}, // SHAKE256
 			common.BytesToAddress([]byte{7}): {Balance: big.NewInt(1)}, // XMSSVerify
 			common.BytesToAddress([]byte{8}): {Balance: big.NewInt(1)}, // SHA512
-			faucet:                           {Balance: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(9))},
 		},
 	}
+	if faucet != nil {
+		genesis.Alloc[*faucet] = GenesisAccount{Balance: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(9))}
+	}
+	return genesis
 }
 
 func decodePrealloc(data string) GenesisAlloc {

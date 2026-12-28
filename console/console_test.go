@@ -95,7 +95,7 @@ func newTester(t *testing.T, confOverride func(*qrlconfig.Config)) *tester {
 	}
 	feeRecipient := common.MustParseAddress(testAddress)
 	qrlConf := &qrlconfig.Config{
-		Genesis: core.DeveloperGenesisBlock(11_500_000, common.Address{}),
+		Genesis: core.DeveloperGenesisBlock(11_500_000, nil),
 		Miner: miner.Config{
 			PendingFeeRecipient: feeRecipient,
 		},
