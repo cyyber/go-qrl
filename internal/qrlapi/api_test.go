@@ -2809,6 +2809,79 @@ func testRPCResponseWithFile(t *testing.T, testid int, result any, rpc string, f
 	require.JSONEqf(t, string(want), string(data), "test %d: json not match, want: %s, have: %s", testid, string(want), string(data))
 }
 
+func TestCreateAccessListWithStateOverrides(t *testing.T) {
+	// Initialize test backend
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: types.GenesisAlloc{
+			common.BytesToAddress(common.FromHex("0x71562b71999873db5b286df957af199ec94617f7")): {Balance: big.NewInt(1000000000000000000)},
+		},
+	}
+	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), nil)
+
+	// Create a new BlockChainAPI instance
+	api := NewBlockChainAPI(backend)
+
+	// Create test contract code - a simple storage contract
+	//
+	// SPDX-License-Identifier: MIT
+	// pragma solidity ^0.8.0;
+	//
+	// contract SimpleStorage {
+	//     uint256 private value;
+	//
+	//     function retrieve() public view returns (uint256) {
+	//         return value;
+	//     }
+	// }
+	var (
+		contractCode = hexutil.Bytes(common.Hex2Bytes("608060405234a015600f576000a0fd5b50600436106029576000356101e01ca0632e64cec114602e575b6000a0fd5b60346048565b604051603fb1b06068565b604051a0b103b0f35b6000a054b050b0565b6000a1b050b1b050565b6062a16051565ba2525050565b60006040a201b050607b6000a301a4605b565bb2b1505056"))
+		// Create state overrides with more complete state
+		contractAddr = common.BytesToAddress(common.FromHex("0x1234567890123456789012345678901234567890"))
+		nonce        = hexutil.Uint64(1)
+		overrides    = &override.StateOverride{
+			contractAddr: override.OverrideAccount{
+				Code:    &contractCode,
+				Balance: newRPCBalance(big.NewInt(1000000000000000000)),
+				Nonce:   &nonce,
+				State: &map[common.StorageKey]common.StorageValue64{
+					common.StorageKey{}: common.HexToStorageValue64("0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a"),
+				},
+			},
+		}
+	)
+
+	// Create transaction arguments with gas and value
+	var (
+		from = common.BytesToAddress(common.FromHex("0x71562b71999873db5b286df957af199ec94617f7"))
+		data = hexutil.Bytes(common.Hex2Bytes("2e64cec1")) // retrieve()
+		gas  = hexutil.Uint64(100000)
+		args = TransactionArgs{
+			From:  &from,
+			To:    &contractAddr,
+			Data:  &data,
+			Gas:   &gas,
+			Value: new(hexutil.Big),
+		}
+	)
+	// Call CreateAccessList
+	result, err := api.CreateAccessList(context.Background(), args, nil, overrides)
+	if err != nil {
+		t.Fatalf("Failed to create access list: %v", err)
+	}
+	if err != nil || result == nil {
+		t.Fatalf("Failed to create access list: %v", err)
+	}
+	require.NotNil(t, result.Accesslist)
+
+	// Verify access list contains the contract address and storage slot
+	expected := &types.AccessList{{
+		Address:     contractAddr,
+		StorageKeys: []common.StorageKey{{}},
+	}}
+	require.Equal(t, expected, result.Accesslist)
+}
+
 type customTimeoutBackend struct {
 	*testBackend
 	timeout time.Duration
@@ -2847,7 +2920,7 @@ func TestAccessListIterationLimit(t *testing.T) {
 		To:   &contractAddr,
 		Gas:  &gasLimit,
 	}
-	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args)
+	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args, nil)
 	if err == nil {
 		t.Fatal("expected iteration limit error, got nil")
 	}
@@ -2893,7 +2966,7 @@ func TestCreateAccessListFeeDefaults(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := api.CreateAccessList(t.Context(), tt.args, &latest)
+			result, err := api.CreateAccessList(t.Context(), tt.args, &latest, nil)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("expected error, got result %+v", result)
@@ -2942,7 +3015,7 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 
 	t.Run("AccessList", func(t *testing.T) {
-		_, _, _, err := AccessList(t.Context(), backend, latest, args)
+		_, _, _, err := AccessList(t.Context(), backend, latest, args, nil)
 		if err == nil {
 			t.Fatal("expected timeout error from AccessList, got nil")
 		}
