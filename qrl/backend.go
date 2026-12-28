@@ -203,7 +203,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		config.TxPool.Journal = stack.ResolvePath(config.TxPool.Journal)
 	}
 	legacyPool := legacypool.New(config.TxPool, qrl.blockchain)
-	qrl.txPool, err = txpool.New(new(big.Int).SetUint64(config.TxPool.PriceLimit), qrl.blockchain, []txpool.SubPool{legacyPool})
+	qrl.txPool, err = txpool.New(config.TxPool.PriceLimit, qrl.blockchain, []txpool.SubPool{legacyPool})
 	if err != nil {
 		return nil, err
 	}

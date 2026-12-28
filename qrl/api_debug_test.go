@@ -251,7 +251,7 @@ func TestDebugAPI_ClearTxpool(t *testing.T) {
 	txconfig.Journal = "" // Don't litter the disk with test journals
 
 	legacyPool := legacypool.New(txconfig, chain)
-	pool, _ := txpool.New(new(big.Int).SetUint64(txconfig.PriceLimit), chain, []txpool.SubPool{legacyPool})
+	pool, _ := txpool.New(txconfig.PriceLimit, chain, []txpool.SubPool{legacyPool})
 
 	qrl := &QRL{
 		blockchain: chain,

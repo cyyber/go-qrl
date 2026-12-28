@@ -47,7 +47,7 @@ func TestSendTxEnforcesRemotePoolLimits(t *testing.T) {
 	cfg.AccountQueue = 2
 	cfg.GlobalQueue = 4
 	legacyPool := legacypool.New(cfg, bc)
-	pool, err := txpool.New(new(big.Int).SetUint64(cfg.PriceLimit), bc, []txpool.SubPool{legacyPool})
+	pool, err := txpool.New(cfg.PriceLimit, bc, []txpool.SubPool{legacyPool})
 	if err != nil {
 		t.Fatalf("failed to create txpool: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestSendTxRespectsExplicitLocals(t *testing.T) {
 	cfg.AccountQueue = 2
 	cfg.GlobalQueue = 4
 	legacyPool := legacypool.New(cfg, bc)
-	pool, err := txpool.New(new(big.Int).SetUint64(cfg.PriceLimit), bc, []txpool.SubPool{legacyPool})
+	pool, err := txpool.New(cfg.PriceLimit, bc, []txpool.SubPool{legacyPool})
 	if err != nil {
 		t.Fatalf("failed to create txpool: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestSendTxExplicitLocalsKeepTipExemption(t *testing.T) {
 			cfg.Locals = tt.locals
 			cfg.NoLocals = tt.noLocals
 			legacyPool := legacypool.New(cfg, bc)
-			pool, err := txpool.New(new(big.Int).SetUint64(cfg.PriceLimit), bc, []txpool.SubPool{legacyPool})
+			pool, err := txpool.New(cfg.PriceLimit, bc, []txpool.SubPool{legacyPool})
 			if err != nil {
 				t.Fatalf("failed to create txpool: %v", err)
 			}
