@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/params"
@@ -72,5 +73,24 @@ func TestLoopInterrupt(t *testing.T) {
 				t.Errorf("test %d failure: %v", i, err)
 			}
 		}
+	}
+}
+
+func BenchmarkInterpreter(b *testing.B) {
+	var (
+		statedb, _        = state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
+		qrvm              = NewQRVM(BlockContext{BlockNumber: big.NewInt(1), Time: 1, Random: &common.Hash512{}}, TxContext{}, statedb, params.TestChainConfig, Config{})
+		startGas   uint64 = 100_000_000
+		value             = new(big.Int)
+		stack             = newstack()
+		mem               = NewMemory()
+		contract          = NewContract(AccountRef(common.Address{}), AccountRef(common.Address{}), value, startGas)
+	)
+	stack.push(uint512.NewInt(123))
+	stack.push(uint512.NewInt(123))
+	gasSStoreEIP3529 = makeGasSStoreFunc(params.SstoreClearsScheduleRefundEIP3529)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		gasSStoreEIP3529(qrvm, contract, stack, mem, 1234)
 	}
 }
