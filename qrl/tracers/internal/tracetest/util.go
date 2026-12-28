@@ -1,6 +1,7 @@
 package tracetest
 
 import (
+	"encoding/json"
 	"math/big"
 	"strings"
 	"unicode"
@@ -33,6 +34,9 @@ var makeTest = function(tx, rewind) {
   delete genesis.size;
   delete genesis.transactions;
   delete genesis.transactionsRoot;
+  delete genesis.withdrawals;
+  delete genesis.withdrawalsRoot;
+  delete genesis.baseFeePerGas;
 
   genesis.gasLimit  = genesis.gasLimit.toString();
   genesis.number    = genesis.number.toString();
@@ -61,12 +65,14 @@ var makeTest = function(tx, rewind) {
     context.baseFeePerGas = block.baseFeePerGas.toString();
   }
 
-  console.log(JSON.stringify({
+  var data = {
     genesis: genesis,
     context: context,
-    input:  qrl.getRawTransaction(tx),
-    result: result,
-  }, null, 2));
+    input:   qrl.getRawTransaction(tx),
+    result:  result,
+  };
+
+  console.log(JSON.stringify(data, null, 2));
 }
 */
 
@@ -79,7 +85,8 @@ func camel(str string) string {
 	return strings.Join(pieces, "")
 }
 
-type callContext struct {
+// traceContext defines a context used to construct the block context
+type traceContext struct {
 	Number   math.HexOrDecimal64   `json:"number"`
 	Time     math.HexOrDecimal64   `json:"timestamp"`
 	GasLimit math.HexOrDecimal64   `json:"gasLimit"`
@@ -87,7 +94,7 @@ type callContext struct {
 	BaseFee  *math.HexOrDecimal256 `json:"baseFeePerGas"`
 }
 
-func (c *callContext) toBlockContext(genesis *core.Genesis) vm.BlockContext {
+func (c *traceContext) toBlockContext(genesis *core.Genesis) vm.BlockContext {
 	context := vm.BlockContext{
 		CanTransfer: core.CanTransfer,
 		Transfer:    core.Transfer,
@@ -98,4 +105,12 @@ func (c *callContext) toBlockContext(genesis *core.Genesis) vm.BlockContext {
 	}
 	context.BaseFee = (*big.Int)(c.BaseFee)
 	return context
+}
+
+// tracerTestEnv defines a tracer test required fields
+type tracerTestEnv struct {
+	Genesis      *core.Genesis   `json:"genesis"`
+	Context      *traceContext   `json:"context"`
+	Input        string          `json:"input"`
+	TracerConfig json.RawMessage `json:"tracerConfig"`
 }

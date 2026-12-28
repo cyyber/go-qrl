@@ -79,7 +79,7 @@ func TestRegenerateFixtures(t *testing.T) {
 
 	// The context is shared by all fixtures. Number/timestamp/etc are kept
 	// fixed so the regenerated JSON stays stable between runs.
-	ctx := &callContext{
+	ctx := &traceContext{
 		Number:   math.HexOrDecimal64(2),
 		Time:     math.HexOrDecimal64(1700000000),
 		GasLimit: 30_000_000,
@@ -413,7 +413,7 @@ func tracerForFixture(rel string) (string, json.RawMessage, error) {
 
 // runTraceForFixture runs the given tracer against a fresh state transition
 // driven by the signed tx and returns the tracer's JSON result bytes.
-func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ctx *callContext,
+func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ctx *traceContext,
 	tx *types.Transaction, signer types.Signer, tracerName string, cfg json.RawMessage) []byte {
 	t.Helper()
 
