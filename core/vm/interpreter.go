@@ -78,7 +78,7 @@ func NewQRVMInterpreter(qrvm *QRVM) *QRVMInterpreter {
 		}
 	}
 	qrvm.Config.ExtraQips = extraQips
-	return &QRVMInterpreter{qrvm: qrvm, table: table}
+	return &QRVMInterpreter{qrvm: qrvm, table: table, hasher: crypto.NewKeccakState()}
 }
 
 // RefundBeforeOpcode returns the transaction refund counter before metering
