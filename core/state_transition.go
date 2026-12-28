@@ -23,7 +23,6 @@ import (
 
 	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
-	cmath "github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
@@ -158,7 +157,10 @@ func TransactionToMessage(tx *types.Transaction, s types.Signer, baseFee *big.In
 	}
 	// If baseFee provided, set gasPrice to effectiveGasPrice.
 	if baseFee != nil {
-		msg.GasPrice = cmath.BigMin(msg.GasPrice.Add(msg.GasTipCap, baseFee), msg.GasFeeCap)
+		msg.GasPrice = msg.GasPrice.Add(msg.GasTipCap, baseFee)
+		if msg.GasPrice.Cmp(msg.GasFeeCap) > 0 {
+			msg.GasPrice = msg.GasFeeCap
+		}
 	}
 	var err error
 	msg.From, err = types.Sender(s, tx)
@@ -385,7 +387,10 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 
 	// After EIP-3529: refunds are capped to gasUsed / 5
 	st.refundGas(params.RefundQuotientEIP3529)
-	effectiveTip := cmath.BigMin(msg.GasTipCap, new(big.Int).Sub(msg.GasFeeCap, st.qrvm.Context.BaseFee))
+	effectiveTip := new(big.Int).Sub(msg.GasFeeCap, st.qrvm.Context.BaseFee)
+	if effectiveTip.Cmp(msg.GasTipCap) > 0 {
+		effectiveTip = msg.GasTipCap
+	}
 	effectiveTipU256, _ := uint256.FromBig(effectiveTip)
 
 	if st.qrvm.Config.NoBaseFee && msg.GasFeeCap.Sign() == 0 && msg.GasTipCap.Sign() == 0 {
