@@ -198,7 +198,6 @@ func (r *flatReader) Storage(addr common.Address, key common.Hash512) (common.St
 type trieReader struct {
 	root     common.Hash512                    // State root which uniquely represent a state
 	db       *triedb.Database                  // Database for loading trie
-	buff     crypto.KeccakState                // Buffer for keccak512 hashing
 	mainTrie Trie                              // Main trie, resolved in constructor
 	subRoots map[common.Address]common.Hash512 // Set of storage roots, cached when the account is resolved
 	subTries map[common.Address]Trie           // Group of storage tries, cached when it's resolved
@@ -214,7 +213,6 @@ func newTrieReader(root common.Hash512, db *triedb.Database) (*trieReader, error
 	return &trieReader{
 		root:     root,
 		db:       db,
-		buff:     crypto.NewKeccak512State(),
 		mainTrie: tr,
 		subRoots: make(map[common.Address]common.Hash512),
 		subTries: make(map[common.Address]Trie),
@@ -260,7 +258,7 @@ func (r *trieReader) Storage(addr common.Address, key common.Hash512) (common.St
 			root = r.subRoots[addr]
 		}
 		var err error
-		tr, err = trie.NewStateTrie(trie.StorageTrieID(r.root, crypto.HashData512(r.buff, addr.Bytes()), root), r.db)
+		tr, err = trie.NewStateTrie(trie.StorageTrieID(r.root, crypto.Keccak512Hash(addr.Bytes()), root), r.db)
 		if err != nil {
 			return common.StorageValue64{}, err
 		}

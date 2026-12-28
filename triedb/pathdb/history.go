@@ -282,12 +282,11 @@ func newHistory(root common.Hash512, parent common.Hash512, block uint64, accoun
 // and the hash of the storage slot key.
 func (h *history) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[common.Hash512][]byte) {
 	var (
-		buff     = crypto.NewKeccak512State()
 		accounts = make(map[common.Hash512][]byte)
 		storages = make(map[common.Hash512]map[common.Hash512][]byte)
 	)
 	for addr, blob := range h.accounts {
-		addrHash := crypto.HashData512(buff, addr.Bytes())
+		addrHash := crypto.Keccak512Hash(addr.Bytes())
 		accounts[addrHash] = blob
 
 		storage, exist := h.storages[addr]
@@ -299,7 +298,7 @@ func (h *history) stateSet() (map[common.Hash512][]byte, map[common.Hash512]map[
 		} else {
 			subset := make(map[common.Hash512][]byte)
 			for key, slot := range storage {
-				subset[crypto.HashData512(buff, key.Bytes())] = slot
+				subset[crypto.Keccak512Hash(key.Bytes())] = slot
 			}
 			storages[addrHash] = subset
 		}

@@ -928,7 +928,6 @@ func (s *StateDB) deleteStorage(addr common.Address, addrHash common.Hash512, ro
 func (s *StateDB) handleDestruction(noStorageWiping bool) (map[common.Hash512]*accountDelete, []*trienode.NodeSet, error) {
 	var (
 		nodes   []*trienode.NodeSet
-		buf     = crypto.NewKeccak512State()
 		deletes = make(map[common.Hash512]*accountDelete)
 	)
 	for addr, prev := range s.stateObjectsDestruct {
@@ -941,7 +940,7 @@ func (s *StateDB) handleDestruction(noStorageWiping bool) (map[common.Hash512]*a
 			continue
 		}
 		// The account was existent, it can be either case (c) or (d).
-		addrHash := crypto.HashData512(buf, addr.Bytes())
+		addrHash := crypto.Keccak512Hash(addr.Bytes())
 		op := &accountDelete{
 			address: addr,
 			origin:  types.SlimAccountRLP(*prev),

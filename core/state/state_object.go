@@ -352,7 +352,6 @@ func (s *stateObject) updateRoot() {
 // fulfills the storage diffs into the given accountUpdate struct.
 func (s *stateObject) commitStorage(op *accountUpdate) {
 	var (
-		buf    = crypto.NewKeccak512State()
 		encode = func(val common.StorageValue64) []byte {
 			if val == (common.StorageValue64{}) {
 				return nil
@@ -369,7 +368,7 @@ func (s *stateObject) commitStorage(op *accountUpdate) {
 		if val == s.originStorage[key] {
 			continue
 		}
-		hash := crypto.HashData512(buf, key[:])
+		hash := crypto.Keccak512Hash(key[:])
 		if op.storages == nil {
 			op.storages = make(map[common.Hash512][]byte)
 		}
