@@ -150,11 +150,6 @@ func (qrvm *QRVM) Interpreter() *QRVMInterpreter {
 	return qrvm.interpreter
 }
 
-// SetBlockContext updates the block context of the QRVM.
-func (qrvm *QRVM) SetBlockContext(blockCtx BlockContext) {
-	qrvm.Context = blockCtx
-}
-
 // Call executes the contract associated with the addr with the given input as
 // parameters. It also handles any necessary value transfer required and takes
 // the necessary steps to create accounts and reverses the state in case of an

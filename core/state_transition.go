@@ -269,10 +269,10 @@ func (st *StateTransition) preCheck() error {
 				msg.From.Hex(), codeHash)
 		}
 	}
-
 	// Make sure that transaction gasFeeCap is greater than the baseFee (post london)
 	// Skip the checks if gas fields are zero and baseFee was explicitly disabled (eth_call)
-	if !st.qrvm.Config.NoBaseFee || msg.GasFeeCap.BitLen() > 0 || msg.GasTipCap.BitLen() > 0 {
+	skipCheck := st.qrvm.Config.NoBaseFee && msg.GasFeeCap.BitLen() == 0 && msg.GasTipCap.BitLen() == 0
+	if !skipCheck {
 		if l := msg.GasFeeCap.BitLen(); l > 256 {
 			return fmt.Errorf("%w: address %v, maxFeePerGas bit length: %d", ErrFeeCapVeryHigh,
 				msg.From.Hex(), l)
@@ -288,11 +288,10 @@ func (st *StateTransition) preCheck() error {
 		// This will panic if baseFee is nil, but basefee presence is verified
 		// as part of header validation.
 		if msg.GasFeeCap.Cmp(st.qrvm.Context.BaseFee) < 0 {
-			return fmt.Errorf("%w: address %v, maxFeePerGas: %s baseFee: %s", ErrFeeCapTooLow,
+			return fmt.Errorf("%w: address %v, maxFeePerGas: %s, baseFee: %s", ErrFeeCapTooLow,
 				msg.From.Hex(), msg.GasFeeCap, st.qrvm.Context.BaseFee)
 		}
 	}
-
 	return st.buyGas()
 }
 
