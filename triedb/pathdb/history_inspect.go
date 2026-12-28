@@ -49,7 +49,7 @@ func sanitizeRange(start, end uint64, freezer *rawdb.ResettableFreezer) (uint64,
 	if err != nil {
 		return 0, 0, err
 	}
-	last := head - 1
+	last := head
 	if end != 0 && end < last {
 		last = end
 	}
@@ -137,7 +137,7 @@ func historyRange(freezer *rawdb.ResettableFreezer) (uint64, uint64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	last := head - 1
+	last := head
 
 	fh, err := readHistory(freezer, first)
 	if err != nil {
