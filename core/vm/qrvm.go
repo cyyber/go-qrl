@@ -166,7 +166,7 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 		return nil, gas, ErrDepth
 	}
 	// Fail if we're trying to transfer more than the available balance
-	if value.Sign() != 0 && !qrvm.Context.CanTransfer(qrvm.StateDB, caller.Address(), value) {
+	if !value.IsZero() && !qrvm.Context.CanTransfer(qrvm.StateDB, caller.Address(), value) {
 		return nil, gas, ErrInsufficientBalance
 	}
 	snapshot := qrvm.StateDB.Snapshot()
@@ -174,7 +174,7 @@ func (qrvm *QRVM) Call(caller ContractRef, addr common.Address, input []byte, ga
 	debug := qrvm.Config.Tracer != nil
 
 	if !qrvm.StateDB.Exist(addr) {
-		if !isPrecompile && value.Sign() == 0 {
+		if !isPrecompile && value.IsZero() {
 			// Calling a non existing account, don't do anything, but ping the tracer
 			if debug {
 				if qrvm.depth == 0 {
