@@ -181,13 +181,12 @@ func hashAlloc(ga *types.GenesisAlloc) (common.Hash512, error) {
 	return statedb.Commit(0, false)
 }
 
-// flushAlloc is very similar with hashAlloc, but the main difference is
-// all the generated states will be persisted into the given database.
-// Also, the genesis state specification will be flushed as well.
-func flushAlloc(ga *types.GenesisAlloc, db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
+// flushAlloc is very similar with hash, but the main difference is all the
+// generated states will be persisted into the given database.
+func flushAlloc(ga *types.GenesisAlloc, db qrldb.Database, triedb *triedb.Database) (common.Hash512, error) {
 	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseWithNodeDB(db, triedb), nil)
 	if err != nil {
-		return err
+		return common.Hash512{}, err
 	}
 	for addr, account := range *ga {
 		if account.Balance != nil {
@@ -203,21 +202,15 @@ func flushAlloc(ga *types.GenesisAlloc, db qrldb.Database, triedb *triedb.Databa
 	}
 	root, err := statedb.Commit(0, false)
 	if err != nil {
-		return err
+		return common.Hash512{}, err
 	}
 	// Commit newly generated states into disk if it's not empty.
 	if root != types.EmptyRootHash {
 		if err := triedb.Commit(root, true); err != nil {
-			return err
+			return common.Hash512{}, err
 		}
 	}
-	// Marshal the genesis state specification and persist.
-	blob, err := json.Marshal(ga)
-	if err != nil {
-		return err
-	}
-	rawdb.WriteGenesisStateSpec(db, blockhash, blob)
-	return nil
+	return root, nil
 }
 
 func getGenesisState(db qrldb.Database, blockhash common.Hash512) (alloc types.GenesisAlloc, err error) {
@@ -317,7 +310,16 @@ func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash co
 	if err := (&Genesis{Alloc: alloc}).validateSupply(); err != nil && !storedDeveloperGenesis(db, blockhash, alloc) {
 		return err
 	}
-	return flushAlloc(&alloc, db, triedb, blockhash)
+	if _, err := flushAlloc(&alloc, db, triedb); err != nil {
+		return err
+	}
+	// Marshal the genesis state specification and persist.
+	blob, err = json.Marshal(alloc)
+	if err != nil {
+		return err
+	}
+	rawdb.WriteGenesisStateSpec(db, blockhash, blob)
+	return nil
 }
 
 // The private faucet marker isn't serialized. On database recovery require
@@ -540,6 +542,11 @@ func (g *Genesis) ToBlock() *types.Block {
 			panic(err)
 		}
 	}
+	return g.toBlockWithRoot(root)
+}
+
+// toBlockWithRoot constructs the genesis block with the given genesis state root.
+func (g *Genesis) toBlockWithRoot(root common.Hash512) *types.Block {
 	head := &types.Header{
 		Number:     new(big.Int).SetUint64(g.Number),
 		Time:       g.Timestamp,
@@ -576,8 +583,7 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Blo
 	if err := g.validateSupply(); err != nil {
 		return nil, err
 	}
-	block := g.ToBlock()
-	if block.Number().Sign() != 0 {
+	if g.Number != 0 {
 		return nil, errors.New("can't commit genesis block with number > 0")
 	}
 	config := g.Config
@@ -587,17 +593,26 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Blo
 	if err := config.CheckConfigForkOrder(); err != nil {
 		return nil, err
 	}
-	// All the checks has passed, flushAlloc the states derived from the genesis
-	// specification as well as the specification itself into the provided
-	// database.
+	var block *types.Block
 	if g.stream != nil {
+		block = g.ToBlock()
 		if err := g.stream.flush(db, triedb, block.Hash()); err != nil {
 			return nil, err
 		}
 	} else {
-		if err := flushAlloc(&g.Alloc, db, triedb, block.Hash()); err != nil {
+		// flush the data to disk and compute the state root
+		root, err := flushAlloc(&g.Alloc, db, triedb)
+		if err != nil {
 			return nil, err
 		}
+		block = g.toBlockWithRoot(root)
+
+		// Marshal the genesis state specification and persist.
+		blob, err := json.Marshal(g.Alloc)
+		if err != nil {
+			return nil, err
+		}
+		rawdb.WriteGenesisStateSpec(db, block.Hash(), blob)
 	}
 	// Publish the block, heads and configuration together only after state and
 	// the complete recovery source have been written successfully.
