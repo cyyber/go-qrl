@@ -50,7 +50,7 @@ func makeReceipt(addr common.Address) *types.Receipt {
 	receipt.Logs = []*types.Log{
 		{Address: addr},
 	}
-	receipt.Bloom = types.CreateBloom(types.Receipts{receipt})
+	receipt.Bloom = types.CreateBloom(receipt)
 	return receipt
 }
 
@@ -532,7 +532,7 @@ func setupLogLimitChain(t *testing.T, blocks int) (qrldb.Database, *testBackend,
 			Topics:  []common.LogTopic{topic},
 		}},
 	}
-	bloom := types.CreateBloom(types.Receipts{receipt})
+	bloom := types.CreateBloom(receipt)
 
 	chain, _ := core.GenerateChain(gspec.Config, gspec.ToBlock(), beacon.NewFaker(), db, blocks, func(i int, gen *core.BlockGen) {})
 	hashes := make([]common.Hash512, len(chain))
