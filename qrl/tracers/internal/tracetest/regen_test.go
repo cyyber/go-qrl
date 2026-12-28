@@ -432,14 +432,14 @@ func runTraceForFixture(t *testing.T, scenario string, genesis *core.Genesis, ct
 		BaseFee:     genesis.BaseFee,
 	}
 
-	triedb, _, statedb := tests.MakePreState(rawdb.NewMemoryDatabase(), genesis.Alloc, false, rawdb.HashScheme)
-	defer triedb.Close()
+	state := tests.MakePreState(rawdb.NewMemoryDatabase(), genesis.Alloc, false, rawdb.HashScheme)
+	defer state.Close()
 
 	tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), cfg)
 	if err != nil {
 		t.Fatalf("new tracer %s: %v", tracerName, err)
 	}
-	qrvm := vm.NewQRVM(blockCtx, txCtx, statedb, genesis.Config, vm.Config{Tracer: tracer})
+	qrvm := vm.NewQRVM(blockCtx, txCtx, state.StateDB, genesis.Config, vm.Config{Tracer: tracer})
 	msg, err := core.TransactionToMessage(tx, signer, nil)
 	if err != nil {
 		t.Fatalf("TransactionToMessage(%s): %v", scenario, err)
