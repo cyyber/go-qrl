@@ -134,23 +134,65 @@ func BenchmarkCreateBloom(b *testing.B) {
 		copy(rLarge[i:], rSmall)
 	}
 	exp := common.HexToHash512("bff2d7cdcc5a4448a248a64f7408691167e46f1f560dc21a7dd9c1cfe4419b030fd72a9358d790a1c7509b20470d2d622770f3fd4ffc643c5d3bc7791a1396a1")
-	b.Run("small", func(b *testing.B) {
+	b.Run("small-createbloom", func(b *testing.B) {
 		b.ReportAllocs()
-		var bl Bloom
-		for b.Loop() {
-			bl = CreateBloom(rSmall)
+		for i := 0; i < b.N; i++ {
+			for _, receipt := range rSmall {
+				receipt.Bloom = CreateBloom(receipt)
+			}
 		}
+		b.StopTimer()
+
+		bl := MergeBloom(rSmall)
 		got := crypto.SHA3_512Hash(bl.Bytes())
 		if got != exp {
 			b.Errorf("Got %x, exp %x", got, exp)
 		}
 	})
-	b.Run("large", func(b *testing.B) {
+	b.Run("large-createbloom", func(b *testing.B) {
 		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			for _, receipt := range rLarge {
+				receipt.Bloom = CreateBloom(receipt)
+			}
+		}
+		b.StopTimer()
+
+		bl := MergeBloom(rLarge)
+		got := crypto.SHA3_512Hash(bl.Bytes())
+		if got != exp {
+			b.Errorf("Got %x, exp %x", got, exp)
+		}
+	})
+	b.Run("small-mergebloom", func(b *testing.B) {
+		for _, receipt := range rSmall {
+			receipt.Bloom = CreateBloom(receipt)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+
 		var bl Bloom
 		for b.Loop() {
-			bl = CreateBloom(rLarge)
+			bl = MergeBloom(rSmall)
 		}
+
+		got := crypto.SHA3_512Hash(bl.Bytes())
+		if got != exp {
+			b.Errorf("Got %x, exp %x", got, exp)
+		}
+	})
+	b.Run("large-mergebloom", func(b *testing.B) {
+		for _, receipt := range rLarge {
+			receipt.Bloom = CreateBloom(receipt)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+
+		var bl Bloom
+		for b.Loop() {
+			bl = MergeBloom(rLarge)
+		}
+
 		got := crypto.SHA3_512Hash(bl.Bytes())
 		if got != exp {
 			b.Errorf("Got %x, exp %x", got, exp)
