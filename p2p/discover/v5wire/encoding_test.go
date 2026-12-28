@@ -191,7 +191,7 @@ func TestHandshake_rekey(t *testing.T) {
 	defer net.close()
 
 	session := testSessionA
-	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), session)
+	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), session, net.nodeB.n())
 
 	// A -> B   FINDNODE (encrypted with zero keys)
 	findnode, authTag := net.nodeA.encode(t, net.nodeB, &Findnode{})
@@ -294,17 +294,17 @@ func TestHandshake_replacedSessionKeys(t *testing.T) {
 		}
 	}
 	// B has the first session and uses it for all its messages.
-	net.nodeB.c.sc.storeNewSession(idA, addrA, sessions[0].keysFlipped())
+	net.nodeB.c.sc.storeNewSession(idA, addrA, sessions[0].keysFlipped(), net.nodeA.n())
 
-	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[0])
+	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[0], net.nodeB.n())
 	ping, _ := net.nodeB.encode(t, net.nodeA, &Ping{})
 	net.nodeA.expectDecode(t, PingMsg, ping)
 
-	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[1])
+	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[1], net.nodeB.n())
 	ping, _ = net.nodeB.encode(t, net.nodeA, &Ping{})
 	net.nodeA.expectDecode(t, PingMsg, ping)
 
-	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[2])
+	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[2], net.nodeB.n())
 	ping, _ = net.nodeB.encode(t, net.nodeA, &Ping{})
 	net.nodeA.expectDecode(t, UnknownPacket, ping)
 }
@@ -320,8 +320,8 @@ func TestHandshake_rekey2(t *testing.T) {
 		readKey:  []byte("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"),
 		writeKey: []byte("DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"),
 	}
-	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), initKeysA)
-	net.nodeB.c.sc.storeNewSession(net.nodeA.id(), net.nodeA.addr(), initKeysB)
+	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), initKeysA, net.nodeB.n())
+	net.nodeB.c.sc.storeNewSession(net.nodeA.id(), net.nodeA.addr(), initKeysB, net.nodeA.n())
 
 	// A -> B   FINDNODE encrypted with initKeysA
 	findnode, authTag := net.nodeA.encode(t, net.nodeB, &Findnode{Distances: []uint{3}})
@@ -521,7 +521,7 @@ func TestRecordRequest(t *testing.T) {
 	// A -> B   RANDOM PACKET
 	// A record request without challenge is encoded as a random packet, also when
 	// there is a session.
-	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), testSessionA)
+	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), testSessionA, net.nodeB.n())
 	packet, nonce := net.nodeA.encode(t, net.nodeB, &RecordRequest{})
 	resp := net.nodeB.expectDecode(t, UnknownPacket, packet)
 	if resp.(*Unknown).Nonce != nonce {
@@ -979,8 +979,8 @@ func TestTestVectorsV5(t *testing.T) {
 				QNRSeq: 2,
 			},
 			prep: func(net *handshakeTest) {
-				net.nodeA.c.sc.storeNewSession(idB, addr, session)
-				net.nodeB.c.sc.storeNewSession(idA, addr, session.keysFlipped())
+				net.nodeA.c.sc.storeNewSession(idB, addr, session, net.nodeB.n())
+				net.nodeB.c.sc.storeNewSession(idA, addr, session.keysFlipped(), net.nodeA.n())
 			},
 		},
 		{
@@ -1155,8 +1155,8 @@ func BenchmarkV5_DecodePing(b *testing.B) {
 	defer net.close()
 
 	session := testSessionA
-	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), session)
-	net.nodeB.c.sc.storeNewSession(net.nodeA.id(), net.nodeA.addr(), session.keysFlipped())
+	net.nodeA.c.sc.storeNewSession(net.nodeB.id(), net.nodeB.addr(), session, net.nodeB.n())
+	net.nodeB.c.sc.storeNewSession(net.nodeA.id(), net.nodeA.addr(), session.keysFlipped(), net.nodeA.n())
 	addrB := net.nodeA.addr()
 	ping := &Ping{ReqID: []byte("reqid"), QNRSeq: 5}
 	enc, _, err := net.nodeA.c.Encode(net.nodeB.id(), addrB, ping, nil)
