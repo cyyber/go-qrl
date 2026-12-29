@@ -50,9 +50,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cespare/cp"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/internal/build"
+	"github.com/theQRL/go-qrl/internal/cp"
 	"github.com/theQRL/go-qrl/internal/download"
 	"github.com/theQRL/go-qrl/internal/version"
 	gqrlversion "github.com/theQRL/go-qrl/version"

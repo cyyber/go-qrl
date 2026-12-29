@@ -24,7 +24,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kylelemons/godebug/diff"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/rlp"
@@ -283,9 +282,8 @@ func TestDeriveFields(t *testing.T) {
 	if err != nil {
 		t.Fatal("error marshaling derived receipts:", err)
 	}
-	d := diff.Diff(string(r1), string(r2))
-	if d != "" {
-		t.Fatal("receipts differ:", d)
+	if !bytes.Equal(r2, r1) {
+		t.Fatalf("receipts differ:\nhave: %s\nwant: %s", r2, r1)
 	}
 }
 
