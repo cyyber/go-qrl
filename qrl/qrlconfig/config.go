@@ -63,7 +63,7 @@ var Defaults = Config{
 	RPCQRVMTimeout:      5 * time.Second,
 	GPO:                 FullNodeGPO,
 	RPCTxFeeCap:         1, // 1 quanta
-	EngineMaxReorgDepth: 32,
+	EngineMaxReorgDepth: 128,
 	RangeLimit:          0,
 }
 
