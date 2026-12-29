@@ -255,5 +255,5 @@ func (miner *Miner) BuildTestingPayload(args *BuildPayloadArgs, transactions []*
 	if res.err != nil {
 		return nil, res.err
 	}
-	return engine.BlockToExecutableData(res.block, new(big.Int)), nil
+	return engine.BlockToExecutableData(res.block, res.fees), nil
 }
