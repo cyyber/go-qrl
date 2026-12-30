@@ -44,7 +44,6 @@ import (
 	"github.com/theQRL/go-qrl/qrl/tracers/logger"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/rpc"
-	"github.com/theQRL/go-qrl/trie"
 )
 
 // maxGetProofKeys is the maximum number of storage keys that can be
@@ -156,6 +155,8 @@ func (s *QRLAPI) Syncing() (any, error) {
 		"healingBytecode":        hexutil.Uint64(progress.HealingBytecode),
 		"txIndexFinishedBlocks":  hexutil.Uint64(progress.TxIndexFinishedBlocks),
 		"txIndexRemainingBlocks": hexutil.Uint64(progress.TxIndexRemainingBlocks),
+		"stateIndexRemaining":    hexutil.Uint64(progress.StateIndexRemaining),
+		"trienodeIndexRemaining": hexutil.Uint64(progress.TrienodeIndexRemaining),
 	}, nil
 }
 
@@ -374,8 +375,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 	if len(keys) > 0 {
 		var storageTrie state.Trie
 		if storageRoot != types.EmptyRootHash && storageRoot != (common.Hash512{}) {
-			id := trie.StorageTrieID(header.Root, crypto.Keccak512Hash(address.Bytes()), storageRoot)
-			st, err := trie.NewStateTrie(id, statedb.Database().TrieDB())
+			st, err := statedb.Database().OpenStorageTrie(header.Root, address, storageRoot)
 			if err != nil {
 				return nil, err
 			}
@@ -410,7 +410,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 	}
 
 	// Create the accountProof.
-	tr, err := trie.NewStateTrie(trie.StateTrieID(header.Root), statedb.Database().TrieDB())
+	tr, err := statedb.Database().OpenTrie(header.Root)
 	if err != nil {
 		return nil, err
 	}

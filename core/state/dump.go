@@ -23,10 +23,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
-	"github.com/theQRL/go-qrl/rlp"
-	"github.com/theQRL/go-qrl/trie"
 )
 
 // DumpConfig is a set of options to control what portions of the state will be
@@ -43,6 +40,7 @@ type DumpConfig struct {
 type DumpCollector interface {
 	// OnRoot is called with the state root
 	OnRoot(common.Hash512)
+
 	// OnAccount is called once for each account in the trie
 	OnAccount(*common.Address, DumpAccount)
 }
@@ -82,7 +80,7 @@ func (d *Dump) OnAccount(addr *common.Address, account DumpAccount) {
 type IteratorDump struct {
 	Root     string                         `json:"root"`
 	Accounts map[common.Address]DumpAccount `json:"accounts"`
-	Next     []byte                         `json:"next,omitempty"` // nil if no more accounts
+	Next     hexutil.Bytes                  `json:"next,omitempty"` // nil if no more accounts
 }
 
 // OnRoot implements DumpCollector interface
@@ -126,7 +124,7 @@ func (d iterativeDump) OnRoot(root common.Hash512) {
 
 // DumpToCollector iterates the state according to the given options and inserts
 // the items into a collector for aggregation or serialization.
-func (s *StateDB) DumpToCollector(c DumpCollector, conf *DumpConfig) (nextKey []byte) {
+func (s *StateDB) DumpToCollector(c DumpCollector, conf *DumpConfig) (nextKey []byte, err error) {
 	// Sanitize the input to allow nil configs
 	if conf == nil {
 		conf = new(DumpConfig)
@@ -137,81 +135,83 @@ func (s *StateDB) DumpToCollector(c DumpCollector, conf *DumpConfig) (nextKey []
 		start            = time.Now()
 		logged           = time.Now()
 	)
-	log.Info("Trie dumping started", "root", s.trie.Hash())
-	c.OnRoot(s.trie.Hash())
+	log.Info("Trie dumping started", "root", s.originalRoot)
+	c.OnRoot(s.originalRoot)
 
-	trieIt, err := s.trie.NodeIterator(conf.Start)
+	iteratee, err := s.db.Iteratee(s.originalRoot)
 	if err != nil {
-		log.Error("Trie dumping error", "err", err)
-		return nil
+		return nil, err
 	}
-	it := trie.NewIterator(trieIt)
-	for it.Next() {
-		var data types.StateAccount
-		if err := rlp.DecodeBytes(it.Value, &data); err != nil {
-			panic(err)
+	var startHash common.Hash512
+	if conf.Start != nil {
+		startHash = common.BytesToHash512(conf.Start)
+	}
+	acctIt, err := iteratee.NewAccountIterator(startHash)
+	if err != nil {
+		return nil, err
+	}
+	defer acctIt.Release()
+
+	for acctIt.Next() {
+		data := acctIt.Account()
+		if err := acctIt.Error(); err != nil {
+			return nil, err
+		}
+		if data == nil {
+			return nil, fmt.Errorf("unexpected nil account value")
 		}
 		account := DumpAccount{
 			Balance:   data.Balance.String(),
 			Nonce:     data.Nonce,
 			Root:      data.Root[:],
 			CodeHash:  data.CodeHash,
-			SecureKey: it.Key,
+			SecureKey: acctIt.Hash().Bytes(),
 		}
-		var (
-			addrBytes = s.trie.GetKey(it.Key)
-			addr      = common.BytesToAddress(addrBytes)
-			address   *common.Address
-		)
-		if addrBytes == nil {
+		var address *common.Address
+		addrBytes, err := acctIt.Address()
+		if err != nil {
 			// Preimage missing
 			missingPreimages++
 			if conf.OnlyWithAddresses {
 				continue
 			}
 		} else {
-			address = &addr
+			address = &addrBytes
 		}
-		obj := newObject(s, addr, &data)
+		obj := newObject(s, addrBytes, data)
 		if !conf.SkipCode {
 			account.Code = obj.Code()
 		}
 		if !conf.SkipStorage {
 			account.Storage = make(map[common.Hash512]string)
-			tr, err := obj.getTrie()
+
+			storageIt, err := iteratee.NewStorageIterator(acctIt.Hash(), common.Hash512{})
 			if err != nil {
-				log.Error("Failed to load storage trie", "err", err)
-				continue
+				return nil, err
 			}
-			trieIt, err := tr.NodeIterator(nil)
-			if err != nil {
-				log.Error("Failed to create trie iterator", "err", err)
-				continue
-			}
-			storageIt := trie.NewIterator(trieIt)
 			for storageIt.Next() {
-				_, content, _, err := rlp.Split(storageIt.Value)
+				val := storageIt.Slot()
+				if err := storageIt.Error(); err != nil {
+					storageIt.Release()
+					return nil, err
+				}
+				key, err := storageIt.Key()
 				if err != nil {
-					log.Error("Failed to decode the value returned by iterator", "error", err)
 					continue
 				}
-				key := s.trie.GetKey(storageIt.Key)
-				if key == nil {
-					continue
-				}
-				account.Storage[common.BytesToHash512(key)] = common.Bytes2Hex(content)
+				account.Storage[key] = common.Bytes2Hex(common.TrimLeftZeroes(val[:]))
 			}
+			storageIt.Release()
 		}
 		c.OnAccount(address, account)
 		accounts++
 		if time.Since(logged) > 8*time.Second {
-			log.Info("Trie dumping in progress", "at", common.Bytes2Hex(it.Key), "accounts", accounts,
-				"elapsed", common.PrettyDuration(time.Since(start)))
+			log.Info("Trie dumping in progress", "at", acctIt.Hash().Hex(), "accounts", accounts, "elapsed", common.PrettyDuration(time.Since(start)))
 			logged = time.Now()
 		}
 		if conf.Max > 0 && accounts >= conf.Max {
-			if it.Next() {
-				nextKey = it.Key
+			if acctIt.Next() {
+				nextKey = acctIt.Hash().Bytes()
 			}
 			break
 		}
@@ -219,10 +219,8 @@ func (s *StateDB) DumpToCollector(c DumpCollector, conf *DumpConfig) (nextKey []
 	if missingPreimages > 0 {
 		log.Warn("Dump incomplete due to missing preimages", "missing", missingPreimages)
 	}
-	log.Info("Trie dumping complete", "accounts", accounts,
-		"elapsed", common.PrettyDuration(time.Since(start)))
-
-	return nextKey
+	log.Info("Trie dumping complete", "accounts", accounts, "elapsed", common.PrettyDuration(time.Since(start)))
+	return nextKey, nil
 }
 
 // RawDump returns the entire state an a single large object
@@ -254,6 +252,7 @@ func (s *StateDB) IteratorDump(opts *DumpConfig) IteratorDump {
 	iterator := &IteratorDump{
 		Accounts: make(map[common.Address]DumpAccount),
 	}
-	iterator.Next = s.DumpToCollector(iterator, opts)
+	next, _ := s.DumpToCollector(iterator, opts)
+	iterator.Next = next
 	return *iterator
 }
