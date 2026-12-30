@@ -81,6 +81,11 @@ func (api *DownloaderAPI) eventLoop() {
 				prog.TxIndexFinishedBlocks = txProg.Indexed
 				prog.TxIndexRemainingBlocks = txProg.Remaining
 			}
+			stateRemain, trienodeRemain, err := api.chain.StateIndexProgress()
+			if err == nil {
+				prog.StateIndexRemaining = stateRemain
+				prog.TrienodeIndexRemaining = trienodeRemain
+			}
 			return prog
 		}
 	)
