@@ -25,54 +25,60 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
-	"github.com/theQRL/go-qrl/trie/testutil"
-	"github.com/theQRL/go-qrl/trie/triestate"
 )
 
 // randomStateSet generates a random state change set.
-func randomStateSet(n int) *triestate.Set {
+func randomStateSet(n int) (map[common.Address][]byte, map[common.Address]map[common.Hash512][]byte) {
 	var (
 		accounts = make(map[common.Address][]byte)
 		storages = make(map[common.Address]map[common.Hash512][]byte)
 	)
 	for range n {
-		addr := testutil.RandomAddress()
+		addr := testrand.Address()
 		storages[addr] = make(map[common.Hash512][]byte)
 		for range 3 {
-			v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testutil.RandBytes(32)))
-			storages[addr][testutil.RandomHash()] = v
+			v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testrand.Bytes(32)))
+			storages[addr][testrand.Hash()] = v
 		}
 		account := generateAccount(types.EmptyRootHash)
 		accounts[addr] = types.SlimAccountRLP(account)
 	}
-	return triestate.New(accounts, storages)
+	return accounts, storages
 }
 
-func makeHistory() *history {
-	return newHistory(testutil.RandomHash(), types.EmptyRootHash, 0, randomStateSet(3))
+func makeStateHistory(rawStorageKey bool) *stateHistory {
+	accounts, storages := randomStateSet(3)
+	return newStateHistory(testrand.Hash(), types.EmptyRootHash, 0, accounts, storages, rawStorageKey)
 }
 
-func makeHistories(n int) []*history {
+func makeStateHistories(n int) []*stateHistory {
 	var (
 		parent = types.EmptyRootHash
-		result []*history
+		result []*stateHistory
 	)
 	for i := range n {
-		root := testutil.RandomHash()
-		h := newHistory(root, parent, uint64(i), randomStateSet(3))
+		root := testrand.Hash()
+		accounts, storages := randomStateSet(3)
+		h := newStateHistory(root, parent, uint64(i), accounts, storages, false)
 		parent = root
 		result = append(result, h)
 	}
 	return result
 }
 
-func TestEncodeDecodeHistory(t *testing.T) {
+func TestEncodeDecodeStateHistory(t *testing.T) {
+	testEncodeDecodeStateHistory(t, false)
+	testEncodeDecodeStateHistory(t, true)
+}
+
+func testEncodeDecodeStateHistory(t *testing.T, rawStorageKey bool) {
 	var (
 		m   meta
-		dec history
-		obj = makeHistory()
+		dec stateHistory
+		obj = makeStateHistory(rawStorageKey)
 	)
 	// check if meta data can be correctly encode/decode
 	blob := obj.meta.encode()
@@ -102,7 +108,7 @@ func TestEncodeDecodeHistory(t *testing.T) {
 	}
 }
 
-func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, id uint64, root common.Hash512, exist bool) {
+func checkStateHistory(t *testing.T, db qrldb.KeyValueReader, freezer qrldb.AncientReader, id uint64, root common.Hash512, exist bool) {
 	blob := rawdb.ReadStateHistoryMeta(freezer, id)
 	if exist && len(blob) == 0 {
 		t.Fatalf("Failed to load trie history, %d", id)
@@ -118,18 +124,18 @@ func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.Resettab
 	}
 }
 
-func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, from, to uint64, roots []common.Hash512, exist bool) {
+func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer qrldb.AncientReader, from, to uint64, roots []common.Hash512, exist bool) {
 	for i, j := from, 0; i <= to; i, j = i+1, j+1 {
-		checkHistory(t, db, freezer, i, roots[j], exist)
+		checkStateHistory(t, db, freezer, i, roots[j], exist)
 	}
 }
 
-func TestTruncateHeadHistory(t *testing.T) {
+func TestTruncateHeadStateHistory(t *testing.T) {
 	var (
 		roots      []common.Hash512
-		hs         = makeHistories(10)
+		hs         = makeStateHistories(10)
 		db         = rawdb.NewMemoryDatabase()
-		freezer, _ = openFreezer(t.TempDir(), false)
+		freezer, _ = rawdb.NewStateFreezer(t.TempDir(), false)
 	)
 	defer freezer.Close()
 
@@ -152,12 +158,12 @@ func TestTruncateHeadHistory(t *testing.T) {
 	}
 }
 
-func TestTruncateTailHistory(t *testing.T) {
+func TestTruncateTailStateHistory(t *testing.T) {
 	var (
 		roots      []common.Hash512
-		hs         = makeHistories(10)
+		hs         = makeStateHistories(10)
 		db         = rawdb.NewMemoryDatabase()
-		freezer, _ = openFreezer(t.TempDir(), false)
+		freezer, _ = rawdb.NewStateFreezer(t.TempDir(), false)
 	)
 	defer freezer.Close()
 
@@ -177,7 +183,7 @@ func TestTruncateTailHistory(t *testing.T) {
 	}
 }
 
-func TestTruncateTailHistories(t *testing.T) {
+func TestTruncateTailStateHistories(t *testing.T) {
 	var cases = []struct {
 		limit       uint64
 		expPruned   int
@@ -198,9 +204,9 @@ func TestTruncateTailHistories(t *testing.T) {
 	for i, c := range cases {
 		var (
 			roots      []common.Hash512
-			hs         = makeHistories(10)
+			hs         = makeStateHistories(10)
 			db         = rawdb.NewMemoryDatabase()
-			freezer, _ = openFreezer(t.TempDir()+fmt.Sprintf("%d", i), false)
+			freezer, _ = rawdb.NewStateFreezer(t.TempDir()+fmt.Sprintf("%d", i), false)
 		)
 		defer freezer.Close()
 
@@ -226,9 +232,9 @@ func TestTruncateTailHistories(t *testing.T) {
 
 func TestTruncateOutOfRange(t *testing.T) {
 	var (
-		hs         = makeHistories(10)
+		hs         = makeStateHistories(10)
 		db         = rawdb.NewMemoryDatabase()
-		freezer, _ = openFreezer(t.TempDir(), false)
+		freezer, _ = rawdb.NewStateFreezer(t.TempDir(), false)
 	)
 	defer freezer.Close()
 
@@ -266,11 +272,6 @@ func TestTruncateOutOfRange(t *testing.T) {
 			t.Errorf("Unexpected error, want: %v, got: %v", c.expErr, gotErr)
 		}
 	}
-}
-
-// openFreezer initializes the freezer instance for storing state histories.
-func openFreezer(datadir string, readOnly bool) (*rawdb.ResettableFreezer, error) {
-	return rawdb.NewStateFreezer(datadir, readOnly)
 }
 
 func compareSet[k comparable](a, b map[k][]byte) bool {
