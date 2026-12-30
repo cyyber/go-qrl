@@ -32,6 +32,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/tracers"
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/database"
 )
 
 // noopReleaser is returned in case there is no operation expected
@@ -40,11 +41,11 @@ var noopReleaser = tracers.StateReleaseFunc(func() {})
 
 func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64, base *state.StateDB, readOnly bool, preferDisk bool) (statedb *state.StateDB, release tracers.StateReleaseFunc, err error) {
 	var (
-		current  *types.Block
-		database state.Database
-		tdb      *triedb.Database
-		report   = true
-		origin   = block.NumberU64()
+		current *types.Block
+		db      state.Database
+		tdb     *triedb.Database
+		report  = true
+		origin  = block.NumberU64()
 
 		// The hashes of the blocks to re-execute, starting from the target and
 		// walking back along its ancestry, which need not be canonical.
@@ -72,14 +73,14 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 			// the internal junks created by tracing will be persisted into the disk.
 			// TODO(rjl493456442), clean cache is disabled to prevent memory leak,
 			// please re-enable it for better performance.
-			database = state.NewDatabaseWithConfig(qrl.chainDb, triedb.HashDefaults)
-			if statedb, err = state.New(block.Root(), database, nil); err == nil {
+			db = state.NewDatabaseWithConfig(qrl.chainDb, triedb.HashDefaults)
+			if statedb, err = state.New(block.Root(), db, nil); err == nil {
 				log.Info("Found disk backend for state trie", "root", block.Root(), "number", block.Number())
 				return statedb, noopReleaser, nil
 			}
 		}
 		// The optional base statedb is given, mark the start point as parent block
-		statedb, database, tdb, report = base, base.Database(), base.Database().TrieDB(), false
+		statedb, db, tdb, report = base, base.Database(), base.Database().TrieDB(), false
 		current = qrl.blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
 	} else {
 		// Otherwise, try to reexec blocks until we find a state or reach our limit
@@ -90,13 +91,13 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		// TODO(rjl493456442), clean cache is disabled to prevent memory leak,
 		// please re-enable it for better performance.
 		tdb = triedb.NewDatabase(qrl.chainDb, triedb.HashDefaults)
-		database = state.NewDatabaseWithNodeDB(qrl.chainDb, tdb)
+		db = state.NewDatabaseWithNodeDB(qrl.chainDb, tdb)
 
 		// If we didn't check the live database, do check state over ephemeral database,
 		// otherwise we would rewind past a persisted block (specific corner case is
 		// chain tracing from the genesis).
 		if !readOnly {
-			statedb, err = state.New(current.Root(), database, nil)
+			statedb, err = state.New(current.Root(), db, nil)
 			if err == nil {
 				return statedb, noopReleaser, nil
 			}
@@ -107,16 +108,16 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 				return nil, nil, err
 			}
 			if current.NumberU64() == 0 {
-				return nil, nil, errors.New("genesis state is missing")
+				return nil, nil, fmt.Errorf("%w: genesis state is missing", database.ErrStateUnavailable)
 			}
 			parent := qrl.blockchain.GetBlock(current.ParentHash(), current.NumberU64()-1)
 			if parent == nil {
-				return nil, nil, fmt.Errorf("missing block %v %d", current.ParentHash(), current.NumberU64()-1)
+				return nil, nil, fmt.Errorf("%w: missing block %v %d", database.ErrStateUnavailable, current.ParentHash(), current.NumberU64()-1)
 			}
 			current = parent
 			hashes = append(hashes, current.Hash())
 
-			statedb, err = state.New(current.Root(), database, nil)
+			statedb, err = state.New(current.Root(), db, nil)
 			if err == nil {
 				break
 			}
@@ -124,7 +125,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		if err != nil {
 			switch err.(type) {
 			case *trie.MissingNodeError:
-				return nil, nil, fmt.Errorf("required historical state unavailable (reexec=%d)", reexec)
+				return nil, nil, fmt.Errorf("%w (reexec=%d)", database.ErrStateUnavailable, reexec)
 			default:
 				return nil, nil, err
 			}
@@ -161,7 +162,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 			return nil, nil, fmt.Errorf("stateAtBlock commit failed, number %d root %v: %w",
 				current.NumberU64(), current.Root().Hex(), err)
 		}
-		statedb, err = state.New(root, database, nil)
+		statedb, err = state.New(root, db, nil)
 		if err != nil {
 			return nil, nil, fmt.Errorf("state reset after block %d failed: %v", current.NumberU64(), err)
 		}
@@ -189,7 +190,7 @@ func (qrl *QRL) pathState(block *types.Block) (*state.StateDB, func(), error) {
 	// TODO historic state is not supported in path-based scheme.
 	// Fully archive node in pbss will be implemented by relying
 	// on state history, but needs more work on top.
-	return nil, nil, errors.New("historical state not available in path scheme yet")
+	return nil, nil, err
 }
 
 // stateAtBlock retrieves the state database associated with a certain block.
@@ -235,7 +236,7 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 	// Create the parent state database
 	parent := qrl.blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
 	if parent == nil {
-		return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("parent %#x not found", block.ParentHash())
+		return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("%w: parent %#x not found", database.ErrStateUnavailable, block.ParentHash())
 	}
 	// Lookup the statedb of parent block from the live database,
 	// otherwise regenerate it on the flight.

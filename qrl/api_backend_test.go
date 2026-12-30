@@ -15,8 +15,11 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/rpc"
+	"github.com/theQRL/go-qrl/triedb/database"
 )
 
 func TestSendTxEnforcesRemotePoolLimits(t *testing.T) {
@@ -244,5 +247,39 @@ func TestSendTxExplicitLocalsKeepTipExemption(t *testing.T) {
 				t.Fatalf("sender local status: got %v, want %v", got, wantLocal)
 			}
 		})
+	}
+}
+
+func TestBlockTagNotFound(t *testing.T) {
+	qrl, _ := newAccessorChain(t, 0)
+	b := &QRLAPIBackend{qrl: qrl}
+	for number, want := range map[rpc.BlockNumber]error{
+		rpc.SafeBlockNumber:      qrlapi.ErrSafeBlockNotFound,
+		rpc.FinalizedBlockNumber: qrlapi.ErrFinalizedBlockNotFound,
+	} {
+		if _, err := b.HeaderByNumber(context.Background(), number); !errors.Is(err, want) {
+			t.Errorf("header %v: have %v, want %v", number, err, want)
+		}
+		if _, err := b.BlockByNumber(context.Background(), number); !errors.Is(err, want) {
+			t.Errorf("block %v: have %v, want %v", number, err, want)
+		}
+	}
+}
+
+func TestStateAtBlockUnavailable(t *testing.T) {
+	for _, scheme := range []string{rawdb.HashScheme, rawdb.PathScheme} {
+		db := rawdb.NewMemoryDatabase()
+		chain, err := core.NewBlockChain(db, core.DefaultCacheConfigWithScheme(scheme), &core.Genesis{Config: params.TestChainConfig}, beacon.NewFaker(), vm.Config{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(chain.Stop)
+		b := &QRLAPIBackend{qrl: &QRL{blockchain: chain, chainDb: db}}
+
+		// Neither the state of this block nor its parent is known.
+		block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1), ParentHash: common.Hash512{1}, Root: common.Hash512{2}})
+		if _, _, err := b.StateAtBlock(context.Background(), block, 128, nil, true, false); !errors.Is(err, database.ErrStateUnavailable) {
+			t.Errorf("%s: have %v, want %v", scheme, err, database.ErrStateUnavailable)
+		}
 	}
 }
