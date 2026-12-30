@@ -17,6 +17,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 
@@ -240,7 +241,7 @@ func GenerateChain(config *params.ChainConfig, parent *types.Block, engine conse
 		}
 		if b.engine != nil {
 			body := types.Body{Transactions: b.txs, Withdrawals: b.withdrawals}
-			block, err := b.engine.FinalizeAndAssemble(chainreader, b.header, statedb, &body, b.receipts)
+			block, err := b.engine.FinalizeAndAssemble(context.Background(), chainreader, b.header, statedb, &body, b.receipts)
 			if err != nil {
 				panic(err)
 			}

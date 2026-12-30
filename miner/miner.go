@@ -18,6 +18,7 @@
 package miner
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 	"sync"
@@ -125,8 +126,8 @@ func (miner *Miner) SetGasTip(tip *big.Int) error {
 }
 
 // BuildPayload builds the payload according to the provided parameters.
-func (miner *Miner) BuildPayload(args *BuildPayloadArgs) (*Payload, error) {
-	return miner.buildPayload(args)
+func (miner *Miner) BuildPayload(ctx context.Context, args *BuildPayloadArgs) (*Payload, error) {
+	return miner.buildPayload(ctx, args)
 }
 
 // getPending retrieves the pending block based on the current head block.
@@ -139,15 +140,16 @@ func (miner *Miner) getPending() *newPayloadResult {
 		return cached
 	}
 
-	ret := miner.generateWork(&generateParams{
-		timestamp:   uint64(time.Now().Unix()),
-		forceTime:   false,
-		parentHash:  header.Hash(),
-		coinbase:    miner.config.PendingFeeRecipient,
-		random:      common.Hash512{},
-		withdrawals: []*types.Withdrawal{},
-		noTxs:       false,
-	})
+	ret := miner.generateWork(context.Background(),
+		&generateParams{
+			timestamp:   uint64(time.Now().Unix()),
+			forceTime:   false,
+			parentHash:  header.Hash(),
+			coinbase:    miner.config.PendingFeeRecipient,
+			random:      common.Hash512{},
+			withdrawals: []*types.Withdrawal{},
+			noTxs:       false,
+		})
 	if ret.err != nil {
 		return nil
 	}
