@@ -38,6 +38,7 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/leveldb"
 	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 func streamGenesisFixture() *Genesis {
@@ -62,7 +63,7 @@ func streamGenesisFixture() *Genesis {
 
 func assertStreamedState(t *testing.T, db qrldb.Database, tdb *triedb.Database, g *Genesis) {
 	t.Helper()
-	s, err := state.New(g.ToBlock().Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
+	s, err := state.New(g.ToBlock().Root(), state.NewDatabase(tdb, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,12 +229,12 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); err != nil {
 				t.Fatal(err)
 			}
-			s, err := state.New(g.ToBlock().Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
+			s, err := state.New(g.ToBlock().Root(), state.NewDatabase(tdb, nil))
 			if err != nil {
 				t.Fatal(err)
 			}
 			s.SetBalance(common.Address{1}, big.NewInt(999))
-			root, err := s.Commit(1, false)
+			root, err := s.Commit(1, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -250,7 +251,7 @@ func TestStreamGenesisPreservesAdvancedState(t *testing.T) {
 			if rawdb.ReadHeadHeaderHash(db) != head.Hash() {
 				t.Fatal("reinitialization changed head")
 			}
-			s, err = state.New(root, state.NewDatabaseWithNodeDB(db, tdb), nil)
+			s, err = state.New(root, state.NewDatabase(tdb, nil))
 			if err != nil || s.GetBalance(common.Address{1}).Cmp(big.NewInt(999)) != 0 {
 				t.Fatalf("reinitialization changed current state: %v", err)
 			}
@@ -265,7 +266,11 @@ func TestStreamGenesisWriteFailure(t *testing.T) {
 			data, _ := json.Marshal(g)
 			db := &failedGenesisDB{Database: rawdb.NewMemoryDatabase()}
 			defer db.Close()
-			tdb := triedb.NewDatabase(db, newDbConfig(scheme))
+			config := newDbConfig(scheme)
+			if scheme == rawdb.PathScheme {
+				config.PathDB = &pathdb.Config{SnapshotNoBuild: true} // the generator can't handle write failures
+			}
+			tdb := triedb.NewDatabase(db, config)
 			defer tdb.Close()
 			work := t.TempDir()
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err == nil {
@@ -382,7 +387,7 @@ func TestStreamGenesisLarge(t *testing.T) {
 	if block == nil {
 		t.Fatal("missing genesis block")
 	}
-	s, err := state.New(block.Root(), state.NewDatabaseWithNodeDB(db, tdb), nil)
+	s, err := state.New(block.Root(), state.NewDatabase(tdb, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
