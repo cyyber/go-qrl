@@ -111,9 +111,8 @@ type QRVM struct {
 	// applied in opCall*.
 	callGasTemp uint64
 
-	// jumpDests is the aggregated result of JUMPDEST analysis made through
-	// the life cycle of QRVM.
-	jumpDests map[common.Hash512]bitvec
+	// jumpDests stores results of JUMPDEST analysis.
+	jumpDests JumpDestCache
 }
 
 // NewQRVM constructs a QRVM instance with the supplied block context, state
@@ -126,10 +125,15 @@ func NewQRVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainCo
 		StateDB:     statedb,
 		Config:      config,
 		chainConfig: chainConfig,
-		jumpDests:   make(map[common.Hash512]bitvec),
+		jumpDests:   newMapJumpDests(),
 	}
 	qrvm.interpreter = NewQRVMInterpreter(qrvm)
 	return qrvm
+}
+
+// SetJumpDestCache configures the analysis cache.
+func (qrvm *QRVM) SetJumpDestCache(jumpDests JumpDestCache) {
+	qrvm.jumpDests = jumpDests
 }
 
 // SetTxContext resets the QRVM with a new transaction context.
