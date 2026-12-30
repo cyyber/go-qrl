@@ -22,41 +22,49 @@ import (
 	"fmt"
 	"math/big"
 	"math/rand"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/qrldb/memorydb"
 	"github.com/theQRL/go-qrl/rlp"
-	"github.com/theQRL/go-qrl/trie/testutil"
+	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"github.com/theQRL/go-qrl/trie/triestate"
 )
 
-func updateTrie(addrHash common.Hash512, root common.Hash512, dirties, cleans map[common.Hash512][]byte) (common.Hash512, *trienode.NodeSet) {
-	h, err := newTestHasher(addrHash, root, cleans)
+func updateTrie(db *Database, stateRoot common.Hash512, addrHash common.Hash512, root common.Hash512, dirties map[common.Hash512][]byte) (common.Hash512, *trienode.NodeSet) {
+	var id *trie.ID
+	if addrHash == (common.Hash512{}) {
+		id = trie.StateTrieID(stateRoot)
+	} else {
+		id = trie.StorageTrieID(stateRoot, addrHash, root)
+	}
+	tr, err := trie.New(id, db)
 	if err != nil {
-		panic(fmt.Errorf("failed to create hasher, err: %w", err))
+		panic(fmt.Errorf("failed to load trie, err: %w", err))
 	}
 	for key, val := range dirties {
 		if len(val) == 0 {
-			h.Delete(key.Bytes())
+			tr.Delete(key.Bytes())
 		} else {
-			h.Update(key.Bytes(), val)
+			tr.Update(key.Bytes(), val)
 		}
 	}
-	root, nodes, _ := h.Commit(false)
-	return root, nodes
+	return tr.Commit(false)
 }
 
 func generateAccount(storageRoot common.Hash512) types.StateAccount {
 	return types.StateAccount{
 		Nonce:    uint64(rand.Intn(100)),
 		Balance:  big.NewInt(rand.Int63()),
-		CodeHash: testutil.RandBytes(32),
+		CodeHash: testrand.Bytes(32),
 		Root:     storageRoot,
 	}
 }
@@ -69,6 +77,7 @@ const (
 )
 
 type genctx struct {
+	stateRoot     common.Hash512
 	accounts      map[common.Hash512][]byte
 	storages      map[common.Hash512]map[common.Hash512][]byte
 	accountOrigin map[common.Address][]byte
@@ -76,8 +85,9 @@ type genctx struct {
 	nodes         *trienode.MergedNodeSet
 }
 
-func newCtx() *genctx {
+func newCtx(stateRoot common.Hash512) *genctx {
 	return &genctx{
+		stateRoot:     stateRoot,
 		accounts:      make(map[common.Hash512][]byte),
 		storages:      make(map[common.Hash512]map[common.Hash512][]byte),
 		accountOrigin: make(map[common.Address][]byte),
@@ -98,19 +108,21 @@ type tester struct {
 	snapStorages map[common.Hash512]map[common.Hash512]map[common.Hash512][]byte
 }
 
-func newTester(t *testing.T, historyLimit uint64) *tester {
-	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir(), historyLimit)
+func newTester(t *testing.T, historyLimit uint64, journalDir string) *tester {
+	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir(), historyLimit, journalDir)
 }
 
 // newTesterWithStore creates the tester on top of the given key-value store
 // and ancient store directory.
-func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, historyLimit uint64) *tester {
+func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, historyLimit uint64, journalDir string) *tester {
 	var (
 		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{
-			StateHistory:   historyLimit,
-			CleanCacheSize: 256 * 1024,
-			DirtyCacheSize: 256 * 1024,
+			StateHistory:     historyLimit,
+			TrieCleanSize:    16 * 1024,
+			StateCleanSize:   16 * 1024,
+			WriteBufferSize:  16 * 1024,
+			JournalDirectory: journalDir,
 		})
 		obj = &tester{
 			db:           db,
@@ -121,7 +133,7 @@ func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string, 
 			snapStorages: make(map[common.Hash512]map[common.Hash512]map[common.Hash512][]byte),
 		}
 	)
-	for i := range 2 * 128 {
+	for i := range 12 {
 		var parent = types.EmptyRootHash
 		if len(obj.roots) != 0 {
 			parent = obj.roots[len(obj.roots)-1]
@@ -154,13 +166,13 @@ func (t *tester) generateStorage(ctx *genctx, addr common.Address) common.Hash51
 		origin   = make(map[common.Hash512][]byte)
 	)
 	for range 10 {
-		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testutil.RandBytes(32)))
-		hash := testutil.RandomHash()
+		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testrand.Bytes(32)))
+		hash := testrand.Hash()
 
 		storage[hash] = v
 		origin[hash] = nil
 	}
-	root, set := updateTrie(addrHash, types.EmptyRootHash, storage, nil)
+	root, set := updateTrie(t.db, ctx.stateRoot, addrHash, types.EmptyRootHash, storage)
 
 	ctx.storages[addrHash] = storage
 	ctx.storageOrigin[addr] = origin
@@ -183,13 +195,13 @@ func (t *tester) mutateStorage(ctx *genctx, addr common.Address, root common.Has
 		}
 	}
 	for range 3 {
-		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testutil.RandBytes(32)))
-		hash := testutil.RandomHash()
+		v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testrand.Bytes(32)))
+		hash := testrand.Hash()
 
 		storage[hash] = v
 		origin[hash] = nil
 	}
-	root, set := updateTrie(crypto.Keccak512Hash(addr.Bytes()), root, storage, t.storages[addrHash])
+	root, set := updateTrie(t.db, ctx.stateRoot, crypto.Keccak512Hash(addr.Bytes()), root, storage)
 
 	ctx.storages[addrHash] = storage
 	ctx.storageOrigin[addr] = origin
@@ -207,7 +219,7 @@ func (t *tester) clearStorage(ctx *genctx, addr common.Address, root common.Hash
 		origin[hash] = val
 		storage[hash] = nil
 	}
-	root, set := updateTrie(addrHash, root, storage, t.storages[addrHash])
+	root, set := updateTrie(t.db, ctx.stateRoot, addrHash, root, storage)
 	if root != types.EmptyRootHash {
 		panic("failed to clear storage trie")
 	}
@@ -217,9 +229,9 @@ func (t *tester) clearStorage(ctx *genctx, addr common.Address, root common.Hash
 	return root
 }
 
-func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.MergedNodeSet, *triestate.Set) {
+func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.MergedNodeSet, *StateSetWithOrigin) {
 	var (
-		ctx     = newCtx()
+		ctx     = newCtx(parent)
 		dirties = make(map[common.Hash512]struct{})
 	)
 	for i := range 20 {
@@ -231,7 +243,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 		switch op {
 		case createAccountOp:
 			// account creation
-			addr := testutil.RandomAddress()
+			addr := testrand.Address()
 			addrHash := crypto.Keccak512Hash(addr.Bytes())
 			if _, ok := t.accounts[addrHash]; ok {
 				continue
@@ -285,7 +297,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 			ctx.accountOrigin[addr] = account
 		}
 	}
-	root, set := updateTrie(common.Hash512{}, parent, ctx.accounts, t.accounts)
+	root, set := updateTrie(t.db, parent, common.Hash512{}, parent, ctx.accounts)
 	ctx.nodes.Merge(set)
 
 	// Save state snapshot before commit
@@ -311,8 +323,11 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 				t.storages[addrHash][sHash] = slot
 			}
 		}
+		if len(t.storages[addrHash]) == 0 {
+			delete(t.storages, addrHash)
+		}
 	}
-	return root, ctx.nodes, triestate.New(ctx.accountOrigin, ctx.storageOrigin)
+	return root, ctx.nodes, NewStateSetWithOrigin(ctx.accounts, ctx.storages, ctx.accountOrigin, ctx.storageOrigin)
 }
 
 // lastHash returns the latest root hash, or empty if nothing is cached.
@@ -324,25 +339,31 @@ func (t *tester) lastHash() common.Hash512 {
 }
 
 func (t *tester) verifyState(root common.Hash512) error {
-	reader, err := t.db.Reader(root)
+	tr, err := trie.New(trie.StateTrieID(root), t.db)
 	if err != nil {
 		return err
 	}
-	_, err = reader.Node(common.Hash512{}, nil, root)
-	if err != nil {
-		return errors.New("root node is not available")
-	}
 	for addrHash, account := range t.snapAccounts[root] {
-		path := crypto.Keccak512(addrHash.Bytes())
-		blob, err := reader.Node(common.Hash512{}, path, crypto.Keccak512Hash(account))
+		blob, err := tr.Get(addrHash.Bytes())
 		if err != nil || !bytes.Equal(blob, account) {
 			return fmt.Errorf("account is mismatched: %w", err)
 		}
 	}
 	for addrHash, slots := range t.snapStorages[root] {
+		blob := t.snapAccounts[root][addrHash]
+		if len(blob) == 0 {
+			return fmt.Errorf("account %x is missing", addrHash)
+		}
+		account := new(types.StateAccount)
+		if err := rlp.DecodeBytes(blob, account); err != nil {
+			return err
+		}
+		storageIt, err := trie.New(trie.StorageTrieID(root, addrHash, account.Root), t.db)
+		if err != nil {
+			return err
+		}
 		for hash, slot := range slots {
-			path := crypto.Keccak512(hash.Bytes())
-			blob, err := reader.Node(addrHash, path, crypto.Keccak512Hash(slot))
+			blob, err := storageIt.Get(hash.Bytes())
 			if err != nil || !bytes.Equal(blob, slot) {
 				return fmt.Errorf("slot is mismatched: %w", err)
 			}
@@ -394,8 +415,14 @@ func (t *tester) bottomIndex() int {
 }
 
 func TestDatabaseRollback(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	// Verify state histories
-	tester := newTester(t, 0)
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	if err := tester.verifyHistory(); err != nil {
@@ -403,13 +430,11 @@ func TestDatabaseRollback(t *testing.T) {
 	}
 	// Revert database from top to bottom
 	for i := tester.bottomIndex(); i >= 0; i-- {
-		root := tester.roots[i]
 		parent := types.EmptyRootHash
 		if i > 0 {
 			parent = tester.roots[i-1]
 		}
-		loader := newHashLoader(tester.snapAccounts[root], tester.snapStorages[root])
-		if err := tester.db.Recover(parent, loader); err != nil {
+		if err := tester.db.Recover(parent); err != nil {
 			t.Fatalf("Failed to revert db, err: %v", err)
 		}
 		if i > 0 {
@@ -424,8 +449,14 @@ func TestDatabaseRollback(t *testing.T) {
 }
 
 func TestDatabaseRecoverable(t *testing.T) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
 	var (
-		tester = newTester(t, 0)
+		tester = newTester(t, 0, "")
 		index  = tester.bottomIndex()
 	)
 	defer tester.release()
@@ -468,7 +499,13 @@ func TestDatabaseRecoverable(t *testing.T) {
 // chain repair Recoverable returned true while Recover returned
 // errDatabaseWaitSync, so setHeadBeyondRoot tripped a log.Crit.
 func TestRecoverableDisabled(t *testing.T) {
-	tester := newTester(t, 0)
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	// A state below the disk layer is recoverable while the database is active.
@@ -481,8 +518,7 @@ func TestRecoverableDisabled(t *testing.T) {
 		t.Fatalf("failed to disable database: %v", err)
 	}
 	// Recover refuses while the sync is in progress.
-	loader := newHashLoader(tester.snapAccounts[root], tester.snapStorages[root])
-	if err := tester.db.Recover(root, loader); !errors.Is(err, errDatabaseWaitSync) {
+	if err := tester.db.Recover(root); !errors.Is(err, errDatabaseWaitSync) {
 		t.Fatalf("Recover: want errDatabaseWaitSync, got %v", err)
 	}
 	// Recoverable must agree, otherwise chain repair enters a Recover it
@@ -493,10 +529,16 @@ func TestRecoverableDisabled(t *testing.T) {
 }
 
 func TestDisable(t *testing.T) {
-	tester := newTester(t, 0)
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
-	_, stored := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+	stored := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 	if err := tester.db.Disable(); err != nil {
 		t.Fatalf("Failed to deactivate database: %v", err)
 	}
@@ -572,7 +614,7 @@ func TestReactivationCrash(t *testing.T) {
 	var (
 		kvdb    = newSyncTracker()
 		ancient = t.TempDir()
-		tester  = newTesterWithStore(t, kvdb, ancient, 0)
+		tester  = newTesterWithStore(t, kvdb, ancient, 0, "")
 
 		released bool
 	)
@@ -592,7 +634,7 @@ func TestReactivationCrash(t *testing.T) {
 	if rawdb.ReadPersistentStateID(kvdb) == 0 {
 		t.Fatal("Persistent state id should be above zero")
 	}
-	_, stored := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+	stored := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 
 	// A state sync ends with the reactivation, and the machine crashes right
 	// after the freezer reset: only the key-value writes synced before it
@@ -621,7 +663,7 @@ func TestReactivationCrash(t *testing.T) {
 	}
 	defer disk.Close()
 
-	db := New(disk, &Config{CleanCacheSize: 256 * 1024, DirtyCacheSize: 256 * 1024})
+	db := New(disk, &Config{TrieCleanSize: 256 * 1024, WriteBufferSize: 256 * 1024})
 	defer db.Close()
 
 	if db.tree.bottom().stateID() != 0 {
@@ -630,7 +672,13 @@ func TestReactivationCrash(t *testing.T) {
 }
 
 func TestCommit(t *testing.T) {
-	tester := newTester(t, 0)
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
+	tester := newTester(t, 0, "")
 	defer tester.release()
 
 	if err := tester.db.Commit(tester.lastHash(), false); err != nil {
@@ -654,14 +702,25 @@ func TestCommit(t *testing.T) {
 }
 
 func TestJournal(t *testing.T) {
-	tester := newTester(t, 0)
+	testJournal(t, "")
+	testJournal(t, filepath.Join(t.TempDir(), strconv.Itoa(rand.Intn(10000))))
+}
+
+func testJournal(t *testing.T, journalDir string) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
+	tester := newTester(t, 0, journalDir)
 	defer tester.release()
 
 	if err := tester.db.Journal(tester.lastHash()); err != nil {
 		t.Errorf("Failed to journal, err: %v", err)
 	}
 	tester.db.Close()
-	tester.db = New(tester.db.diskdb, nil)
+	tester.db = New(tester.db.diskdb, tester.db.config)
 
 	// Verify states including disk layer and all diff on top.
 	for i := 0; i < len(tester.roots); i++ {
@@ -678,22 +737,42 @@ func TestJournal(t *testing.T) {
 }
 
 func TestCorruptedJournal(t *testing.T) {
-	tester := newTester(t, 0)
+	testCorruptedJournal(t, "", func(db qrldb.Database) {
+		// Mutate the journal in disk, it should be regarded as invalid
+		blob := rawdb.ReadTrieJournal(db)
+		blob[0] = 0xa
+		rawdb.WriteTrieJournal(db, blob)
+	})
+
+	directory := filepath.Join(t.TempDir(), strconv.Itoa(rand.Intn(10000)))
+	testCorruptedJournal(t, directory, func(_ qrldb.Database) {
+		f, _ := os.OpenFile(filepath.Join(directory, "merkle.journal"), os.O_WRONLY, 0644)
+		f.WriteAt([]byte{0xa}, 0)
+		f.Sync()
+		f.Close()
+	})
+}
+
+func testCorruptedJournal(t *testing.T, journalDir string, modifyFn func(database qrldb.Database)) {
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
+	tester := newTester(t, 0, journalDir)
 	defer tester.release()
 
 	if err := tester.db.Journal(tester.lastHash()); err != nil {
 		t.Errorf("Failed to journal, err: %v", err)
 	}
 	tester.db.Close()
-	_, root := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+	root := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 
-	// Mutate the journal in disk, it should be regarded as invalid
-	blob := rawdb.ReadTrieJournal(tester.db.diskdb)
-	blob[0] = byte(journalVersion + 1)
-	rawdb.WriteTrieJournal(tester.db.diskdb, blob)
+	modifyFn(tester.db.diskdb)
 
 	// Verify states, all not-yet-written states should be discarded
-	tester.db = New(tester.db.diskdb, nil)
+	tester.db = New(tester.db.diskdb, tester.db.config)
 	for i := 0; i < len(tester.roots); i++ {
 		if tester.roots[i] == root {
 			if err := tester.verifyState(root); err != nil {
@@ -720,7 +799,13 @@ func TestCorruptedJournal(t *testing.T) {
 // truncating the tail histories. This ensures that the ID of the persistent state
 // always falls within the range of [oldest-history-id, latest-history-id].
 func TestTailTruncateHistory(t *testing.T) {
-	tester := newTester(t, 10)
+	// Redefine the diff layer depth allowance for faster testing.
+	maxDiffLayers = 4
+	defer func() {
+		maxDiffLayers = 128
+	}()
+
+	tester := newTester(t, 10, "")
 	defer tester.release()
 
 	tester.db.Close()
