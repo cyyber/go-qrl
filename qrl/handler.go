@@ -499,8 +499,8 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 
 	var (
 		signer = types.NewZondSigner(h.chain.Config().ChainID)
-		hasher = crypto.NewKeccakState()
-		hash   = make([]byte, 32)
+		hasher = crypto.NewKeccak512State()
+		hash   common.Hash512
 	)
 	for _, tx := range txs {
 		var maybeDirect bool
@@ -514,9 +514,8 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 		// the peers that have not received it yet, ensuring that the flow of
 		// transactions is grouped by account to (try and) avoid nonce gaps.
 		//
-		// To do this, we hash the local qnode IW with together with a peer's
-		// qnode ID together with the transaction sender and broadcast if
-		// `sha(self, peer, sender) mod peers < sqrt(peers)`.
+		// Broadcast directly if Keccak512(self ID || peer ID || sender)
+		// modulo the stabilised peer count is less than its square root.
 		for _, peer := range h.peers.peersWithoutTransaction(tx.Hash()) {
 			var broadcast bool
 			if maybeDirect {
@@ -527,8 +526,8 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 				from, _ := types.Sender(signer, tx) // Ignore error, we only use the addr as a propagation target splitter
 				hasher.Write(from.Bytes())
 
-				hasher.Read(hash)
-				if new(big.Int).Mod(new(big.Int).SetBytes(hash), total).Cmp(direct) < 0 {
+				hasher.Read(hash[:])
+				if new(big.Int).Mod(new(big.Int).SetBytes(hash[:]), total).Cmp(direct) < 0 {
 					broadcast = true
 				}
 			}

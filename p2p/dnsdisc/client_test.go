@@ -684,8 +684,7 @@ func makeTestTree(domain string, nodes []*qnode.Node, links []string) (*Tree, st
 func testNodes(n int) []*qnode.Node {
 	nodes := make([]*qnode.Node, n)
 	for i := range nodes {
-		var id qnode.ID
-		copy(id[:], crypto.Keccak256([]byte{byte(i), byte(i >> 8)}))
+		id := qnode.ID(crypto.Keccak512Hash([]byte{byte(i), byte(i >> 8)}))
 		ip := net.IP{10, 1, byte(i >> 8), byte(i)}
 		nodes[i] = qnode.NewUnsigned(id, ip, 30303, 30000+i)
 	}

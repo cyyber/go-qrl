@@ -72,11 +72,30 @@ var (
 
 const libraryPlaceholderPatternLength = 2*common.AddressLength - len("__$") - len("$__")
 
+// libraryPlaceholderPattern takes the first 122 hex digits of Keccak-512(name)
+// so the complete __$...$__ placeholder fills one 64-byte address.
 func libraryPlaceholderPattern(name string) string {
-	hash := common.Bytes2Hex(crypto.Keccak256([]byte(name)))
-	// A Keccak hash gives 64 hex chars; the VM64 library placeholder needs 122.
-	hash += common.Bytes2Hex(crypto.Keccak256([]byte(hash)))
+	hash := common.Bytes2Hex(crypto.Keccak512([]byte(name)))
 	return hash[:libraryPlaceholderPatternLength]
+}
+
+// Reject incompatible compiler output before a generated deployer can decode
+// only the hex prefix preceding an unresolved placeholder.
+func validateLibraryPlaceholders(bin string, libs map[string]string) error {
+	for {
+		_, rest, found := strings.Cut(bin, "__$")
+		if !found {
+			return nil
+		}
+		pattern, tail, closed := strings.Cut(rest, "$__")
+		if !closed || len(pattern) != libraryPlaceholderPatternLength {
+			return fmt.Errorf("malformed library placeholder")
+		}
+		if _, ok := libs[pattern]; !ok {
+			return fmt.Errorf("unresolved library placeholder __$%s$__, include the library and compile with Keccak-512 placeholders", pattern)
+		}
+		bin = tail
+	}
 }
 
 var app = flags.NewApp("QRL ABI wrapper code generator")
@@ -199,6 +218,11 @@ func generate(c *cli.Context) error {
 			// Note that the fully qualified library name is the path of its source
 			// file and the library name separated by ":".
 			libs[libraryPlaceholderPattern(name)] = typeName
+		}
+	}
+	for i, bin := range bins {
+		if err := validateLibraryPlaceholders(bin, libs); err != nil {
+			return fmt.Errorf("%s: %w", types[i], err)
 		}
 	}
 	// Extract all aliases from the flags

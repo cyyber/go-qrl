@@ -128,14 +128,15 @@ type DynamicFeeTx struct {
 ##### `result`
 
 The `result` object is output after a transition is executed. It includes
-information about the post-transition environment.
+information about the post-transition environment. The `logsHash` field is the
+64-byte Keccak-512 digest of the RLP-encoded logs in execution order.
 
 ```go
 type ExecutionResult struct {
     StateRoot   common.Hash512    `json:"stateRoot"`
     TxRoot      common.Hash512    `json:"txRoot"`
     ReceiptRoot common.Hash512    `json:"receiptsRoot"`
-    LogsHash    common.Hash    `json:"logsHash"`
+    LogsHash    common.Hash512    `json:"logsHash"`
     Bloom       types.Bloom    `json:"logsBloom"`
     Receipts    types.Receipts `json:"receipts"`
     Rejected    []*rejectedTx  `json:"rejected,omitempty"`
@@ -203,7 +204,7 @@ Two resulting files:
   "stateRoot": "0x9ea46a9c1f83e9309b94788db918c497b966bcd64a7bc1e1353411b90f21da90",
   "txRoot": "0xb59ce316b58ffc4c817b5765f6b3bc830c950c1bdce9dcd2898eb9bbc1c8de23",
   "receiptsRoot": "0xf78dfb743fbd92ade140711c8bbc542b5e307f0ab7984eff35d751969fe57efa",
-  "logsHash": "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347",
+  "logsHash": "0xbe2fd20e4711e8ab537960a6d2bce4d6d6323066cff6e9b403e3df8434646d9f5d5fd1f42ba328d4339ba445d3a52eaadf67c984f97acddd75db6a69c9d93496",
   "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
   "receipts": [
     {
@@ -256,7 +257,7 @@ Output:
     "stateRoot": "0x84208a19bc2b46ada7445180c1db162be5b39b9abc8c0a54b05d32943eae4e13",
     "txRoot": "0xc4761fd7b87ff2364c7c60b6c5c8d02e522e815328aaea3f20e3b7b7ef52c42d",
     "receiptsRoot": "0x056b23fbba480696b65fe5a59b8f2148a1299103c4f57df839233af2cf4ca2d2",
-    "logsHash": "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347",
+    "logsHash": "0xbe2fd20e4711e8ab537960a6d2bce4d6d6323066cff6e9b403e3df8434646d9f5d5fd1f42ba328d4339ba445d3a52eaadf67c984f97acddd75db6a69c9d93496",
     "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
     "receipts": [
       {
@@ -495,6 +496,12 @@ Compilers targeting this format must derive mapping slots with
 nested mappings. Dynamic-array bases must likewise use Keccak-512, with slot
 arithmetic modulo 2^512. Updating the VM alone does not change old bytecode's
 explicit `KECCAK256` operations.
+
+The `web3_sha3` RPC method and the console's `web3.sha3` return the full
+Keccak-512 digest as 128 hex digits with a `0x` prefix. For unlinked libraries,
+`abigen` expects `__$` followed by the first 122 hex digits of Keccak-512 of
+the fully qualified library name and a trailing `$__`. If the compiler emits
+another format, link the libraries before passing the bytecode to `abigen`.
 
 Account trie paths hash the complete 64-byte address with Keccak-512. Storage
 trie paths hash the complete 64-byte slot identifier with Keccak-512. Trie node

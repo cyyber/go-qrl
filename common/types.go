@@ -395,10 +395,8 @@ func (t *LogTopic) UnmarshalGraphQL(input any) error {
 
 /////////// StorageValue64
 
-// StorageValue64 is the 64-byte value of a persistent storage slot. Slot keys
-// remain 32 bytes (they are Keccak-256 hashes produced by contracts) but a
-// value can hold a full 512-bit VM word — most importantly the 64-byte
-// address type, which does not fit in 32 bytes.
+// StorageValue64 is the 64-byte value of a persistent storage slot.
+// Both the slot key and the value hold a full 512-bit VM word.
 type StorageValue64 [StorageValue64Length]byte
 
 // BytesToStorageValue64 copies b into a StorageValue64, right-aligned. If b is

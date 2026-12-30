@@ -31,10 +31,9 @@ import (
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/rlp"
+	"github.com/theQRL/go-qrl/tests"
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/triedb"
-	"golang.org/x/crypto/sha3"
 )
 
 type Prestate struct {
@@ -48,7 +47,7 @@ type ExecutionResult struct {
 	StateRoot       common.Hash512        `json:"stateRoot"`
 	TxRoot          common.Hash512        `json:"txRoot"`
 	ReceiptRoot     common.Hash512        `json:"receiptsRoot"`
-	LogsHash        common.Hash           `json:"logsHash"`
+	LogsHash        common.Hash512        `json:"logsHash"`
 	Bloom           types.Bloom           `json:"logsBloom"        gencodec:"required"`
 	Receipts        types.Receipts        `json:"receipts"`
 	Rejected        []*rejectedTx         `json:"rejected,omitempty"`
@@ -226,7 +225,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		TxRoot:      types.DeriveSha(includedTxs, trie.NewStackTrie(nil)),
 		ReceiptRoot: types.DeriveSha(receipts, trie.NewStackTrie(nil)),
 		Bloom:       types.CreateBloom(receipts),
-		LogsHash:    rlpHash(statedb.Logs()),
+		LogsHash:    tests.LogsHash(statedb.Logs()),
 		Receipts:    receipts,
 		Rejected:    rejectedTxs,
 		GasUsed:     (math.HexOrDecimal64)(gasUsed),
@@ -269,11 +268,4 @@ func MakePreState(db qrldb.Database, accounts core.GenesisAlloc) *state.StateDB 
 		panic(fmt.Errorf("failed to reopen state after commit: %v", err))
 	}
 	return statedb
-}
-
-func rlpHash(x any) (h common.Hash) {
-	hw := sha3.NewLegacyKeccak256()
-	rlp.Encode(hw, x)
-	hw.Sum(h[:0])
-	return h
 }

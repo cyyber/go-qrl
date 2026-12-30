@@ -109,3 +109,19 @@ func abiWordHex(value uint64) string {
 func methodSelector(signature string) string {
 	return common.Bytes2Hex(crypto.Keccak512([]byte(signature))[:4])
 }
+
+func TestEmbeddedWeb3Sha3Keccak512(t *testing.T) {
+	var got []string
+	runWeb3JSON(t, newEmbeddedWeb3(t), web3CallProvider, `
+JSON.stringify([
+  web3.sha3("abc"),
+  web3.sha3("0x616263", {encoding: "hex"}),
+  web3.sha3("0x", {encoding: "hex"})
+]);`, &got)
+
+	want := crypto.Keccak512Hash([]byte("abc")).Hex()
+	empty := crypto.Keccak512Hash(nil).Hex()
+	if len(got) != 3 || got[0] != want || got[1] != want || got[2] != empty {
+		t.Fatalf("web3.sha3 returned %q, want %q, %q, %q", got, want, want, empty)
+	}
+}

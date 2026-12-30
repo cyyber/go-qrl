@@ -25,7 +25,7 @@ import (
 )
 
 // StateTrie wraps a trie with key hashing. In a stateTrie trie, all
-// access operations hash the key using keccak256. This prevents
+// access operations hash the key using Keccak-512. This prevents
 // calling code from creating long chains of nodes that
 // increase the access time.
 //

@@ -148,14 +148,15 @@ type DynamicFeeTx struct {
 ##### `result`
 
 The `result` object is output after a transition is executed. It includes
-information about the post-transition environment.
+information about the post-transition environment. The `logsHash` field is the
+64-byte Keccak-512 digest of the RLP-encoded logs in execution order.
 
 ```go
 type ExecutionResult struct {
     StateRoot   common.Hash    `json:"stateRoot"`
     TxRoot      common.Hash    `json:"txRoot"`
     ReceiptRoot common.Hash    `json:"receiptsRoot"`
-    LogsHash    common.Hash    `json:"logsHash"`
+    LogsHash    common.Hash512    `json:"logsHash"`
     Bloom       types.Bloom    `json:"logsBloom"`
     Receipts    types.Receipts `json:"receipts"`
     Rejected    []*rejectedTx  `json:"rejected,omitempty"`

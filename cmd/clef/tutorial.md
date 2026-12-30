@@ -152,7 +152,13 @@ $ echo '{"id": 1, "jsonrpc": "2.0", "method": "account_list"}' | nc -U ~/.clef/c
 
 ## Under the hood
 
-While doing the operations above, these files have been created:
+Clef derives a 128-character hexadecimal vault ID from the master seed using Keccak-512.
+The examples below abbreviate it as `<vault-id>`.
+
+If you used a previous version of Clef, keep your master seed and account keystore.
+Clef leaves the old vault on disk and starts with empty storage. Re-enter stored
+passwords with `clef setpw` and review your rules and their saved state before
+attesting them again. Any limits tracked in JavaScript storage start over.
 
 ```text
 $ ls -laR ~/.clef/
@@ -161,24 +167,26 @@ $HOME/.clef/:
 total 24
 drwxr-x--x   3 user user  4096 Jul  1 13:45 .
 drwxr-xr-x 102 user user 12288 Jul  1 13:39 ..
-drwx------   2 user user  4096 Jul  1 13:25 02f90c0603f4f2f60188
+drwx------   2 user user  4096 Jul  1 13:25 <vault-id>
 -r--------   1 user user   868 Jun 28 13:55 masterseed.json
 
-$HOME/.clef/02f90c0603f4f2f60188:
+$HOME/.clef/<vault-id>:
 total 12
 drwx------ 2 user user 4096 Jul  1 13:25 .
 drwxr-x--x 3 user user 4096 Jul  1 13:45 ..
 -rw------- 1 user user  159 Jul  1 13:25 config.json
 
-$ cat ~/.clef/02f90c0603f4f2f60188/config.json
+$ cat ~/.clef/<vault-id>/config.json
 {"ruleset_sha256":{"iv":"SWWEtnl+R+I+wfG7","c":"I3fjmwmamxVcfGax7D0MdUOL29/rBWcs73WBILmYK0o1CrX7wSMc3y37KsmtlZUAjp0oItYq01Ow8VGUOzilG91tDHInB5YHNtm/YkufEbo="}}
 ```
 
-In `$HOME/.clef`, the `masterseed.json` file was created, containing the master seed. This seed was then used to derive a few other things:
+Clef stores the encrypted master seed in `$HOME/.clef/masterseed.json`. Using another
+seed with `clef --signersecret /path/to/file` selects a separate vault, so mainnet
+and testnet can have independent rules.
 
-- **Vault location**: in this case `02f90c0603f4f2f60188`.
-   - If you use a different master seed, a different vault location will be used that does not conflict with each other (e.g. `clef --signersecret /path/to/file`). This allows you to run multiple instances of Clef, each with its own rules (e.g. mainnet + testnet).
-- **`config.json`**: the encrypted key/value storage for configuration data, currently only containing the key `ruleset_sha256`, the attested hash of the automatic rules to use.
+For each store, Clef takes the first 32 bytes of Keccak-512 over the store name
+followed by the master seed as its AES-256 key. The `config.json` store holds
+`ruleset_sha256`, the attested hash of the automatic rules.
 
 ## Advanced rules
 

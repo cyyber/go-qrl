@@ -29,6 +29,23 @@ import (
 	"github.com/theQRL/go-qrl/rpc"
 )
 
+func TestWeb3Sha3Keccak512(t *testing.T) {
+	server := rpc.NewServer()
+	defer server.Stop()
+	if err := server.RegisterName("web3", new(web3API)); err != nil {
+		t.Fatal(err)
+	}
+	client := rpc.DialInProc(server)
+	defer client.Close()
+
+	var got string
+	if err := client.Call(&got, "web3_sha3", "0x616263"); err != nil {
+		t.Fatal(err)
+	}
+	const want = "0x18587dc2ea106b9a1563e32b3312421ca164c7f1f07bc922a9c83d77cea3a1e5d0c69910739025372dc14ac9642629379540c17e2a65b19d77aa511a9d00bb96"
+	assert.Equal(t, want, got)
+}
+
 // This test uses the admin_startRPC and admin_startWS APIs,
 // checking whether the HTTP server is started correctly.
 func TestStartRPC(t *testing.T) {

@@ -56,7 +56,7 @@ func TestBloom(t *testing.T) {
 
 // TestBloomExtensively does some more thorough tests
 func TestBloomExtensively(t *testing.T) {
-	var exp = common.HexToHash("36dc45254e10fd57a8cddb1d520adf6116b91e5167fada69e326e1bec6845e9d")
+	var exp = common.HexToHash512("6bfad8c0e8a17ea5847b611b0140ba603e8d9b0c0efcb3ab8a7a8f06aa3aa97cebae297035ad1261ff7e1bc4738debe8899c1f44b6f694a83a10fafcbe8e5ae0")
 	var b Bloom
 	// Add 100 "random" things
 	for i := range 100 {
@@ -64,13 +64,13 @@ func TestBloomExtensively(t *testing.T) {
 		b.Add([]byte(data))
 		//b.Add(new(big.Int).SetBytes([]byte(data)))
 	}
-	got := crypto.Keccak256Hash(b.Bytes())
+	got := crypto.Keccak512Hash(b.Bytes())
 	if got != exp {
 		t.Errorf("Got %x, exp %x", got, exp)
 	}
 	var b2 Bloom
 	b2.SetBytes(b.Bytes())
-	got2 := crypto.Keccak256Hash(b2.Bytes())
+	got2 := crypto.Keccak512Hash(b2.Bytes())
 	if got != got2 {
 		t.Errorf("Got %x, exp %x", got, got2)
 	}
@@ -133,14 +133,14 @@ func BenchmarkCreateBloom(b *testing.B) {
 	for i := 0; i < 200; i += 2 {
 		copy(rLarge[i:], rSmall)
 	}
+	exp := common.HexToHash512("f1f955414b05270c5b2a2909f5ec8c955a83170bea06a12796f60ed45905f2e49f8feb2dc2ce9130174aa9e7b828b952f619db4d836fe802aa3b900ea34982bd")
 	b.Run("small", func(b *testing.B) {
 		b.ReportAllocs()
 		var bl Bloom
 		for b.Loop() {
 			bl = CreateBloom(rSmall)
 		}
-		var exp = common.HexToHash("8fed7b1b50bf33ee3ca169ffbd73f3c0b796bb6be2656984e64306f6c0e4c8e2")
-		got := crypto.Keccak256Hash(bl.Bytes())
+		got := crypto.Keccak512Hash(bl.Bytes())
 		if got != exp {
 			b.Errorf("Got %x, exp %x", got, exp)
 		}
@@ -151,8 +151,7 @@ func BenchmarkCreateBloom(b *testing.B) {
 		for b.Loop() {
 			bl = CreateBloom(rLarge)
 		}
-		var exp = common.HexToHash("8fed7b1b50bf33ee3ca169ffbd73f3c0b796bb6be2656984e64306f6c0e4c8e2")
-		got := crypto.Keccak256Hash(bl.Bytes())
+		got := crypto.Keccak512Hash(bl.Bytes())
 		if got != exp {
 			b.Errorf("Got %x, exp %x", got, exp)
 		}

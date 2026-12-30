@@ -43,7 +43,6 @@ import (
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 	walletcommon "github.com/theQRL/go-qrllib/wallet/common"
 	walletmldsa87 "github.com/theQRL/go-qrllib/wallet/ml_dsa_87"
-	"golang.org/x/crypto/sha3"
 )
 
 // StateTest checks transaction processing without block context.
@@ -72,7 +71,7 @@ type stJSON struct {
 
 type stPostState struct {
 	Root            common.UnprefixedHash512 `json:"hash"`
-	Logs            common.UnprefixedHash    `json:"logs"`
+	Logs            common.UnprefixedHash512 `json:"logs"`
 	TxBytes         hexutil.Bytes            `json:"txbytes"`
 	ExpectException string                   `json:"expectException"`
 	Indexes         struct {
@@ -215,7 +214,7 @@ func (t *StateTest) Run(subtest StateSubtest, vmconfig vm.Config, snapshotter bo
 	if root != common.Hash512(post.Root) {
 		return fmt.Errorf("post state root mismatch: got %x, want %x", root, post.Root)
 	}
-	if logs := rlpHash(statedb.Logs()); logs != common.Hash(post.Logs) {
+	if logs := LogsHash(statedb.Logs()); logs != common.Hash512(post.Logs) {
 		return fmt.Errorf("post state logs hash mismatch: got %x, want %x", logs, post.Logs)
 	}
 	statedb, _ = state.New(root, statedb.Database(), snaps)
@@ -437,10 +436,11 @@ func (tx *stTransaction) toMessage(ps stPostState, baseFee *big.Int) (*core.Mess
 	return msg, nil
 }
 
-func rlpHash(x any) (h common.Hash) {
-	hw := sha3.NewLegacyKeccak256()
-	rlp.Encode(hw, x)
-	hw.Sum(h[:0])
+// LogsHash returns the Keccak-512 digest of the RLP-encoded logs in execution order.
+func LogsHash(logs []*types.Log) (h common.Hash512) {
+	hw := crypto.NewKeccak512State()
+	rlp.Encode(hw, logs)
+	hw.Read(h[:])
 	return h
 }
 

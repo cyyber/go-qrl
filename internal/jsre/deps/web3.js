@@ -1463,25 +1463,8 @@ module.exports = {
 var CryptoJS = require('crypto-js');
 var sha3 = require('crypto-js/sha3');
 
-var keccak = function (value, options, outputLength) {
-    if (options && options.encoding === 'hex') {
-        if (value.length > 2 && value.substr(0, 2) === '0x') {
-            value = value.substr(2);
-        }
-        value = CryptoJS.enc.Hex.parse(value);
-    }
-
-    return sha3(value, {
-        outputLength: outputLength
-    }).toString();
-};
-
-module.exports = function (value, options) {
-    return keccak(value, options, 256);
-};
-
 /**
- * Keccak-512 of the value, as 128 hex characters.
+ * Keccak-512 for web3.sha3 and the ABI, as 128 hex characters.
  *
  * The ABI hashes signatures and indexed dynamic values with it: a function
  * selector is the first 4 bytes of the hash of the function signature, and an
@@ -1492,9 +1475,19 @@ module.exports = function (value, options) {
  * @param {Object} options, {encoding: 'hex'} if the value is a hex string
  * @return {String} the hash, without 0x
  */
-module.exports.keccak512 = function (value, options) {
-    return keccak(value, options, 512);
+var keccak512 = function (value, options) {
+    if (options && options.encoding === 'hex') {
+        if (value.substr(0, 2) === '0x') {
+            value = value.substr(2);
+        }
+        value = CryptoJS.enc.Hex.parse(value);
+    }
+
+    return sha3(value, {outputLength: 512}).toString();
 };
+
+module.exports = keccak512;
+module.exports.keccak512 = keccak512;
 
 
 },{"crypto-js":59,"crypto-js/sha3":80}],20:[function(require,module,exports){

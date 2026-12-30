@@ -80,12 +80,11 @@ func BenchmarkJumpdestAnalysis_1200k(bench *testing.B) {
 	}
 }
 func BenchmarkJumpdestHashing_1200k(bench *testing.B) {
-	// 4 ms
 	code := make([]byte, analysisCodeSize)
 	bench.SetBytes(analysisCodeSize)
 
 	for bench.Loop() {
-		crypto.Keccak256Hash(code)
+		crypto.Keccak512Hash(code)
 	}
 }
 

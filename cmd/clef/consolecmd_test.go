@@ -22,9 +22,37 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/signer/storage"
 )
 
 const testAddress = "QBb81a0496aa34a64f96c2bCd28793165e1e6C08af0605b119cc768764901d2E4B48b5b9c049C57469CcA8a0421D2E31DF5C637a9cee8f3DA83964261B6CF9a22"
+
+func TestVaultStorage(t *testing.T) {
+	seed := make([]byte, 256)
+	dir := t.TempDir()
+	// Independently computed Keccak-512 vectors for a zero master seed.
+	const id = "43abeba1184b57b4fdfa8d26fbcf831c63b0fbc4f3616c529fb44e3f92e71111974b9d9e3936da98d640bde652d3c1025b885a1f346c7629db939bb06dd7a351"
+	path := filepath.Join(dir, id)
+	if got := vaultPath(dir, seed); got != path {
+		t.Fatalf("vault path = %q, want %q", got, path)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, key := range map[string]string{
+		"config":      "e94ab1d717494a2046fd01c848a7beb5c94e04ffd9b131c6e5c91c9d926bb19e",
+		"credentials": "5739b76b15314cdcfbdc9edeadacaedb82a4e9ded26a1a62fc61aafdd55e3759",
+		"jsstorage":   "3a1aa5b7dfb3de4c28fdd831e64b2f3ab6e22078649b1c1162c4cbaf95c2b33a",
+	} {
+		vaultStorage(dir, seed, name).Put("test", name)
+		store := storage.NewAESEncryptedStorage(filepath.Join(path, name+".json"), common.FromHex(key))
+		if got, err := store.Get("test"); err != nil || got != name {
+			t.Errorf("reading %s with its expected AES-256 key returned %q, %v", name, got, err)
+		}
+	}
+}
 
 // TestImportRaw tests clef --importraw
 func TestImportRaw(t *testing.T) {

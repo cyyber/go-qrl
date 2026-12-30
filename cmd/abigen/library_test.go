@@ -24,17 +24,18 @@ import (
 )
 
 func TestLibraryPlaceholderPattern(t *testing.T) {
+	// Independently computed Keccak-512 prefixes for bare and qualified library names.
 	tests := []struct {
 		name string
 		want string
 	}{
 		{
 			name: "L",
-			want: "8aa64f937099b65a4febc243a5ae0f2d6416bb9e473c30dd29c1ee498fb7c5a8c3bf89f790419cb80c2d3a31e6aa52e8079db9fc85edc2ee01b8618299",
+			want: "5eaaaa59046289b48f9f2387249cbb88a5233dcabe31d8ef87a240f485ad04dbeb7dd973e68eafe632300514f1428881dfedd6e020c94f3cb41f186547",
 		},
 		{
 			name: "A:L2",
-			want: "622b2f540b6a16ff5db7bea656ad8fcf4fdcdfc3b578264a3fd49241d5cca5ea90da806de44784d6712672a301f4a73ca9c044893868600a9bb498b5eb",
+			want: "25aba42924b6bfd069721aa6ad2e41e56a8ceb7ef04632b2418f037e00165b93375e0e8ec8f00b64cc967ad85393b9b1b3fbe1bfbc4e0b4d7fcfa21734",
 		},
 	}
 
@@ -51,6 +52,28 @@ func TestLibraryPlaceholderPattern(t *testing.T) {
 		}
 		if strings.Contains(pattern, "$") || strings.Contains(pattern, "_") {
 			t.Fatalf("pattern for %q should only contain inner hash hex: %q", test.name, pattern)
+		}
+	}
+}
+
+func TestValidateLibraryPlaceholders(t *testing.T) {
+	pattern := libraryPlaceholderPattern("A:L2")
+	libs := map[string]string{pattern: "L2"}
+	known := "__$" + pattern + "$__"
+	unknown := "__$" + libraryPlaceholderPattern("B:L3") + "$__"
+	for _, test := range []struct {
+		name    string
+		bin     string
+		wantErr bool
+	}{
+		{"linked bytecode", "0x60" + strings.Repeat("ab", common.AddressLength), false},
+		{"included library", "0x60" + known + known + "00", false},
+		{"unresolved second library", "0x60" + known + unknown, true},
+		{"unterminated placeholder", "0x60__$" + pattern, true},
+		{"short placeholder", "0x60__$1234$__", true},
+	} {
+		if err := validateLibraryPlaceholders(test.bin, libs); (err != nil) != test.wantErr {
+			t.Errorf("%s: got error %v, want error %v", test.name, err, test.wantErr)
 		}
 	}
 }
