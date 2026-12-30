@@ -42,6 +42,7 @@ var FullNodeGPO = gasprice.Config{
 
 // Defaults contains default settings for use on the QRL main net.
 var Defaults = Config{
+	HistoryMode:         AllHistory,
 	SyncMode:            SnapSync,
 	NetworkId:           1,
 	TransactionHistory:  2350000,
@@ -78,6 +79,9 @@ type Config struct {
 	// zero, the chain ID is used as network ID.
 	NetworkId uint64
 	SyncMode  SyncMode
+
+	// HistoryMode configures chain history retention.
+	HistoryMode HistoryMode
 
 	// This can be set to list of qnrtree:// URLs which will be queried for
 	// nodes to connect to.
