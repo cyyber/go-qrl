@@ -34,6 +34,7 @@ import (
 	"github.com/theQRL/go-qrl/cmd/utils"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/internal/flags"
+	"github.com/theQRL/go-qrl/internal/telemetry/tracesetup"
 	"github.com/theQRL/go-qrl/internal/version"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
@@ -166,9 +167,15 @@ func makeConfigNode(ctx *cli.Context) (*node.Node, gqrlConfig) {
 func makeFullNode(ctx *cli.Context) *node.Node {
 	stack, cfg := makeConfigNode(ctx)
 
-	// Start metrics export if enabled
+	// Start metrics export if enabled.
 	utils.SetupMetrics(&cfg.Metrics)
 
+	// Setup OpenTelemetry reporting if enabled.
+	if err := tracesetup.SetupTelemetry(cfg.Node.OpenTelemetry, stack); err != nil {
+		utils.Fatalf("failed to setup OpenTelemetry: %v", err)
+	}
+
+	// Add QRL service.
 	backend, qrl := utils.RegisterQRLService(stack, &cfg.QRL)
 
 	// Create gauge with gqrl system and build information

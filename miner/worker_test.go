@@ -17,6 +17,7 @@
 package miner
 
 import (
+	"context"
 	"errors"
 	"math/big"
 	"testing"
@@ -88,7 +89,7 @@ func TestGenerateWorkStateReadFailure(t *testing.T) {
 		return New(backend, testConfig, engine), db
 	}
 	build := func(w *Miner) *newPayloadResult {
-		return w.generateWork(&generateParams{
+		return w.generateWork(context.Background(), &generateParams{
 			timestamp: uint64(time.Now().Unix()),
 			forceTime: true,
 			coinbase:  testBankAddress,
