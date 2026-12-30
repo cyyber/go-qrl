@@ -531,7 +531,7 @@ func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) 
 	return true, tx, blockHash, blockNumber, index, nil
 }
 func (b testBackend) GetPoolTransactions() (types.Transactions, error) {
-	pending := b.txpool.Pending(txpool.PendingFilter{})
+	pending, _ := b.txpool.Pending(txpool.PendingFilter{})
 	var txs types.Transactions
 	for _, batch := range pending {
 		for _, lazy := range batch {
