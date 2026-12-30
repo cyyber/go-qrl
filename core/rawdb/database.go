@@ -290,6 +290,7 @@ func NewDatabaseWithFreezer(db qrldb.KeyValueStore, ancient string, namespace st
 		})
 	}
 	return &freezerdb{
+		readOnly:      readonly,
 		ancientRoot:   ancient,
 		KeyValueStore: db,
 		chainFreezer:  frdb,
