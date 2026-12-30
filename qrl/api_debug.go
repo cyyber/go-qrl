@@ -234,6 +234,8 @@ func storageRangeAt(statedb *state.StateDB, root common.Hash512, address common.
 	if storageRoot == types.EmptyRootHash || storageRoot == (common.Hash512{}) {
 		return StorageRangeResult{}, nil // empty storage
 	}
+	// TODO(rjl493456442) it's problematic for traversing the state with in-memory
+	// state mutations, specifically txIndex != 0.
 	id := trie.StorageTrieID(root, crypto.Keccak512Hash(address.Bytes()), storageRoot)
 	tr, err := trie.NewStateTrie(id, statedb.Database().TrieDB())
 	if err != nil {
