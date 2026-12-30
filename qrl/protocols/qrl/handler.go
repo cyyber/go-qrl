@@ -127,8 +127,7 @@ func MakeProtocols(backend Backend, network uint64, dnsdisc qnode.Iterator) []p2
 			PeerInfo: func(id qnode.ID) any {
 				return backend.PeerInfo(id)
 			},
-			Attributes:     []qnr.Entry{currentQNREntry(backend.Chain())},
-			DialCandidates: dnsdisc,
+			Attributes: []qnr.Entry{currentQNREntry(backend.Chain())},
 		})
 	}
 	return protocols
