@@ -71,7 +71,7 @@ func NewNodeFilter(chain *core.BlockChain) func(*qnode.Node) bool {
 	filter := forkid.NewFilter(chain)
 	return func(n *qnode.Node) bool {
 		var entry qnrEntry
-		if err := n.Load(entry); err != nil {
+		if err := n.Load(&entry); err != nil {
 			return false
 		}
 		err := filter(entry.ForkID)
