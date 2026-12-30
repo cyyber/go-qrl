@@ -205,6 +205,9 @@ func init() {
 		// See snapshot.go
 		snapshotCommand,
 	}
+	if logTestCommand != nil {
+		app.Commands = append(app.Commands, logTestCommand)
+	}
 	sort.Sort(cli.CommandsByName(app.Commands))
 
 	app.Flags = slices.Concat(
