@@ -301,7 +301,7 @@ func (dl *diskLayer) resetCache() {
 	}
 }
 
-// hasher is used to compute the sha256 hash of the provided data.
+// hasher computes the Keccak-512 hash of the provided data.
 type hasher struct{ sha crypto.KeccakState }
 
 var hasherPool = sync.Pool{

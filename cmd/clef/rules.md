@@ -83,8 +83,8 @@ Some security precautions can be made, such as:
 
 * Never load `ruleset.js` unless the file is `readonly` (`r-??-??-?`). If the user wishes to modify the ruleset, he must make it writeable and then set back to readonly.
   * This is to prevent attacks where files are dropped on the users disk.
-* Since we're going to have to have some form of secure storage (not defined in this section), we could also store the `sha3` of the `ruleset.js` file in there.
-  * If the user wishes to modify the ruleset, he'd then have to perform e.g. `signer --attest /path/to/ruleset --credential <creds>`
+* Clef stores the SHA-512 digest of `ruleset.js` in its encrypted configuration.
+  * After editing the rules, review the file, run `sha512sum ruleset.js` and pass the 128 hexadecimal digits to `clef attest`.
 
 ##### Security of implementation
 
@@ -122,7 +122,7 @@ The `signer` uses the `seed` to:
 The `vault.dat` would be an encrypted container storing the following information:
 
 * `ksp` entries
-* `sha256` hash of `rules.js`
+* SHA-512 digest of `rules.js`
 * Information about pair:ed callers (not yet specified)
 
 ### Security considerations

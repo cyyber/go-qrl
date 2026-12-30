@@ -113,16 +113,19 @@ function ApproveListing() {
 }
 ```
 
-Of course, Clef isn't going to just accept and run arbitrary scripts you give it, that would be dangerous if someone changes your rule file! Instead, you need to explicitly *attest* the rule file, which entails injecting its hash into Clef's secure store.
+Review the file before authorizing Clef to run it. Run `sha512sum rules.js` and
+pass the 128 hexadecimal digits from your own file to `clef attest`. Clef checks
+the exact file contents, including the final newline. Repeat this step after
+editing the rules or upgrading from SHA-256 attestations.
 
 ```text
-$ sha256sum rules.js
-645b58e4f945e24d0221714ff29f6aa8e860382ced43490529db1695f5fcc71c  rules.js
+$ sha512sum rules.js
+0c77d803a1c9886a7c38e833654175369f3a19d0a172351723bed9e2c365f305d5a01ef105ec5813d393e7eeba734f9d788d29388edaa09ce13d159813f34770  rules.js
 
-$ clef attest 645b58e4f945e24d0221714ff29f6aa8e860382ced43490529db1695f5fcc71c
+$ clef attest 0c77d803a1c9886a7c38e833654175369f3a19d0a172351723bed9e2c365f305d5a01ef105ec5813d393e7eeba734f9d788d29388edaa09ce13d159813f34770
 Decrypt master seed of clef
 Password:
-INFO [07-01|13:25:03.290] Ruleset attestation updated              sha256=645b58e4f945e24d0221714ff29f6aa8e860382ced43490529db1695f5fcc71c
+INFO [07-01|13:25:03.290] Ruleset attestation updated              sha512=0c77d803a1c9886a7c38e833654175369f3a19d0a172351723bed9e2c365f305d5a01ef105ec5813d393e7eeba734f9d788d29388edaa09ce13d159813f34770
 ```
 
 At this point, we can start Clef with the rule file:
@@ -155,7 +158,7 @@ $ echo '{"id": 1, "jsonrpc": "2.0", "method": "account_list"}' | nc -U ~/.clef/c
 Clef derives a 128-character hexadecimal vault ID from the master seed using Keccak-512.
 The examples below abbreviate it as `<vault-id>`.
 
-If you used a previous version of Clef, keep your master seed and account keystore.
+If you used a version of Clef with a 20-character vault ID, keep your master seed and account keystore.
 Clef leaves the old vault on disk and starts with empty storage. Re-enter stored
 passwords with `clef setpw` and review your rules and their saved state before
 attesting them again. Any limits tracked in JavaScript storage start over.
@@ -174,10 +177,7 @@ $HOME/.clef/<vault-id>:
 total 12
 drwx------ 2 user user 4096 Jul  1 13:25 .
 drwxr-x--x 3 user user 4096 Jul  1 13:45 ..
--rw------- 1 user user  159 Jul  1 13:25 config.json
-
-$ cat ~/.clef/<vault-id>/config.json
-{"ruleset_sha256":{"iv":"SWWEtnl+R+I+wfG7","c":"I3fjmwmamxVcfGax7D0MdUOL29/rBWcs73WBILmYK0o1CrX7wSMc3y37KsmtlZUAjp0oItYq01Ow8VGUOzilG91tDHInB5YHNtm/YkufEbo="}}
+-rw------- 1 user user  243 Jul  1 13:25 config.json
 ```
 
 Clef stores the encrypted master seed in `$HOME/.clef/masterseed.json`. Using another
@@ -186,7 +186,7 @@ and testnet can have independent rules.
 
 For each store, Clef takes the first 32 bytes of Keccak-512 over the store name
 followed by the master seed as its AES-256 key. The `config.json` store holds
-`ruleset_sha256`, the attested hash of the automatic rules.
+`ruleset_sha512`, the attested SHA-512 digest of the automatic rules.
 
 ## Advanced rules
 
@@ -234,13 +234,13 @@ In this example:
 Attest the new rule file so that Clef will accept loading it:
 
 ```text
-$ sha256sum rules.js
-f163a1738b649259bb9b369c593fdc4c6b6f86cc87e343c3ba58faee03c2a178  rules.js
+$ sha512sum rules.js
+d169fb7846f2fe434e0da0004cd220cd9ad4e11694f7cfe7bea3de031d3116cff666341ee25a027c2e832f7b009ddb08538f7ba57ea018c607af18acab43115a  rules.js
 
-$ clef attest f163a1738b649259bb9b369c593fdc4c6b6f86cc87e343c3ba58faee03c2a178
+$ clef attest d169fb7846f2fe434e0da0004cd220cd9ad4e11694f7cfe7bea3de031d3116cff666341ee25a027c2e832f7b009ddb08538f7ba57ea018c607af18acab43115a
 Decrypt master seed of clef
 Password:
-INFO [07-01|14:11:28.509] Ruleset attestation updated              sha256=f163a1738b649259bb9b369c593fdc4c6b6f86cc87e343c3ba58faee03c2a178
+INFO [07-01|14:11:28.509] Ruleset attestation updated              sha512=d169fb7846f2fe434e0da0004cd220cd9ad4e11694f7cfe7bea3de031d3116cff666341ee25a027c2e832f7b009ddb08538f7ba57ea018c607af18acab43115a
 ```
 
 Restart Clef with the new rules in place:

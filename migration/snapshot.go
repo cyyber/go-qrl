@@ -5,6 +5,7 @@ package migration
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -12,7 +13,7 @@ import (
 )
 
 const (
-	Format             = "qrl-xmss-migration-v1"
+	Format             = "qrl-xmss-migration-v2"
 	MainnetGenesisHash = "2a1c4a9433f1de36f8b99c7c5aceb7bd2eb39e1ead648ea58227d399ad84c724"
 	BalanceScale       = 1_000_000_000
 )
@@ -134,7 +135,7 @@ func AccountID(address []byte) *big.Int {
 }
 
 func (s Snapshot) digest() string {
-	h := sha256.New()
+	h := sha512.New()
 	_ = writeCanonicalSnapshot(h, &s, s.Accounts == nil, func(visit func(Account) error) error {
 		for _, a := range s.Accounts {
 			if err := visit(a); err != nil {

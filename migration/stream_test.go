@@ -3,7 +3,7 @@ package migration
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -41,14 +41,14 @@ func TestStreamingSnapshotGenesisAndClaim(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &small); err != nil {
 		t.Fatal(err)
 	}
-	// Independently verify compatibility with the original json.Marshal digest.
+	// Check the streamed commitment against SHA-512 of the compact snapshot.
 	commitment := small.Commitment
 	small.Commitment = ""
 	canonical, err := json.Marshal(small)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := sha256.Sum256(canonical)
+	hash := sha512.Sum512(canonical)
 	if hex.EncodeToString(hash[:]) != commitment {
 		t.Fatal("streaming changed the snapshot commitment")
 	}
@@ -128,7 +128,13 @@ func TestStreamingRejectsCorruptSnapshotAndCleansScratch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	short := *s
+	short.Commitment = s.Commitment[:64]
+	if err := short.Validate(); err == nil {
+		t.Fatal("accepted a 32-byte snapshot commitment")
+	}
 	for name, corrupt := range map[string][]byte{
+		"short commitment": bytes.Replace(data, []byte(s.Commitment), []byte(short.Commitment), 1),
 		"truncated":        data[:len(data)-1],
 		"trailing":         append(bytes.Clone(data), []byte("{}")...),
 		"changed block":    bytes.Replace(data, []byte(s.BlockHash), bytes.Repeat([]byte("a"), 64), 1),

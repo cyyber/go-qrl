@@ -3,6 +3,7 @@ package migration
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -200,6 +201,21 @@ func signedClaim(t *testing.T, v *testVM, signer testSigner, index uint32, sourc
 	return sig
 }
 
+func TestLegacyAddressAndAccountID(t *testing.T) {
+	// SHA-256 still defines the legacy address, checksum and migration account ID.
+	pk := make([]byte, 67)
+	pk[1] = 2
+	const address = "000200ccdf8dfae129fb6f72aa258e4d759acf76f83621673639d40802de31e8b97fcb1242cd64"
+	const id = "1810a3db3fa130b9dc3b01800d5b26f139e26668b5c8bcce1771f20acd6823b3"
+	got, err := AddressFromPublicKey(pk)
+	if err != nil || hex.EncodeToString(got) != address {
+		t.Fatalf("legacy address = %x, %v", got, err)
+	}
+	if gotID := AccountID(got).Text(16); gotID != id {
+		t.Fatalf("account ID = %s, want %s", gotID, id)
+	}
+}
+
 func TestExportGenesisAndRedemption(t *testing.T) {
 	path, owner, other, multisig := legacyFixture(t)
 	s, err := exportSnapshot(path)
@@ -224,6 +240,13 @@ func TestExportGenesisAndRedemption(t *testing.T) {
 	message, err := ClaimMessage(s, v.cfg.ChainConfig.ChainID, v.contract, "Q"+hex.EncodeToString(owner.address), recipient)
 	if err != nil {
 		t.Fatal(err)
+	}
+	const domain = "QRL-XMSS-MIGRATION-V2"
+	const commitmentStart = len(domain) + 64 + common.AddressLength + 32
+	const commitmentEnd = commitmentStart + sha512.Size
+	if len(message) != commitmentEnd+39+common.AddressLength || !bytes.HasPrefix(message, []byte(domain)) ||
+		hex.EncodeToString(message[commitmentStart:commitmentEnd]) != s.Commitment {
+		t.Fatal("claim message must bind the full v2 snapshot commitment")
 	}
 	ret, err := v.call(t, "claimMessage", owner.address, recipient)
 	if err != nil {

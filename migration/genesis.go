@@ -2,7 +2,7 @@ package migration
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -26,7 +26,7 @@ var contractSource []byte
 type Artifact struct {
 	StorageHash  string          `json:"storage_hash"`
 	Compiler     string          `json:"compiler"`
-	SourceSHA256 string          `json:"source_sha256"`
+	SourceSHA512 string          `json:"source_sha512"`
 	ABI          json.RawMessage `json:"abi"`
 	Runtime      string          `json:"runtime"`
 }
@@ -39,8 +39,8 @@ func Contract() (*Artifact, abi.ABI, []byte, error) {
 	if artifact.StorageHash != "keccak512" {
 		return nil, abi.ABI{}, nil, errors.New("contract artifact uses an incompatible storage hash")
 	}
-	sourceHash := sha256.Sum256(contractSource)
-	if artifact.SourceSHA256 != hex.EncodeToString(sourceHash[:]) {
+	sourceHash := sha512.Sum512(contractSource)
+	if artifact.SourceSHA512 != hex.EncodeToString(sourceHash[:]) {
 		return nil, abi.ABI{}, nil, errors.New("contract artifact is stale; run migration/compile.py")
 	}
 	contractABI, err := abi.JSON(bytes.NewReader(artifact.ABI))
@@ -163,7 +163,7 @@ func claimMessage(s *Snapshot, allocation Account, chainID *big.Int, contract co
 	if allocation.Address != source || allocation.BalanceShor == "0" {
 		return nil, fmt.Errorf("%s has no redeemable snapshot balance", source)
 	}
-	message := append([]byte("QRL-XMSS-MIGRATION-V1"), chainID.FillBytes(make([]byte, 64))...)
+	message := append([]byte("QRL-XMSS-MIGRATION-V2"), chainID.FillBytes(make([]byte, 64))...)
 	message = append(message, contract[:]...)
 	block, _ := hex.DecodeString(s.BlockHash)
 	commitment, _ := hex.DecodeString(s.Commitment)

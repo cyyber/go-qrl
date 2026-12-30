@@ -251,6 +251,10 @@ func TestPayloadId(t *testing.T) {
 		},
 	} {
 		id := tt.Id().String()
+		// First eight bytes of SHA-512(parent || timestamp || randao || recipient || RLP([])).
+		if i == 0 && id != "0x7eb6aa3ea4c9d36e" {
+			t.Errorf("unexpected SHA-512 payload ID: %s", id)
+		}
 		if prev, exists := ids[id]; exists {
 			t.Errorf("ID collision, case %d and case %d: id %v", prev, i, id)
 		}

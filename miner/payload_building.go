@@ -17,7 +17,7 @@
 package miner
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"math/big"
 	"sync"
@@ -43,16 +43,16 @@ type BuildPayloadArgs struct {
 	Withdrawals  types.Withdrawals // The provided withdrawals
 }
 
-// Id computes an 8-byte identifier by hashing the components of the payload arguments.
+// Id returns the first eight bytes of the payload arguments' SHA-512 digest.
 func (args *BuildPayloadArgs) Id() engine.PayloadID {
-	hasher := sha256.New()
+	hasher := sha512.New()
 	hasher.Write(args.Parent[:])
 	binary.Write(hasher, binary.BigEndian, args.Timestamp)
 	hasher.Write(args.Random[:])
 	hasher.Write(args.FeeRecipient[:])
 	rlp.Encode(hasher, args.Withdrawals)
 	var out engine.PayloadID
-	copy(out[:], hasher.Sum(nil)[:8])
+	copy(out[:], hasher.Sum(nil))
 	return out
 }
 

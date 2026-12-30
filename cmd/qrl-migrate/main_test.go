@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -46,7 +46,7 @@ func TestGenesisMessageAndCalldataCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commitment := sha256.Sum256(encoded)
+	commitment := sha512.Sum512(encoded)
 	snapshot.Commitment = hex.EncodeToString(commitment[:])
 	dir := t.TempDir()
 	snapshotPath := filepath.Join(dir, "snapshot.json")
@@ -78,12 +78,16 @@ func TestGenesisMessageAndCalldataCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	var signingRequest struct {
-		Message hexutil.Bytes `json:"message"`
+		Commitment string        `json:"snapshot_commitment"`
+		Message    hexutil.Bytes `json:"message"`
 	}
 	// Extract the message without imposing a second schema on the CLI response.
 	data, err := os.ReadFile(messagePath)
 	if err != nil || json.Unmarshal(data, &signingRequest) != nil {
 		t.Fatal("invalid signing request", err)
+	}
+	if signingRequest.Commitment != snapshot.Commitment {
+		t.Fatal("CLI changed the snapshot commitment")
 	}
 	expected, err := migration.ClaimMessage(&snapshot, big.NewInt(1234), contract, source, recipient)
 	if err != nil || !bytes.Equal(expected, signingRequest.Message) {

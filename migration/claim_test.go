@@ -119,7 +119,10 @@ func TestClaimSignatureDomain(t *testing.T) {
 			case "block":
 				x.state.SetState(x.contract, slot(1), common.BytesToStorageValue64([]byte{1}))
 			case "commitment":
-				x.state.SetState(x.contract, slot(2), common.BytesToStorageValue64([]byte{1}))
+				// Change only the high half so a 32-byte truncation would miss it.
+				commitment := x.state.GetState(x.contract, slot(2))
+				commitment[0] ^= 1
+				x.state.SetState(x.contract, slot(2), commitment)
 			case "chain":
 				x.cfg.ChainConfig.ChainID = big.NewInt(9877)
 				x.state.SetState(x.contract, slot(3), common.BytesToStorageValue64(big.NewInt(9877).Bytes()))

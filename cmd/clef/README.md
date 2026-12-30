@@ -19,7 +19,7 @@ Clef accepts the following command line options:
 ```
 COMMANDS:
    init    Initialize the signer, generate secret storage
-   attest  Attest that a js-file is to be used
+   attest  Attest a JavaScript rules file by its SHA-512 digest
    setpw   Store a credential for a keystore file
    delpw   Remove a credential for a keystore file
    gendoc  Generate documentation about json-rpc format
@@ -873,7 +873,7 @@ A UI should conform to the following rules.
 * A UI MUST NOT open any ports or services
   * The signer opens the public port
 * A UI SHOULD verify the permissions on the signer binary, and refuse to execute or warn if permissions allow non-user write.
-* A UI SHOULD inform the user about the `SHA256` or `MD5` hash of the binary being executed
+* A UI SHOULD show the SHA-512 digest of the binary being executed.
 * A UI SHOULD NOT maintain a secondary storage of data, e.g. list of accounts
   * The signer provides accounts
 * A UI SHOULD, to the best extent possible, use static linking / bundling, so that required libraries are bundled

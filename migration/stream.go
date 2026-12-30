@@ -2,7 +2,7 @@ package migration
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -104,7 +104,7 @@ func (s *SnapshotStore) Walk(visit func(Account) error) error {
 	return it.Error()
 }
 
-// Preserve the original compact Go JSON commitment exactly, including whether
+// Preserve the compact Go JSON encoding exactly, including whether
 // an empty accounts array was null or []. Only one account is encoded at a time.
 func writeCanonicalSnapshot(w io.Writer, metadata *Snapshot, nullAccounts bool, walk func(func(Account) error) error, commitment string) error {
 	header := *metadata
@@ -158,7 +158,7 @@ func writeCanonicalSnapshot(w io.Writer, metadata *Snapshot, nullAccounts bool, 
 }
 
 func (s *SnapshotStore) digest() (string, error) {
-	h := sha256.New()
+	h := sha512.New()
 	if err := writeCanonicalSnapshot(h, &s.metadata, s.nullAccounts, s.Walk, ""); err != nil {
 		return "", err
 	}

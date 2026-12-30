@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/theQRL/go-qrl/accounts/keystore"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/signer/storage"
 )
@@ -50,6 +51,43 @@ func TestVaultStorage(t *testing.T) {
 		store := storage.NewAESEncryptedStorage(filepath.Join(path, name+".json"), common.FromHex(key))
 		if got, err := store.Get("test"); err != nil || got != name {
 			t.Errorf("reading %s with its expected AES-256 key returned %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestAttestRuleset(t *testing.T) {
+	// SHA-512 of "abc".
+	const digest = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+	const password = "test master password"
+	dir := t.TempDir()
+	seed := make([]byte, 256)
+	cipherSeed, err := encryptSeed(seed, []byte(password), keystore.LightArgon2idT, keystore.LightArgon2idM, keystore.LightArgon2idP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "masterseed.json"), cipherSeed, 0400); err != nil {
+		t.Fatal(err)
+	}
+	clef := runClef(t, "--suppress-bootwarn", "attest", "--configdir", dir, strings.ToUpper(digest))
+	clef.input(password).WaitExit()
+	if clef.Err != nil {
+		t.Fatalf("attest failed: %v, %s", clef.Err, clef.StderrText())
+	}
+	store := vaultStorage(dir, seed, "config")
+	if got, err := store.Get("ruleset_sha512"); err != nil || got != digest {
+		t.Fatalf("stored digest = %q, %v, want %q", got, err, digest)
+	}
+	if !rulesetAttested(store, []byte("abc")) || rulesetAttested(store, []byte("abc\n")) {
+		t.Fatal("attestation must match the exact file contents")
+	}
+}
+
+func TestAttestRejectsInvalidDigest(t *testing.T) {
+	for _, digest := range []string{strings.Repeat("a", 64), strings.Repeat("z", 128), strings.Repeat("0", 130)} {
+		clef := runClef(t, "--suppress-bootwarn", "attest", "--configdir", t.TempDir(), digest)
+		clef.ExpectExit()
+		if clef.Err == nil || !strings.Contains(clef.StderrText(), "expected one SHA-512 digest") {
+			t.Errorf("expected rejection of %q, got %v, %s", digest, clef.Err, clef.StderrText())
 		}
 	}
 }

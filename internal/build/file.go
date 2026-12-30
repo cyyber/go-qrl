@@ -17,7 +17,7 @@
 package build
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"io"
 	"os"
 	"path/filepath"
@@ -26,8 +26,8 @@ import (
 
 // HashFolder iterates all files under the given directory, computing the hash
 // of each.
-func HashFolder(folder string, excludes []string) (map[string][32]byte, error) {
-	res := make(map[string][32]byte)
+func HashFolder(folder string, excludes []string) (map[string][sha512.Size]byte, error) {
+	res := make(map[string][sha512.Size]byte)
 	err := filepath.WalkDir(folder, func(path string, d os.DirEntry, _ error) error {
 		// Skip anything that's excluded or not a regular file
 		if slices.Contains(excludes, path) {
@@ -44,11 +44,12 @@ func HashFolder(folder string, excludes []string) (map[string][32]byte, error) {
 		if err != nil {
 			return err
 		}
-		hasher := sha256.New()
+		defer f.Close()
+		hasher := sha512.New()
 		if _, err := io.Copy(hasher, f); err != nil {
 			return err
 		}
-		res[path] = [32]byte(hasher.Sum(nil))
+		res[path] = [sha512.Size]byte(hasher.Sum(nil))
 		return nil
 	})
 	if err != nil {
@@ -58,7 +59,7 @@ func HashFolder(folder string, excludes []string) (map[string][32]byte, error) {
 }
 
 // DiffHashes compares two maps of file hashes and returns the changed files.
-func DiffHashes(a map[string][32]byte, b map[string][32]byte) []string {
+func DiffHashes(a, b map[string][sha512.Size]byte) []string {
 	var updates []string
 
 	for file := range a {

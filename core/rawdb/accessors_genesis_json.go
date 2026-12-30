@@ -18,7 +18,7 @@ package rawdb
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -29,7 +29,12 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 )
 
-const genesisJSONChunkSize = 1 << 20
+const (
+	genesisJSONChunkSize = 1 << 20
+	// Version 2 stores a version byte, a uint64 size and the full SHA-512 digest.
+	genesisJSONManifestVersion = 2
+	genesisJSONHeaderSize      = 1 + 8
+)
 
 // Streamed genesis files are stored separately from the legacy allocation JSON
 // blob. Chunks are content-addressed, so an interrupted replacement cannot
@@ -49,7 +54,7 @@ func WriteGenesisJSON(db qrldb.KeyValueWriter, block common.Hash512, source io.R
 	if _, err := source.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	h := sha256.New()
+	h := sha512.New()
 	size, err := io.Copy(h, source)
 	if err != nil {
 		return err
@@ -72,7 +77,7 @@ func WriteGenesisJSON(db qrldb.KeyValueWriter, block common.Hash512, source io.R
 		}
 		remaining -= int64(n)
 	}
-	manifest := binary.BigEndian.AppendUint64([]byte{1}, uint64(size))
+	manifest := binary.BigEndian.AppendUint64([]byte{genesisJSONManifestVersion}, uint64(size))
 	manifest = append(manifest, digest...)
 	return db.Put(genesisJSONKey(block), manifest)
 }
@@ -90,14 +95,17 @@ func OpenGenesisJSON(db qrldb.KeyValueReader, block common.Hash512) (io.Reader, 
 	if err != nil {
 		return nil, err
 	}
-	if len(manifest) != 41 || manifest[0] != 1 {
+	if len(manifest) > 0 && manifest[0] != genesisJSONManifestVersion {
+		return nil, fmt.Errorf("unsupported streamed genesis manifest version %d, reimport genesis JSON into a fresh database", manifest[0])
+	}
+	if len(manifest) != genesisJSONHeaderSize+sha512.Size {
 		return nil, errors.New("invalid streamed genesis manifest")
 	}
-	size := binary.BigEndian.Uint64(manifest[1:9])
+	size := binary.BigEndian.Uint64(manifest[1:genesisJSONHeaderSize])
 	if size == 0 {
 		return nil, errors.New("empty streamed genesis manifest")
 	}
-	return &genesisJSONReader{db: db, block: block, digest: manifest[9:], remaining: size, hash: sha256.New()}, nil
+	return &genesisJSONReader{db: db, block: block, digest: manifest[genesisJSONHeaderSize:], remaining: size, hash: sha512.New()}, nil
 }
 
 type genesisJSONReader struct {

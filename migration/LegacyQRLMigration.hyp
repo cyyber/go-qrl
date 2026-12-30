@@ -40,8 +40,8 @@ contract LegacyQRLMigration {
         require(recipient != address(0) && recipient != address(this), "invalid recipient");
         require(block.chainid == targetChainId, "wrong target chain");
         return abi.encodePacked(
-            "QRL-XMSS-MIGRATION-V1", targetChainId, address(this),
-            bytes32(uint256(snapshotBlockHash)), bytes32(uint256(snapshotCommitment)),
+            "QRL-XMSS-MIGRATION-V2", targetChainId, address(this),
+            bytes32(uint256(snapshotBlockHash)), bytes64(snapshotCommitment),
             source, recipient
         );
     }

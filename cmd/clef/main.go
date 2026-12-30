@@ -20,7 +20,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -153,19 +153,17 @@ the rule-engine to work.`,
 	attestCommand = &cli.Command{
 		Action:    attestFile,
 		Name:      "attest",
-		Usage:     "Attest that a js-file is to be used",
-		ArgsUsage: "<sha256sum>",
+		Usage:     "Attest a JavaScript rules file by its SHA-512 digest",
+		ArgsUsage: "<sha512sum>",
 		Flags: []cli.Flag{
 			logLevelFlag,
 			configdirFlag,
 			signerSecretFlag,
 		},
 		Description: `
-The attest command stores the sha256 of the rule.js-file that you want to use for automatic processing of
-incoming requests.
-
-Whenever you make an edit to the rule file, you need to use attestation to tell
-Clef that the file is 'safe' to execute.`,
+Review the rules file and pass the 128 hexadecimal digits from sha512sum to Clef.
+Clef runs the rules only when their SHA-512 digest matches the stored attestation.
+Review and attest the file again after each edit.`,
 	}
 	setCredentialCommand = &cli.Command{
 		Action:    setCredential,
@@ -376,9 +374,12 @@ You should treat 'masterseed.json' with utmost secrecy and make a backup of it!
 	return nil
 }
 
+const rulesetHashKey = "ruleset_sha512"
+
 func attestFile(ctx *cli.Context) error {
-	if ctx.NArg() < 1 {
-		utils.Fatalf("This command requires an argument.")
+	digest, err := hex.DecodeString(ctx.Args().First())
+	if ctx.NArg() != 1 || err != nil || len(digest) != sha512.Size {
+		return errors.New("expected one SHA-512 digest (128 hexadecimal digits)")
 	}
 	if err := initialize(ctx); err != nil {
 		return err
@@ -390,10 +391,25 @@ func attestFile(ctx *cli.Context) error {
 	}
 	configDir := ctx.String(configdirFlag.Name)
 	configStorage := vaultStorage(configDir, stretchedKey, "config")
-	val := ctx.Args().First()
-	configStorage.Put("ruleset_sha256", val)
-	log.Info("Ruleset attestation updated", "sha256", val)
+	val := hex.EncodeToString(digest)
+	configStorage.Put(rulesetHashKey, val)
+	// Put only logs write failures, so verify the stored value before reporting success.
+	if stored, err := configStorage.Get(rulesetHashKey); err != nil || stored != val {
+		return errors.New("failed to store ruleset attestation")
+	}
+	log.Info("Ruleset attestation updated", "sha512", val)
 	return nil
+}
+
+func rulesetAttested(config storage.Storage, ruleJS []byte) bool {
+	sum := sha512.Sum512(ruleJS)
+	digest := hex.EncodeToString(sum[:])
+	stored, err := config.Get(rulesetHashKey)
+	if err != nil || stored != digest {
+		log.Warn("Rule hash not attested, disabling", "hash", digest, "attested", stored)
+		return false
+	}
+	return true
 }
 
 func initInternalApi(c *cli.Context) (*core.UIServerAPI, core.UIClientAPI, error) {
@@ -669,22 +685,15 @@ func signer(c *cli.Context) error {
 			ruleJS, err := os.ReadFile(ruleFile)
 			if err != nil {
 				log.Warn("Could not load rules, disabling", "file", ruleFile, "err", err)
-			} else {
-				shasum := sha256.Sum256(ruleJS)
-				foundShaSum := hex.EncodeToString(shasum[:])
-				storedShasum, _ := configStorage.Get("ruleset_sha256")
-				if storedShasum != foundShaSum {
-					log.Warn("Rule hash not attested, disabling", "hash", foundShaSum, "attested", storedShasum)
-				} else {
-					// Initialize rules
-					ruleEngine, err := rules.NewRuleEvaluator(ui, jsStorage)
-					if err != nil {
-						utils.Fatalf(err.Error())
-					}
-					ruleEngine.Init(string(ruleJS))
-					ui = ruleEngine
-					log.Info("Rule engine configured", "file", c.String(ruleFlag.Name))
+			} else if rulesetAttested(configStorage, ruleJS) {
+				// Initialize rules
+				ruleEngine, err := rules.NewRuleEvaluator(ui, jsStorage)
+				if err != nil {
+					utils.Fatalf(err.Error())
 				}
+				ruleEngine.Init(string(ruleJS))
+				ui = ruleEngine
+				log.Info("Rule engine configured", "file", c.String(ruleFlag.Name))
 			}
 		}
 	}

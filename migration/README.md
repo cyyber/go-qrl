@@ -26,8 +26,13 @@ Accounts are sorted and deduplicated in a temporary LevelDB index on disk, and
 the snapshot commitment is computed incrementally. The CLI also reads snapshots
 one account at a time for genesis generation, signing messages and calldata.
 Genesis storage entries are written incrementally, without building the complete
-migration storage map in RAM. The JSON format and commitment are compatible with
-the original snapshot format.
+migration storage map in RAM.
+
+The `qrl-xmss-migration-v2` format uses a 64-byte SHA-512 snapshot commitment.
+If you prepared v1 files, export the snapshot again from the same frozen state
+and regenerate the destination genesis, signing requests and claim calldata.
+Sign each new message with a fresh, unused XMSS index. Never reuse an index
+from a v1 signature, even if you never submitted that signature.
 
 Working memory is dominated by the largest individual account, including its OTS
 ranges, plus bounded database caches, database file metadata and Go runtime
@@ -59,11 +64,14 @@ need to fit in memory; account and storage-slot counts do not determine the size
 of an in-memory allocation map. Both hash and path state schemes are supported.
 Duplicate fields, addresses and storage slots are rejected as ambiguous input.
 
-The database keeps the validated genesis JSON in checksummed 1 MiB chunks for
-state recovery. Recovery uses the same streaming importer and requires scratch
-space too. Existing databases with the old allocation record remain readable;
-older binaries cannot read the new chunked recovery record. `dumpgenesis` and the
-library's `ReadGenesis` API still materialize the allocation in memory.
+The database keeps the validated genesis JSON in 1 MiB chunks for state
+recovery. The v2 manifest records the SHA-512 digest of the complete file.
+For a database with a v1 chunked manifest, keep the original genesis JSON
+and import it into a fresh database before relying on streamed recovery.
+Databases with the earlier unchunked allocation record remain readable.
+Recovery uses the same streaming importer and requires scratch space too.
+`dumpgenesis` and the library's `ReadGenesis` API still materialize the
+allocation in memory.
 
 ## Export and genesis
 
@@ -134,11 +142,11 @@ The wallet signs the **raw bytes decoded from `message`**, without applying a
 second hash or a wallet-specific message prefix. They contain, in order:
 
 ```
-ASCII("QRL-XMSS-MIGRATION-V1")
+ASCII("QRL-XMSS-MIGRATION-V2")
 || target_chain_id (64-byte unsigned big-endian)
 || migration_contract_address (64 bytes)
 || legacy_snapshot_block_hash (32 bytes)
-|| snapshot_commitment (32 bytes)
+|| snapshot_commitment (64 bytes)
 || source_legacy_address (39 bytes, without textual Q)
 || recipient_address (64 bytes)
 ```
@@ -193,7 +201,7 @@ claim context. Keep the destination chain ID unique.
 
 This is a **Hyperion/QRVM** contract with 64-byte VM and ABI words. An Ethereum
 Solidity compiler or Ethereum ABI library is not compatible. The checked-in
-artifact includes its compiler version, settings, ABI, source hash and storage
+artifact includes its compiler version, settings, ABI, SHA-512 source hash and storage
 layout. Rebuild with the intended production Hyperion version and rerun tests:
 
 ```sh
@@ -244,16 +252,17 @@ The compiler emits these hashes itself: Hyperion derives mapping and
 dynamic-array slots with `KECCAK512` (`0x21`) and retains all 512 bits of every
 intermediate slot. The artifact builder no longer patches the runtime. It
 refuses a runtime that contains a `KECCAK256` instruction, which is how an
-earlier compiler derived slots; this contract uses SHA-256 for its explicit hash
-operations, so it has no other use for one.
+earlier compiler derived slots. The contract and the Go tooling retain SHA-256
+for legacy address derivation, address checksums and migration account IDs.
 The same compiler derives function selectors and the `Redeemed` event topic with
 Keccak-512, as `accounts/abi` does. An artifact from a compiler that used
 Keccak-256 for them reverts on every call made through this package.
 The artifact builder checks every top-level storage slot. Integration tests load
 the generated genesis JSON and execute the actual compiled contract in QRVM.
 
-The snapshot commitment is SHA-256 of the compact Go JSON encoding of the Snapshot
-structure with `commitment` set to the empty string. Exported account order is
+The snapshot commitment is SHA-512 of the compact Go JSON encoding of the Snapshot
+structure with `commitment` set to the empty string. The JSON stores the digest
+as 128 lowercase hex digits. Exported account order is
 lexicographic by canonical legacy address. It detects accidental edits; it does
 not make an untrusted database authoritative. Publish the finalized snapshot and
 genesis for independent verification before launching the destination chain.

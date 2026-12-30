@@ -86,7 +86,7 @@ if (
     raise SystemExit("contract storage layout changed; update and test the genesis builder first")
 artifact = {
     "compiler": subprocess.check_output([args.hypc, "--version"], text=True).strip(),
-    "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+    "source_sha512": hashlib.sha512(source.encode()).hexdigest(),
     "settings": request["settings"],
     "abi": contract["abi"],
     "runtime": check_storage_hashes(contract["qrvm"]["deployedBytecode"]["object"]),

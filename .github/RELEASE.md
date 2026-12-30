@@ -45,7 +45,7 @@ Pushing the tag automatically triggers the release workflow.
 The GitHub Actions workflow (`.github/workflows/release.yml`) runs the following jobs:
 
 1. **create-release** - Creates a draft GitHub release with an empty body.
-2. **publish-linux-amd64** / **publish-linux-arm64** / **publish-darwin-amd64** / **publish-darwin-arm64** - Build and upload standalone `gqrl` binaries for each platform, including sha256 checksums (+ GPG signatures if `GPG_KEY` is set).
+2. **publish-linux-amd64** / **publish-linux-arm64** / **publish-darwin-amd64** / **publish-darwin-arm64** - Build and upload standalone `gqrl` binaries for each platform, including SHA-512 checksums (+ GPG signatures if `GPG_KEY` is set).
 3. **publish-alltools-linux-amd64** / **publish-alltools-linux-arm64** / **publish-alltools-darwin-amd64** / **publish-alltools-darwin-arm64** - Build and upload `alltools` archives containing `gqrl`, `abidump`, `abigen`, `clef`, `devp2p`, `qrlkey`, `qrvm`, `rlpdump`, and `COPYING`.
 4. **build-and-deploy-docker-images** - Builds and pushes multi-arch Docker images (`linux/amd64`, `linux/arm64`) to Docker Hub (`qrledger/go-qrl`).
 
@@ -67,7 +67,7 @@ For each platform, the following standalone `gqrl` files are uploaded:
 | File | Description |
 |---|---|
 | `gqrl-<tag>-<platform>` | The `gqrl` binary |
-| `gqrl-<tag>-<platform>.sha256` | SHA-256 checksum |
+| `gqrl-<tag>-<platform>.sha512` | SHA-512 checksum |
 | `gqrl-<tag>-<platform>.sig` | GPG detached signature (only if `GPG_KEY` is configured) |
 
 For each platform, the following `alltools` archive files are uploaded:
@@ -75,7 +75,7 @@ For each platform, the following `alltools` archive files are uploaded:
 | File | Description |
 |---|---|
 | `gqrl-alltools-<tag>-<platform>.tar.gz` | Archive containing `gqrl`, `abidump`, `abigen`, `clef`, `devp2p`, `qrlkey`, `qrvm`, `rlpdump`, and `COPYING` |
-| `gqrl-alltools-<tag>-<platform>.tar.gz.sha256` | SHA-256 checksum |
+| `gqrl-alltools-<tag>-<platform>.tar.gz.sha512` | SHA-512 checksum |
 | `gqrl-alltools-<tag>-<platform>.tar.gz.sig` | GPG detached signature (only if `GPG_KEY` is configured) |
 
 Platforms: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`
