@@ -17,6 +17,7 @@
 package node
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -35,6 +36,9 @@ type jwtHandler struct {
 func newJWTHandler(secret []byte, next http.Handler) http.Handler {
 	return &jwtHandler{
 		keyFunc: func(token *jwt.Token) (any, error) {
+			if len(secret) != JWTSecretSize {
+				return nil, errors.New("invalid HS512 JWT secret length")
+			}
 			return secret, nil
 		},
 		next: next,
@@ -54,11 +58,9 @@ func (handler *jwtHandler) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		http.Error(out, "missing token", http.StatusUnauthorized)
 		return
 	}
-	// We explicitly set only HS256 allowed, and also disables the
-	// claim-check: the RegisteredClaims internally requires 'iat' to
-	// be no later than 'now', but we allow for a bit of drift.
+	// Accept only HS512. Validate claims below to allow for clock drift.
 	token, err := jwt.ParseWithClaims(strToken, &claims, handler.keyFunc,
-		jwt.WithValidMethods([]string{"HS256"}),
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS512.Alg()}),
 		jwt.WithoutClaimsValidation())
 
 	switch {

@@ -20,7 +20,6 @@ import (
 	crand "crypto/rand"
 	"errors"
 	"fmt"
-	"hash/crc32"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,7 +30,6 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/theQRL/go-qrl/accounts"
-	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/event"
@@ -341,25 +339,36 @@ func (n *Node) closeDataDir() {
 // ObtainJWTSecret loads the jwt-secret from the provided config. If the file is not
 // present, it generates a new secret and stores to the given location.
 func ObtainJWTSecret(fileName string) ([]byte, error) {
-	// try reading from file
-	if data, err := os.ReadFile(fileName); err == nil {
-		jwtSecret := common.FromHex(strings.TrimSpace(string(data)))
-		if len(jwtSecret) == 32 {
-			log.Info("Loaded JWT secret file", "path", fileName, "crc32", fmt.Sprintf("%#x", crc32.ChecksumIEEE(jwtSecret)))
-			return jwtSecret, nil
+	if fileName != "" {
+		data, err := os.ReadFile(fileName)
+		if err == nil {
+			secret, err := ParseJWTSecret(string(data))
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", fileName, err)
+			}
+			log.Info("Loaded JWT secret file", "path", fileName)
+			return secret[:], nil
 		}
-		log.Error("Invalid JWT secret", "path", fileName, "length", len(jwtSecret))
-		return nil, errors.New("invalid JWT secret")
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
-	// Need to generate one
-	jwtSecret := make([]byte, 32)
+	jwtSecret := make([]byte, JWTSecretSize)
 	crand.Read(jwtSecret)
-	// if we're in --dev mode, don't bother saving, just show it
 	if fileName == "" {
-		log.Info("Generated ephemeral JWT secret", "secret", hexutil.Encode(jwtSecret))
+		log.Info("Generated ephemeral JWT secret")
 		return jwtSecret, nil
 	}
-	if err := os.WriteFile(fileName, []byte(hexutil.Encode(jwtSecret)), 0600); err != nil {
+	// Never replace a secret created by another process during startup.
+	file, err := os.OpenFile(fileName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := file.WriteString(hexutil.Encode(jwtSecret)); err != nil {
+		file.Close()
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
 		return nil, err
 	}
 	log.Info("Generated JWT secret", "path", fileName)

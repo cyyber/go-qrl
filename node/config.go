@@ -204,7 +204,7 @@ type Config struct {
 	// HTTPBodyLimit is the maximum size (in bytes) of an HTTP request body.
 	HTTPBodyLimit int `toml:",omitempty"`
 
-	// JWTSecret is the path to the hex-encoded jwt secret.
+	// JWTSecret is the path to the hex-encoded 64-byte Engine API secret.
 	JWTSecret string `toml:",omitempty"`
 
 	DBEngine string `toml:",omitempty"`

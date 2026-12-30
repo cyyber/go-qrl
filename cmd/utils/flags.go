@@ -506,7 +506,7 @@ var (
 	}
 	JWTSecretFlag = &flags.DirectoryFlag{
 		Name:     "authrpc.jwtsecret",
-		Usage:    "Path to a JWT secret to use for authenticated RPC endpoints",
+		Usage:    "Path to a hex-encoded 64-byte HS512 JWT secret for authenticated RPC endpoints",
 		Category: flags.APICategory,
 	}
 

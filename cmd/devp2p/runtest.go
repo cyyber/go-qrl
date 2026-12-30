@@ -52,7 +52,7 @@ var (
 	}
 	testNodeJWTFlag = &cli.StringFlag{
 		Name:     "jwtsecret",
-		Usage:    "JWT secret for the engine API of the test node (required)",
+		Usage:    "HS512 JWT secret for the test node's Engine API (128 hexadecimal digits, required)",
 		Category: flags.TestingCategory,
 		Required: true,
 	}

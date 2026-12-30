@@ -181,6 +181,15 @@ Use `--execution-endpoint=https://engine.example.org:8551` in Qrysm with
 the trusted CA file. TLS authenticates the server. Engine RPC still checks
 the client's JWT. Restrict access to the private key and JWT secret.
 
+The QRL Engine API accepts only HS512 tokens. Upgrade gqrl and Qrysm together
+and give both processes the same freshly generated 64-byte secret. Use
+`beacon-chain generate-auth-secret --output-file=/etc/qrl/jwt.hex` with a new
+file path, or let gqrl create a missing secret file. The file contains 128
+hexadecimal digits with an optional `0x` prefix. Existing 32-byte files and
+HS256 tokens are rejected. Keep the old file separate until the upgrade is
+complete. Use a persistent secret file for authenticated access to a temporary
+node, since gqrl does not print ephemeral secrets.
+
 Both peers must support TLS 1.3 with standalone ML-KEM-1024. Use an
 ML-DSA-87 certificate with the endpoint's DNS name or IP in its subject
 alternative names. Supply the leaf first, followed by its intermediates.

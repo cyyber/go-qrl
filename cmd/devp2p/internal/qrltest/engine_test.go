@@ -1,6 +1,7 @@
 package qrltest
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"net/http"
@@ -8,16 +9,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/golang-jwt/jwt/v4"
 	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/internal/pqtls/testcert"
 )
+
+var engineTestSecret = strings.Repeat("ab", 64)
 
 func TestEngineClientEndpoints(t *testing.T) {
 	for _, endpoint := range []string{
 		"http://engine.example:8551", "http://192.0.2.1", "http://localhost.example",
 		"https://", "https://user@engine.example", "ws://127.0.0.1", "://",
 	} {
-		if _, err := NewEngineClient(endpoint, "", nil); err == nil {
+		if _, err := NewEngineClient(endpoint, engineTestSecret, nil); err == nil {
 			t.Errorf("accepted %q", endpoint)
 		}
 	}
@@ -26,7 +30,7 @@ func TestEngineClientEndpoints(t *testing.T) {
 		"http://[::1]:8551":            "http://[::1]:8551",
 		"https://engine.example":       "https://engine.example",
 	} {
-		client, err := NewEngineClient(endpoint, "", nil)
+		client, err := NewEngineClient(endpoint, engineTestSecret, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,6 +40,31 @@ func TestEngineClientEndpoints(t *testing.T) {
 		if strings.HasPrefix(endpoint, "http://") && client.http.Transport.(*http.Transport).Proxy != nil {
 			t.Error("loopback HTTP must bypass proxies")
 		}
+	}
+}
+
+func TestEngineClientJWT(t *testing.T) {
+	for _, secret := range []string{"", engineTestSecret[:64], engineTestSecret[:127], engineTestSecret + "ab", engineTestSecret + "xy"} {
+		if _, err := NewEngineClient("http://localhost:8551", secret, nil); err == nil {
+			t.Errorf("accepted invalid secret of length %d", len(secret))
+		}
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if _, err := jwt.Parse(raw, func(*jwt.Token) (any, error) {
+			return bytes.Repeat([]byte{0xab}, 64), nil
+		}, jwt.WithValidMethods([]string{"HS512"})); err != nil {
+			t.Errorf("invalid HS512 token: %v", err)
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer s.Close()
+	client, err := NewEngineClient(s.URL, " 0X"+engineTestSecret+"\n", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.call("engine_exchangeCapabilities"); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("expected authentication error, got %v", err)
 	}
 }
 
@@ -75,7 +104,7 @@ func TestEngineClientTLS(t *testing.T) {
 			s.StartTLS()
 			defer s.Close()
 
-			client, err := NewEngineClient(s.URL, "", nil)
+			client, err := NewEngineClient(s.URL, engineTestSecret, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +133,7 @@ func TestEngineClientRejectsRedirect(t *testing.T) {
 		http.Redirect(w, r, "/next", http.StatusTemporaryRedirect)
 	}))
 	defer s.Close()
-	client, err := NewEngineClient(s.URL, "", nil)
+	client, err := NewEngineClient(s.URL, engineTestSecret, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

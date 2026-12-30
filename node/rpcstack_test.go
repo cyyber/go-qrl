@@ -379,16 +379,33 @@ func (testClaim) Valid() error {
 	return nil
 }
 
+func TestJWTRejectsInvalidKeySize(t *testing.T) {
+	for _, size := range []int{32, JWTSecretSize - 1, JWTSecretSize + 1} {
+		secret := bytes.Repeat([]byte{1}, size)
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{"iat": time.Now().Unix()}).SignedString(secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		newJWTHandler(secret, http.NotFoundHandler()).ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("unexpected response for %d-byte secret: %d", size, rec.Code)
+		}
+	}
+}
+
 func TestJWT(t *testing.T) {
-	var secret = []byte("secret")
+	secret := bytes.Repeat([]byte{1}, JWTSecretSize)
 	issueToken := func(secret []byte, method jwt.SigningMethod, input map[string]any) string {
 		if method == nil {
-			method = jwt.SigningMethodHS256
+			method = jwt.SigningMethodHS512
 		}
 		ss, _ := jwt.NewWithClaims(method, testClaim(input)).SignedString(secret)
 		return ss
 	}
-	cfg := rpcEndpointConfig{jwtSecret: []byte("secret")}
+	cfg := rpcEndpointConfig{jwtSecret: secret}
 	httpcfg := &httpConfig{rpcEndpointConfig: cfg}
 	wscfg := &wsConfig{Origins: []string{"*"}, rpcEndpointConfig: cfg}
 	srv := createAndStartServer(t, httpcfg, true, wscfg, nil)
@@ -441,9 +458,9 @@ func TestJWT(t *testing.T) {
 		func() string {
 			return fmt.Sprintf("Bearer %v", issueToken(secret, nil, testClaim{"iat": time.Now().Unix() - int64(jwtExpiryTimeout.Seconds()) - 1}))
 		},
-		// wrong algo
+		// Tokens from the previous HS256 scheme must fail even with the current key.
 		func() string {
-			return fmt.Sprintf("Bearer %v", issueToken(secret, jwt.SigningMethodHS512, testClaim{"iat": time.Now().Unix() + 4}))
+			return fmt.Sprintf("Bearer %v", issueToken(secret, jwt.SigningMethodHS256, testClaim{"iat": time.Now().Unix()}))
 		},
 		// expired
 		func() string {

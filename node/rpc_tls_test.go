@@ -90,7 +90,7 @@ func TestRPCTLS(t *testing.T) {
 				c.Close()
 			}
 			require.Error(t, err, "missing JWT accepted at %s", endpoint)
-			opts = append(opts, rpc.WithHTTPAuth(NewJWTAuth([32]byte(secret))))
+			opts = append(opts, rpc.WithHTTPAuth(NewJWTAuth([JWTSecretSize]byte(secret))))
 		}
 		c, err := rpc.DialOptions(t.Context(), endpoint, opts...)
 		require.NoError(t, err)

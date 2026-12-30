@@ -129,13 +129,15 @@ The tests also require access to the Engine API. For a remote node, use an
 trusted by the test machine. HTTP is allowed only on loopback. Supply the
 final endpoint because the client rejects redirects.
 
-The test suite can now be executed using the devp2p tool.
+The test suite uses HS512 authentication. Supply the 64-byte secret generated
+by gqrl as 128 hexadecimal digits, optionally prefixed with `0x`. Both programs
+must use the same secret.
 
     devp2p rlpx qrl-test \
         --chain internal/qrltest/testdata   \
         --node qnode://....                 \
         --engineapi http://127.0.0.1:8551   \
-        --jwtsecret $(cat jwt.secret)
+        --jwtsecret "$(cat jwt.secret)"
 
 Repeat the above process (re-initialising the node) in order to run the QRL Protocol test suite again.
 

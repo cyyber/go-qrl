@@ -25,16 +25,16 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
 	"github.com/theQRL/go-qrl/beacon/engine"
-	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/internal/pqtls"
+	"github.com/theQRL/go-qrl/node"
+	"github.com/theQRL/go-qrl/rpc"
 )
 
 // EngineClient is a wrapper around engine-related data.
 type EngineClient struct {
 	url   string
-	jwt   [32]byte
+	auth  rpc.HTTPAuth
 	chain *Chain
 	http  *http.Client
 }
@@ -56,9 +56,13 @@ func NewEngineClient(endpoint, jwtSecret string, chain *Chain) (*EngineClient, e
 	default:
 		return nil, errors.New("Engine API requires HTTPS outside loopback")
 	}
+	secret, err := node.ParseJWTSecret(jwtSecret)
+	if err != nil {
+		return nil, err
+	}
 	return &EngineClient{
 		url:   u.String(),
-		jwt:   common.HexToHash(jwtSecret),
+		auth:  node.NewJWTAuth(secret),
 		chain: chain,
 		http: &http.Client{
 			Transport:     transport,
@@ -66,13 +70,6 @@ func NewEngineClient(endpoint, jwtSecret string, chain *Chain) (*EngineClient, e
 			Timeout:       10 * time.Second,
 		},
 	}, nil
-}
-
-// token returns the jwt claim token for authorization.
-func (ec *EngineClient) token() string {
-	claims := jwt.RegisteredClaims{IssuedAt: jwt.NewNumericDate(time.Now())}
-	token, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(ec.jwt[:])
-	return token
 }
 
 // rpcRequest marshals a JSON-RPC 2.0 request body for the given method and params.
@@ -96,11 +93,17 @@ func (ec *EngineClient) call(method string, params ...any) error {
 	}
 	req.Header.Set("accept", "application/json")
 	req.Header.Set("content-type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+ec.token())
+	if err := ec.auth(req.Header); err != nil {
+		return err
+	}
 
 	resp, err := ec.http.Do(req)
 	if err != nil {
 		return err
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		resp.Body.Close()
+		return fmt.Errorf("Engine API authentication failed (HTTP %d)", resp.StatusCode)
 	}
 	return resp.Body.Close()
 }

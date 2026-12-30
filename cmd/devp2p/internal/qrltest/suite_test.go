@@ -36,8 +36,8 @@ import (
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 )
 
-func makeJWTSecret(t *testing.T) (string, [32]byte, error) {
-	var secret [32]byte
+func makeJWTSecret(t *testing.T) (string, [node.JWTSecretSize]byte, error) {
+	var secret [node.JWTSecretSize]byte
 	if _, err := crand.Read(secret[:]); err != nil {
 		return "", secret, fmt.Errorf("failed to create jwt secret: %v", err)
 	}

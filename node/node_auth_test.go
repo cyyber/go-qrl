@@ -17,11 +17,13 @@
 package node
 
 import (
+	"bytes"
 	crand "crypto/rand"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,8 +93,40 @@ func (at *authTest) Run(t *testing.T) {
 	}
 }
 
+func TestObtainJWTSecret(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "jwt.hex")
+	secret, err := ObtainJWTSecret(path)
+	if err != nil || len(secret) != 64 {
+		t.Fatalf("generated %d-byte JWT secret: %v", len(secret), err)
+	}
+	reloaded, err := ObtainJWTSecret(path)
+	if err != nil || !bytes.Equal(secret, reloaded) {
+		t.Fatalf("failed to reload generated JWT secret: %v", err)
+	}
+	for _, prefix := range []string{"", "0x", "0X"} {
+		got, err := ParseJWTSecret(fmt.Sprintf(" %s%X\n", prefix, secret))
+		if err != nil || !bytes.Equal(got[:], secret) {
+			t.Fatalf("failed to parse JWT secret with prefix %q: %v", prefix, err)
+		}
+	}
+	for _, input := range []string{
+		"", "0x" + strings.Repeat("ab", 32), strings.Repeat("0", 127),
+		strings.Repeat("a", 130), strings.Repeat("a", 128) + "zz", strings.Repeat("x", 128),
+	} {
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ObtainJWTSecret(path); err == nil {
+			t.Errorf("accepted invalid JWT secret of length %d", len(input))
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != input {
+			t.Fatalf("invalid secret file was modified: %v", err)
+		}
+	}
+}
+
 func TestAuthEndpoints(t *testing.T) {
-	var secret [32]byte
+	var secret [JWTSecretSize]byte
 	if _, err := crand.Read(secret[:]); err != nil {
 		t.Fatalf("failed to create jwt secret: %v", err)
 	}
@@ -145,7 +179,7 @@ func TestAuthEndpoints(t *testing.T) {
 	}
 
 	goodAuth := NewJWTAuth(secret)
-	var otherSecret [32]byte
+	var otherSecret [JWTSecretSize]byte
 	if _, err := crand.Read(otherSecret[:]); err != nil {
 		t.Fatalf("failed to create jwt secret: %v", err)
 	}
@@ -169,7 +203,7 @@ func TestAuthEndpoints(t *testing.T) {
 		{name: "ws none", endpoint: node.WSAuthEndpoint(), prov: noneAuth(secret), expectDialFail: true},
 		{name: "http none", endpoint: node.HTTPAuthEndpoint(), prov: noneAuth(secret), expectCall1Fail: true},
 
-		// claims of 5 seconds or more, older or newer, are not allowed
+		// Claims outside the permitted clock drift are rejected.
 		{name: "ws too old", endpoint: node.WSAuthEndpoint(), prov: offsetTimeAuth(secret, -tooLong), expectDialFail: true},
 		{name: "http too old", endpoint: node.HTTPAuthEndpoint(), prov: offsetTimeAuth(secret, -tooLong), expectCall1Fail: true},
 		// note: for it to be too long we need to add a delay, so that once we receive the request, the difference has not dipped below the "tooLong"
@@ -193,7 +227,7 @@ func TestAuthEndpoints(t *testing.T) {
 	}
 }
 
-func noneAuth(secret [32]byte) rpc.HTTPAuth {
+func noneAuth(secret [JWTSecretSize]byte) rpc.HTTPAuth {
 	return func(header http.Header) error {
 		token := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.MapClaims{
 			"iat": &jwt.NumericDate{Time: time.Now()},
@@ -218,9 +252,9 @@ func changingAuth(provs ...rpc.HTTPAuth) rpc.HTTPAuth {
 	}
 }
 
-func offsetTimeAuth(secret [32]byte, offset time.Duration) rpc.HTTPAuth {
+func offsetTimeAuth(secret [JWTSecretSize]byte, offset time.Duration) rpc.HTTPAuth {
 	return func(header http.Header) error {
-		token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		token := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{
 			"iat": &jwt.NumericDate{Time: time.Now().Add(offset)},
 		})
 		s, err := token.SignedString(secret[:])

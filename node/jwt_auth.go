@@ -17,22 +17,39 @@
 package node
 
 import (
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
-// NewJWTAuth creates an rpc client authentication provider that uses JWT. The
-// secret MUST be 32 bytes (256 bits) as defined by the Engine-API authentication spec.
-//
-// See https://github.com/ethereum/execution-apis/blob/main/src/engine/authentication.md
-// for more details about this authentication scheme.
-func NewJWTAuth(jwtsecret [32]byte) rpc.HTTPAuth {
+// JWTSecretSize is the size in bytes of the shared QRL Engine API HS512 key.
+const JWTSecretSize = 64
+
+// ParseJWTSecret decodes a hex-encoded Engine API secret with an optional 0x prefix.
+func ParseJWTSecret(input string) ([JWTSecretSize]byte, error) {
+	var secret [JWTSecretSize]byte
+	input = strings.TrimSpace(input)
+	if strings.HasPrefix(input, "0x") || strings.HasPrefix(input, "0X") {
+		input = input[2:]
+	}
+	if len(input) == hex.EncodedLen(len(secret)) {
+		if _, err := hex.Decode(secret[:], []byte(input)); err == nil {
+			return secret, nil
+		}
+	}
+	return [JWTSecretSize]byte{}, errors.New("invalid HS512 JWT secret: expected 64 bytes (128 hexadecimal digits)")
+}
+
+// NewJWTAuth creates an HS512 authentication provider for the QRL Engine API.
+func NewJWTAuth(jwtsecret [JWTSecretSize]byte) rpc.HTTPAuth {
 	return func(h http.Header) error {
-		token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		token := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{
 			"iat": &jwt.NumericDate{Time: time.Now()},
 		})
 		s, err := token.SignedString(jwtsecret[:])
