@@ -26,9 +26,9 @@ import (
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/miner"
-	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/gasprice"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 // FullNodeGPO contains default gasprice oracle settings for full node.
@@ -43,28 +43,30 @@ var FullNodeGPO = gasprice.Config{
 
 // Defaults contains default settings for use on the QRL main net.
 var Defaults = Config{
-	SyncMode:            downloader.SnapSync,
-	NetworkId:           1,
-	TransactionHistory:  2350000,
-	StateHistory:        params.FullImmutabilityThreshold,
-	DatabaseCache:       512,
-	TrieCleanCache:      154,
-	TrieDirtyCache:      256,
-	TrieTimeout:         60 * time.Minute,
-	SnapshotCache:       102,
-	FilterLogCacheSize:  32,
-	LogQueryLimit:       1000,
-	LogMaxResults:       10000,
-	LogMaxBytes:         25 * 1000 * 1000,
-	LogMaxConcurrent:    4,
-	Miner:               miner.DefaultConfig,
-	TxPool:              legacypool.DefaultConfig,
-	RPCGasCap:           50000000,
-	RPCQRVMTimeout:      5 * time.Second,
-	GPO:                 FullNodeGPO,
-	RPCTxFeeCap:         1, // 1 quanta
-	EngineMaxReorgDepth: 128,
-	RangeLimit:          0,
+	SyncMode:                downloader.SnapSync,
+	NetworkId:               1,
+	TransactionHistory:      2350000,
+	StateHistory:            pathdb.Defaults.StateHistory,
+	TrienodeHistory:         pathdb.Defaults.TrienodeHistory,
+	NodeFullValueCheckpoint: pathdb.Defaults.FullValueCheckpoint,
+	DatabaseCache:           512,
+	TrieCleanCache:          154,
+	TrieDirtyCache:          256,
+	TrieTimeout:             60 * time.Minute,
+	SnapshotCache:           102,
+	FilterLogCacheSize:      32,
+	LogQueryLimit:           1000,
+	LogMaxResults:           10000,
+	LogMaxBytes:             25 * 1000 * 1000,
+	LogMaxConcurrent:        4,
+	Miner:                   miner.DefaultConfig,
+	TxPool:                  legacypool.DefaultConfig,
+	RPCGasCap:               50000000,
+	RPCQRVMTimeout:          5 * time.Second,
+	GPO:                     FullNodeGPO,
+	RPCTxFeeCap:             1, // 1 quanta
+	EngineMaxReorgDepth:     128,
+	RangeLimit:              0,
 }
 
 //go:generate go run github.com/fjl/gencodec -type Config -formats toml -out gen_config.go
@@ -90,6 +92,13 @@ type Config struct {
 
 	TransactionHistory uint64 `toml:",omitempty"` // The maximum number of blocks from head whose tx indices are reserved.
 	StateHistory       uint64 `toml:",omitempty"` // The maximum number of blocks from head whose state histories are reserved.
+	TrienodeHistory    int64  `toml:",omitempty"` // Number of blocks from the chain head for which trienode histories are retained
+
+	// The frequency of full-value encoding. For example, a value of 16 means
+	// that, on average, for a given trie node across its 16 consecutive historical
+	// versions, only one version is stored in full format, while the others
+	// are stored in diff mode for storage compression.
+	NodeFullValueCheckpoint uint32 `toml:",omitempty"`
 
 	// State scheme represents the scheme used to store qrl states and trie
 	// nodes on top. It can be 'hash', 'path', or none which means use the scheme
