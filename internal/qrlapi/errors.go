@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	"github.com/theQRL/go-qrl/accounts/abi"
+	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core"
 )
@@ -74,6 +75,13 @@ func (e *TxIndexingError) ErrorCode() int {
 	return -32000 // to be decided
 }
 
+type txSyncTimeoutError struct {
+	msg  string
+	hash common.Hash512
+}
+
+const errCodeTxSyncTimeout = 4
+
 // invalidParamsError is an API error for requests with invalid parameters.
 type invalidParamsError struct{ message string }
 
@@ -84,3 +92,7 @@ type clientLimitExceededError struct{ message string }
 
 func (e *clientLimitExceededError) Error() string  { return e.message }
 func (e *clientLimitExceededError) ErrorCode() int { return -38026 }
+
+func (e *txSyncTimeoutError) Error() string  { return e.msg }
+func (e *txSyncTimeoutError) ErrorCode() int { return errCodeTxSyncTimeout }
+func (e *txSyncTimeoutError) ErrorData() any { return e.hash.Hex() }
