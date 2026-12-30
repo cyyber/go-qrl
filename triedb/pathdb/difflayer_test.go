@@ -29,7 +29,7 @@ import (
 func emptyLayer() *diskLayer {
 	return &diskLayer{
 		db:     New(rawdb.NewMemoryDatabase(), nil),
-		buffer: newNodeBuffer(DefaultBufferSize, nil, 0),
+		buffer: newBuffer(defaultBufferSize, nil, 0),
 	}
 }
 
@@ -68,13 +68,13 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 				path = testutil.RandBytes(32)
 				node = testutil.RandomNode()
 			)
-			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
+			nodes[common.Hash512{}][string(path)] = node
 			if npath == nil && depth == index {
 				npath = common.CopyBytes(path)
 				nblob = common.CopyBytes(node.Blob)
 			}
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil))
 	}
 	var layer layer
 	layer = emptyLayer()
@@ -112,9 +112,9 @@ func BenchmarkPersist(b *testing.B) {
 				path = testutil.RandBytes(32)
 				node = testutil.RandomNode()
 			)
-			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
+			nodes[common.Hash512{}][string(path)] = node
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil))
 	}
 	for b.Loop() {
 		b.StopTimer()
@@ -149,10 +149,10 @@ func BenchmarkJournal(b *testing.B) {
 				path = testutil.RandBytes(32)
 				node = testutil.RandomNode()
 			)
-			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
+			nodes[common.Hash512{}][string(path)] = node
 		}
 		// TODO(rjl493456442) a non-nil state set is expected.
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil))
 	}
 	var layer layer
 	layer = emptyLayer()
