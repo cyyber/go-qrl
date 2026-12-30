@@ -39,6 +39,7 @@ import (
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/qrldb/memorydb"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
@@ -748,7 +749,7 @@ func (n *Node) OpenDatabaseWithFreezer(name string, cache, handles int, ancient 
 	var db qrldb.Database
 	var err error
 	if n.config.DataDir == "" {
-		db = rawdb.NewMemoryDatabase()
+		db, err = rawdb.NewDatabaseWithFreezer(memorydb.New(), "", namespace, readonly)
 	} else {
 		db, err = openDatabase(openOptions{
 			Type:              n.config.DBEngine,
