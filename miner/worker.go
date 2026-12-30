@@ -212,7 +212,7 @@ func (miner *Miner) makeEnv(parent *types.Header, header *types.Header, coinbase
 	if err != nil {
 		return nil, err
 	}
-	state.StartPrefetcher("miner")
+	state.StartPrefetcher("miner", true)
 	// Note the passed coinbase may be different with header.Coinbase.
 	return &environment{
 		signer:   types.NewZondSigner(miner.chainConfig.ChainID),

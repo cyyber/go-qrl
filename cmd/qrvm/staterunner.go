@@ -109,7 +109,7 @@ func runStateTest(fname string, cfg vm.Config, dump bool) error {
 				}
 				// Dump any state to aid debugging
 				if dump && statedb != nil {
-					if cpy, err := state.New(root, statedb.Database(), nil); err == nil {
+					if cpy, err := state.New(root, statedb.Database()); err == nil {
 						dump := cpy.RawDump(nil)
 						result.State = &dump
 					}
