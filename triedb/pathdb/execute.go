@@ -1,4 +1,4 @@
-// Copyright 2023 The go-ethereum Authors
+// Copyright 2024 The go-ethereum Authors
 // This file is part of the go-ethereum library.
 //
 // The go-ethereum library is free software: you can redistribute it and/or modify
@@ -14,96 +14,37 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>
 
-package triestate
+package pathdb
 
 import (
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/rlp"
+	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
+	"github.com/theQRL/go-qrl/triedb/database"
 )
-
-// Trie is a QRL state trie, can be implemented by QRL Merkle Patricia
-// tree or Verkle tree.
-type Trie interface {
-	// Get returns the value for key stored in the trie.
-	Get(key []byte) ([]byte, error)
-
-	// Update associates key with value in the trie.
-	Update(key, value []byte) error
-
-	// Delete removes any existing value for key from the trie.
-	Delete(key []byte) error
-
-	// Commit the trie and returns a set of dirty nodes generated along with
-	// the new root hash.
-	Commit(collectLeaf bool) (common.Hash512, *trienode.NodeSet, error)
-}
-
-// TrieLoader wraps functions to load tries.
-type TrieLoader interface {
-	// OpenTrie opens the main account trie.
-	OpenTrie(root common.Hash512) (Trie, error)
-
-	// OpenStorageTrie opens the storage trie of an account.
-	OpenStorageTrie(stateRoot common.Hash512, addrHash, root common.Hash512) (Trie, error)
-}
-
-// Set represents a collection of mutated states during a state transition.
-// The value refers to the original content of state before the transition
-// is made. Nil means that the state was not present previously.
-type Set struct {
-	Accounts map[common.Address][]byte                    // Mutated account set, nil means the account was not present
-	Storages map[common.Address]map[common.Hash512][]byte // Mutated storage set, nil means the slot was not present
-	size     common.StorageSize                           // Approximate size of set
-}
-
-// New constructs the state set with provided data.
-func New(accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte) *Set {
-	return &Set{
-		Accounts: accounts,
-		Storages: storages,
-	}
-}
-
-// Size returns the approximate memory size occupied by the set.
-func (s *Set) Size() common.StorageSize {
-	if s.size != 0 {
-		return s.size
-	}
-	for _, account := range s.Accounts {
-		s.size += common.StorageSize(common.AddressLength + len(account))
-	}
-	for _, slots := range s.Storages {
-		for _, val := range slots {
-			s.size += common.StorageSize(common.Hash512Length + len(val))
-		}
-		s.size += common.StorageSize(common.AddressLength)
-	}
-	return s.size
-}
 
 // context wraps all fields for executing state diffs.
 type context struct {
-	prevRoot    common.Hash512
-	postRoot    common.Hash512
-	accounts    map[common.Address][]byte
-	storages    map[common.Address]map[common.Hash512][]byte
-	accountTrie Trie
-	nodes       *trienode.MergedNodeSet
+	prevRoot common.Hash512
+	postRoot common.Hash512
+	accounts map[common.Address][]byte
+	storages map[common.Address]map[common.Hash512][]byte
+	nodes    *trienode.MergedNodeSet
+
+	// TODO (rjl493456442) abstract out the state hasher
+	// for supporting verkle tree.
+	accountTrie *trie.Trie
 }
 
-// Apply traverses the provided state diffs, apply them in the associated
-// post-state and return the generated dirty trie nodes. The state can be
-// loaded via the provided trie loader.
-func Apply(prevRoot common.Hash512, postRoot common.Hash512, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte, loader TrieLoader) (map[common.Hash512]map[string]*trienode.Node, error) {
-	tr, err := loader.OpenTrie(postRoot)
+// apply processes the given state diffs, updates the corresponding post-state
+// and returns the trie nodes that have been modified.
+func apply(db database.NodeDatabase, prevRoot common.Hash512, postRoot common.Hash512, accounts map[common.Address][]byte, storages map[common.Address]map[common.Hash512][]byte) (map[common.Hash512]map[string]*trienode.Node, error) {
+	tr, err := trie.New(trie.TrieID(postRoot), db)
 	if err != nil {
 		return nil, err
 	}
@@ -118,18 +59,15 @@ func Apply(prevRoot common.Hash512, postRoot common.Hash512, accounts map[common
 	for addr, account := range accounts {
 		var err error
 		if len(account) == 0 {
-			err = deleteAccount(ctx, loader, addr)
+			err = deleteAccount(ctx, db, addr)
 		} else {
-			err = updateAccount(ctx, loader, addr)
+			err = updateAccount(ctx, db, addr)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to revert state, err: %w", err)
 		}
 	}
-	root, result, err := tr.Commit(false)
-	if err != nil {
-		return nil, err
-	}
+	root, result := tr.Commit(false)
 	if root != prevRoot {
 		return nil, fmt.Errorf("failed to revert state, want %#x, got %#x", prevRoot, root)
 	}
@@ -142,7 +80,7 @@ func Apply(prevRoot common.Hash512, postRoot common.Hash512, accounts map[common
 // updateAccount the account was present in prev-state, and may or may not
 // existent in post-state. Apply the reverse diff and verify if the storage
 // root matches the one in prev-state account.
-func updateAccount(ctx *context, loader TrieLoader, addr common.Address) error {
+func updateAccount(ctx *context, db database.NodeDatabase, addr common.Address) error {
 	// The account was present in prev-state, decode it from the
 	// 'slim-rlp' format bytes.
 	h := newHasher()
@@ -166,7 +104,7 @@ func updateAccount(ctx *context, loader TrieLoader, addr common.Address) error {
 		}
 	}
 	// Apply all storage changes into the post-state storage trie.
-	st, err := loader.OpenStorageTrie(ctx.postRoot, addrHash, post.Root)
+	st, err := trie.New(trie.StorageTrieID(ctx.postRoot, addrHash, post.Root), db)
 	if err != nil {
 		return err
 	}
@@ -181,10 +119,7 @@ func updateAccount(ctx *context, loader TrieLoader, addr common.Address) error {
 			return err
 		}
 	}
-	root, result, err := st.Commit(false)
-	if err != nil {
-		return err
-	}
+	root, result := st.Commit(false)
 	if root != prev.Root {
 		return errors.New("failed to reset storage trie")
 	}
@@ -206,7 +141,7 @@ func updateAccount(ctx *context, loader TrieLoader, addr common.Address) error {
 // deleteAccount the account was not present in prev-state, and is expected
 // to be existent in post-state. Apply the reverse diff and verify if the
 // account and storage is wiped out correctly.
-func deleteAccount(ctx *context, loader TrieLoader, addr common.Address) error {
+func deleteAccount(ctx *context, db database.NodeDatabase, addr common.Address) error {
 	// The account must be existent in post-state, load the account.
 	h := newHasher()
 	defer h.release()
@@ -223,7 +158,7 @@ func deleteAccount(ctx *context, loader TrieLoader, addr common.Address) error {
 	if err := rlp.DecodeBytes(blob, &post); err != nil {
 		return err
 	}
-	st, err := loader.OpenStorageTrie(ctx.postRoot, addrHash, post.Root)
+	st, err := trie.New(trie.StorageTrieID(ctx.postRoot, addrHash, post.Root), db)
 	if err != nil {
 		return err
 	}
@@ -235,10 +170,7 @@ func deleteAccount(ctx *context, loader TrieLoader, addr common.Address) error {
 			return err
 		}
 	}
-	root, result, err := st.Commit(false)
-	if err != nil {
-		return err
-	}
+	root, result := st.Commit(false)
 	if root != types.EmptyRootHash {
 		return errors.New("failed to clear storage trie")
 	}
@@ -251,23 +183,4 @@ func deleteAccount(ctx *context, loader TrieLoader, addr common.Address) error {
 	}
 	// Delete the post-state account from the main trie.
 	return ctx.accountTrie.Delete(addrHash.Bytes())
-}
-
-// hasher is used to compute the sha256 hash of the provided data.
-type hasher struct{ sha crypto.KeccakState }
-
-var hasherPool = sync.Pool{
-	New: func() any { return &hasher{sha: sha3.NewLegacyKeccak512().(crypto.KeccakState)} },
-}
-
-func newHasher() *hasher {
-	return hasherPool.Get().(*hasher)
-}
-
-func (h *hasher) hash(data []byte) common.Hash512 {
-	return crypto.HashData512(h.sha, data)
-}
-
-func (h *hasher) release() {
-	hasherPool.Put(h)
 }
