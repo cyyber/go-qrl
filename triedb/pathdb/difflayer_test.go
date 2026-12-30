@@ -22,14 +22,15 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
-	"github.com/theQRL/go-qrl/trie/testutil"
+	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/internal/testrand"
 	"github.com/theQRL/go-qrl/trie/trienode"
 )
 
 func emptyLayer() *diskLayer {
 	return &diskLayer{
 		db:     New(rawdb.NewMemoryDatabase(), nil),
-		buffer: newNodeBuffer(DefaultBufferSize, nil, 0),
+		buffer: newBuffer(defaultBufferSize, nil, nil, 0),
 	}
 }
 
@@ -65,16 +66,17 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 		nodes[common.Hash512{}] = make(map[string]*trienode.Node)
 		for range 3000 {
 			var (
-				path = testutil.RandBytes(32)
-				node = testutil.RandomNode()
+				path = testrand.Bytes(32)
+				blob = testrand.Bytes(100)
+				node = trienode.New(crypto.Keccak512Hash(blob), blob)
 			)
-			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
+			nodes[common.Hash512{}][string(path)] = node
 			if npath == nil && depth == index {
 				npath = common.CopyBytes(path)
 				nblob = common.CopyBytes(node.Blob)
 			}
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil, nil, nil, false))
 	}
 	var layer layer
 	layer = emptyLayer()
@@ -109,12 +111,13 @@ func BenchmarkPersist(b *testing.B) {
 		nodes[common.Hash512{}] = make(map[string]*trienode.Node)
 		for range 3000 {
 			var (
-				path = testutil.RandBytes(32)
-				node = testutil.RandomNode()
+				path = testrand.Bytes(32)
+				blob = testrand.Bytes(100)
+				node = trienode.New(crypto.Keccak512Hash(blob), blob)
 			)
-			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
+			nodes[common.Hash512{}][string(path)] = node
 		}
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil, nil, nil, false))
 	}
 	for b.Loop() {
 		b.StopTimer()
@@ -146,13 +149,13 @@ func BenchmarkJournal(b *testing.B) {
 		nodes[common.Hash512{}] = make(map[string]*trienode.Node)
 		for range 3000 {
 			var (
-				path = testutil.RandBytes(32)
-				node = testutil.RandomNode()
+				path = testrand.Bytes(32)
+				blob = testrand.Bytes(100)
+				node = trienode.New(crypto.Keccak512Hash(blob), blob)
 			)
-			nodes[common.Hash512{}][string(path)] = trienode.New(node.Hash, node.Blob)
+			nodes[common.Hash512{}][string(path)] = node
 		}
-		// TODO(rjl493456442) a non-nil state set is expected.
-		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
+		return newDiffLayer(parent, common.Hash512{}, 0, 0, newNodeSet(nodes), NewStateSetWithOrigin(nil, nil, nil, nil, false))
 	}
 	var layer layer
 	layer = emptyLayer()
