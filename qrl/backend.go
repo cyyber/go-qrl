@@ -18,7 +18,6 @@
 package qrl
 
 import (
-	"errors"
 	"fmt"
 	"math/big"
 	"runtime"
@@ -123,14 +122,9 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		chainDb.Close()
 		return nil, err
 	}
-	scheme, err := rawdb.ParseStateScheme(config.StateScheme, chainDb, config.NoPruning)
+	scheme, err := rawdb.ParseStateScheme(config.StateScheme, chainDb)
 	if err != nil {
 		return nil, err
-	}
-	// Archive mode is only available in the hash-based scheme, the path-based
-	// one keeps nothing but the recent states whatever the pruning setting is.
-	if config.NoPruning && scheme == rawdb.PathScheme {
-		return nil, errors.New("archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
 	}
 	// Try to recover offline state pruning only in hash-based.
 	if scheme == rawdb.HashScheme {
@@ -191,6 +185,10 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			Preimages:           config.Preimages,
 			StateHistory:        config.StateHistory,
 			StateScheme:         scheme,
+			// Enables file journaling for the trie database. The journal files will be stored
+			// within the data directory. The corresponding path will be:
+			// - DATADIR/triedb/merkle.journal
+			TrieJournalDirectory: stack.ResolvePath("triedb"),
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)
