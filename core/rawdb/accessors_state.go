@@ -156,8 +156,7 @@ func WriteTrieJournal(db qrldb.KeyValueWriter, journal []byte) {
 	}
 }
 
-// DeleteTrieJournal deletes the serialized in-memory trie nodes of layers saved at
-// the last shutdown.
+// DeleteTrieJournal deletes the serialized in-memory trie nodes of layers.
 func DeleteTrieJournal(db qrldb.KeyValueWriter) {
 	if err := db.Delete(trieJournalKey); err != nil {
 		log.Crit("Failed to remove tries journal", "err", err)
