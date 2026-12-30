@@ -106,7 +106,7 @@ type TxPool interface {
 }
 
 // MakeProtocols constructs the P2P protocol definitions for `qrl`.
-func MakeProtocols(backend Backend, network uint64, dnsdisc qnode.Iterator) []p2p.Protocol {
+func MakeProtocols(backend Backend, network uint64, disc qnode.Iterator) []p2p.Protocol {
 	protocols := make([]p2p.Protocol, 0, len(ProtocolVersions))
 	for _, version := range ProtocolVersions {
 		protocols = append(protocols, p2p.Protocol{
@@ -127,7 +127,8 @@ func MakeProtocols(backend Backend, network uint64, dnsdisc qnode.Iterator) []p2
 			PeerInfo: func(id qnode.ID) any {
 				return backend.PeerInfo(id)
 			},
-			Attributes: []qnr.Entry{currentQNREntry(backend.Chain())},
+			DialCandidates: disc,
+			Attributes:     []qnr.Entry{currentQNREntry(backend.Chain())},
 		})
 	}
 	return protocols
