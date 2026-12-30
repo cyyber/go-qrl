@@ -18,6 +18,7 @@ package gqrlclient
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"math/big"
 	"testing"
@@ -35,6 +36,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/filters"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrl/tracers"
+	_ "github.com/theQRL/go-qrl/qrl/tracers/native"
 	"github.com/theQRL/go-qrl/qrlclient"
 	"github.com/theQRL/go-qrl/rpc"
 )
@@ -172,6 +174,12 @@ func TestGqrlClient(t *testing.T) {
 		{
 			"TestCallContractWithBlockOverrides",
 			func(t *testing.T) { testCallContractWithBlockOverrides(t, client) },
+		}, {
+			"TestTraceTransactionWithCallTracer",
+			func(t *testing.T) { testTraceTransactionWithCallTracer(t, client, txHashes) },
+		}, {
+			"TestTraceCallWithCallTracer",
+			func(t *testing.T) { testTraceCallWithCallTracer(t, client) },
 		},
 		// The testaccesslist is a bit time-sensitive: the newTestBackend imports
 		// one block. The `testAccessList` fails if the miner has not yet created a
@@ -627,5 +635,62 @@ func testCallContractWithBlockOverrides(t *testing.T, client *rpc.Client) {
 	}
 	if !bytes.Equal(res, coinbase[:]) {
 		t.Fatalf("unexpected result: %x", res)
+	}
+}
+
+func testTraceTransactionWithCallTracer(t *testing.T, client *rpc.Client, txHashes []common.Hash512) {
+	zc := New(client)
+	for _, txHash := range txHashes {
+		// With nil config (defaults).
+		result, err := zc.TraceTransactionWithCallTracer(context.Background(), txHash, nil)
+		if err != nil {
+			t.Fatalf("nil config: %v", err)
+		}
+		if result.Type != "CALL" {
+			t.Fatalf("unexpected type: %s", result.Type)
+		}
+		if result.From == (common.Address{}) {
+			t.Fatal("from is zero")
+		}
+		if result.Gas == 0 {
+			t.Fatal("gas is zero")
+		}
+
+		// With explicit config.
+		result, err = zc.TraceTransactionWithCallTracer(context.Background(), txHash,
+			&CallTracerConfig{},
+		)
+		if err != nil {
+			t.Fatalf("explicit config: %v", err)
+		}
+		if result.Type != "CALL" {
+			t.Fatalf("unexpected type: %s", result.Type)
+		}
+	}
+}
+
+func testTraceCallWithCallTracer(t *testing.T, client *rpc.Client) {
+	zc := New(client)
+	msg := qrl.CallMsg{
+		From:      testAddr,
+		To:        &common.Address{},
+		Gas:       21000,
+		GasFeeCap: big.NewInt(100000000000),
+		Value:     big.NewInt(1),
+	}
+	result, err := zc.TraceCallWithCallTracer(context.Background(), msg,
+		rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), nil, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Type != "CALL" {
+		t.Fatalf("unexpected type: %s", result.Type)
+	}
+	if result.From == (common.Address{}) {
+		t.Fatal("from is zero")
+	}
+	if result.Gas == 0 {
+		t.Fatal("gas is zero")
 	}
 }
