@@ -25,7 +25,6 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/uint512"
-	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
@@ -50,7 +49,7 @@ func (d *dummyContractRef) SetNonce(uint64)            {}
 func (d *dummyContractRef) Balance() *big.Int          { return new(big.Int) }
 
 type dummyStatedb struct {
-	state.StateDB
+	*state.StateDB
 }
 
 func (*dummyStatedb) GetRefund() uint64 { return 1337 }
@@ -59,11 +58,15 @@ func (*dummyStatedb) GetState(_ common.Address, _ common.Hash512) common.Storage
 }
 func (*dummyStatedb) SetState(_ common.Address, _ common.Hash512, _ common.StorageValue64) {}
 
+func (*dummyStatedb) GetStateAndCommittedState(common.Address, common.Hash512) (common.StorageValue64, common.StorageValue64) {
+	return common.StorageValue64{}, common.StorageValue64{}
+}
+
 func TestStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
-		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
 		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100000)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
@@ -89,8 +92,8 @@ func TestStoreCapture(t *testing.T) {
 func TestHaltedStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
-		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
 		// The gas is below the reentrancy sentry, so the SSTORE halts before it runs.
 		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100)
 	)
@@ -153,7 +156,7 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			addr := common.BytesToAddress([]byte{0xc0, 0xde})
-			statedb, err := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+			statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
 			if err != nil {
 				t.Fatal(err)
 			}

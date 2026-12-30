@@ -32,10 +32,10 @@ func makeGasSStoreFunc(clearingRefund uint64) gasFunc {
 		}
 		// Gas sentry honoured, do the actual gas calculation based on the stored value
 		var (
-			y, x    = stack.Back(1), stack.peek()
-			slot    = common.StorageKey(x.Bytes64())
-			current = qrvm.StateDB.GetState(contract.Address(), slot)
-			cost    = uint64(0)
+			y, x              = stack.Back(1), stack.peek()
+			slot              = common.StorageKey(x.Bytes64())
+			current, original = qrvm.StateDB.GetStateAndCommittedState(contract.Address(), slot)
+			cost              = uint64(0)
 		)
 		// Check slot presence in the access list
 		if _, slotPresent := qrvm.StateDB.SlotInAccessList(contract.Address(), slot); !slotPresent {
@@ -48,7 +48,6 @@ func makeGasSStoreFunc(clearingRefund uint64) gasFunc {
 		if current == value { // noop (1)
 			return cost + params.WarmStorageReadCostEIP2929, nil // SLOAD_GAS
 		}
-		original := qrvm.StateDB.GetCommittedState(contract.Address(), x.Bytes64())
 		if original == current {
 			if original == (common.StorageValue64{}) { // create slot (2.1.1)
 				return cost + params.SstoreSetGasEIP2200, nil
