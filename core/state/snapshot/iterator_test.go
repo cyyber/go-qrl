@@ -713,6 +713,20 @@ func TestStorageIteratorSeek(t *testing.T) {
 // deleted accounts (where the Account() value is nil). The iterator
 // should not output any accounts or nil-values for those cases.
 func TestAccountIteratorDeletions(t *testing.T) {
+	t.Run("fast", func(t *testing.T) {
+		testAccountIteratorDeletions(t, func(snaps *Tree, root common.Hash512) AccountIterator {
+			it, _ := snaps.AccountIterator(root, common.Hash512{})
+			return it
+		})
+	})
+	t.Run("binary", func(t *testing.T) {
+		testAccountIteratorDeletions(t, func(snaps *Tree, root common.Hash512) AccountIterator {
+			return snaps.layers[root].(*diffLayer).newBinaryAccountIterator()
+		})
+	})
+}
+
+func testAccountIteratorDeletions(t *testing.T, newIterator func(snaps *Tree, root common.Hash512) AccountIterator) {
 	// Create an empty base layer and a snapshot tree out of it
 	base := &diskLayer{
 		diskdb: rawdb.NewMemoryDatabase(),
@@ -739,13 +753,13 @@ func TestAccountIteratorDeletions(t *testing.T) {
 		nil, randomAccountSet("0x33", "0x44", "0x55"), nil)
 
 	// The output should be 11,33,44,55
-	it, _ := snaps.AccountIterator(common.HexToHash512("0x04"), common.Hash512{})
+	it := newIterator(snaps, common.HexToHash512("0x04"))
 	// Do a quick check
 	verifyIterator(t, 4, it, verifyAccount)
 	it.Release()
 
 	// And a more detailed verification that we indeed do not see '0x22'
-	it, _ = snaps.AccountIterator(common.HexToHash512("0x04"), common.Hash512{})
+	it = newIterator(snaps, common.HexToHash512("0x04"))
 	defer it.Release()
 	for it.Next() {
 		hash := it.Hash()
@@ -812,7 +826,14 @@ func TestStorageIteratorDeletions(t *testing.T) {
 	verifyIterator(t, 2, it, verifyStorage) // The output should be 11,12
 	it.Release()
 
-	verifyIterator(t, 2, snaps.Snapshot(common.HexToHash512("0x06")).(*diffLayer).newBinaryStorageIterator(common.HexToHash512("0xaa")), verifyStorage)
+	for _, test := range []struct {
+		root string
+		want int
+	}{{"0x03", 4}, {"0x04", 0}, {"0x05", 3}, {"0x06", 2}} {
+		it := snaps.Snapshot(common.HexToHash512(test.root)).(*diffLayer).newBinaryStorageIterator(common.HexToHash512("0xaa"))
+		verifyIterator(t, test.want, it, verifyStorage)
+		it.Release()
+	}
 }
 
 // BenchmarkAccountIteratorTraversal is a bit notorious -- all layers contain the
