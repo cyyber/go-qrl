@@ -448,9 +448,7 @@ func GenerateBadBlock(parent *types.Block, engine consensus.Engine, txs types.Tr
 // TestEmissionBaseFeeBurn uses the same vector as Qrysm's full and blinded
 // payload tests. Only gas actually charged contributes to the emission pool.
 func TestEmissionBaseFeeBurn(t *testing.T) {
-	db := rawdb.NewMemoryDatabase()
-	defer db.Close()
-	st, err := state.New(types.EmptyRootHash, state.NewDatabase(db), nil)
+	st, err := state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
 	if err != nil {
 		t.Fatal(err)
 	}
