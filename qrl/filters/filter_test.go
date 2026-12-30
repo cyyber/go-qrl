@@ -281,14 +281,15 @@ func TestFilters(t *testing.T) {
 			topics[i] = common.BytesToRightAlignedLogTopic(tb)
 		}
 		return &types.Log{
-			Address:     addr,
-			Topics:      topics,
-			Data:        []byte{},
-			BlockNumber: block.NumberU64(),
-			TxHash:      tx.Hash(),
-			TxIndex:     uint(txIdx),
-			BlockHash:   block.Hash(),
-			Index:       uint(logIdx),
+			Address:        addr,
+			Topics:         topics,
+			Data:           []byte{},
+			BlockNumber:    block.NumberU64(),
+			TxHash:         tx.Hash(),
+			TxIndex:        uint(txIdx),
+			BlockHash:      block.Hash(),
+			BlockTimestamp: block.Time(),
+			Index:          uint(logIdx),
 		}
 	}
 	mustJSON := func(logs ...*types.Log) string {
