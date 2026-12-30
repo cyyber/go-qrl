@@ -270,12 +270,6 @@ func (t *UDPv5) Close() {
 	})
 }
 
-// Ping sends a ping message to the given node.
-func (t *UDPv5) Ping(n *qnode.Node) error {
-	_, err := t.ping(n)
-	return err
-}
-
 // Resolve searches for a specific node with the given ID and tries to get the most recent
 // version of the node record for it. It returns n if the node could not be resolved.
 func (t *UDPv5) Resolve(n *qnode.Node) *qnode.Node {
@@ -301,6 +295,36 @@ func (t *UDPv5) Resolve(n *qnode.Node) *qnode.Node {
 	return n
 }
 
+// ResolveNodeId searches for a specific Node with the given ID.
+// It returns nil if the nodeId could not be resolved.
+func (t *UDPv5) ResolveNodeId(id qnode.ID) *qnode.Node {
+	if id == t.Self().ID() {
+		return t.Self()
+	}
+
+	n := t.tab.getNode(id)
+	if n != nil {
+		// Try asking directly. This works if the Node is still responding on the endpoint we have.
+		if resp, err := t.RequestQNR(n); err == nil {
+			return resp
+		}
+	}
+
+	// Otherwise do a network lookup.
+	result := t.Lookup(id)
+	for _, rn := range result {
+		if rn.ID() == id {
+			if n != nil && rn.Seq() <= n.Seq() {
+				return n
+			} else {
+				return rn
+			}
+		}
+	}
+
+	return n
+}
+
 // resolveNode returns the given node with its record. Nodes which are learned from
 // other nodes are known by ID and endpoint only. If the record of such a node is not
 // known, it is requested from the node.
@@ -308,7 +332,7 @@ func (t *UDPv5) resolveNode(n *qnode.Node) (*qnode.Node, error) {
 	if n.HasRecord() {
 		return n, nil
 	}
-	if known := t.getNode(n.ID()); known != nil {
+	if known := t.GetNode(n.ID()); known != nil {
 		return known, nil
 	}
 	return t.RequestQNR(n)
@@ -359,6 +383,17 @@ func (t *UDPv5) AllNodes() []*qnode.Node {
 		}
 	}
 	return nodes
+}
+
+// AddKnownNode adds a node to the routing table.
+// The function should be used for testing only.
+func (t *UDPv5) AddKnownNode(n *qnode.Node) bool {
+	return t.tab.addFoundNode(n, true)
+}
+
+// DeleteNode removes a node from the routing table. Used for Portal discv5 DeleteQnr API.
+func (t *UDPv5) DeleteNode(n *qnode.Node) {
+	t.tab.deleteNode(n)
 }
 
 // LocalNode returns the current local Node running the
@@ -446,7 +481,7 @@ func (t *UDPv5) lookupWorker(destNode *qnode.Node, target qnode.ID) ([]*qnode.No
 		err   error
 	)
 	var r []*qnode.Node
-	r, err = t.findnode(destNode, dists)
+	r, err = t.Findnode(destNode, dists)
 	if errors.Is(err, errClosed) {
 		return nil, err
 	}
@@ -477,6 +512,16 @@ func lookupDistances(target, dest qnode.ID) (dists []uint) {
 
 // ping calls PING on a node and waits for a PONG response.
 func (t *UDPv5) ping(n *qnode.Node) (uint64, error) {
+	pong, err := t.Ping(n)
+	if err != nil {
+		return 0, err
+	}
+
+	return pong.QNRSeq, nil
+}
+
+// Ping calls PING on a node and waits for a PONG response.
+func (t *UDPv5) Ping(n *qnode.Node) (*v5wire.Pong, error) {
 	req := &v5wire.Ping{QNRSeq: t.localNode.Node().Seq()}
 	resp := t.callToNode(n, v5wire.PongMsg, req)
 	defer t.callDone(resp)
@@ -486,9 +531,9 @@ func (t *UDPv5) ping(n *qnode.Node) (uint64, error) {
 		// The time of the pong makes the node a candidate for seeding the table
 		// from the database.
 		t.db.UpdateLastPongReceived(n.ID(), n.IP(), time.Now())
-		return pong.(*v5wire.Pong).QNRSeq, nil
+		return pong.(*v5wire.Pong), nil
 	case err := <-resp.err:
-		return 0, err
+		return nil, err
 	}
 }
 
@@ -521,14 +566,14 @@ func (t *UDPv5) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 // requestRecord returns the record of n with the given sequence number, or a later
 // one. It is requested from the node if it is not known.
 func (t *UDPv5) requestRecord(n *qnode.Node, seq uint64) (*qnode.Node, error) {
-	if known := t.getNode(n.ID()); known != nil && known.Seq() >= seq {
+	if known := t.GetNode(n.ID()); known != nil && known.Seq() >= seq {
 		return known, nil
 	}
 	return t.RequestQNR(n)
 }
 
-// findnode calls FINDNODE on a node and waits for responses.
-func (t *UDPv5) findnode(n *qnode.Node, distances []uint) ([]*qnode.Node, error) {
+// Findnode calls FINDNODE on a node and waits for responses.
+func (t *UDPv5) Findnode(n *qnode.Node, distances []uint) ([]*qnode.Node, error) {
 	resp := t.callToNode(n, v5wire.NodesMsg, &v5wire.Findnode{Distances: distances})
 	return t.waitForNodes(resp, distances)
 }
@@ -593,7 +638,7 @@ func (t *UDPv5) verifyResponseNode(c *callV5, e *v5wire.NodeEntry, distances []u
 	}
 	seen[node.ID()] = struct{}{}
 
-	if known := t.getNode(e.ID); known != nil && known.Seq() >= e.Seq && t.checkNodeAddr(c.addr.Addr().AsSlice(), known) == nil {
+	if known := t.GetNode(e.ID); known != nil && known.Seq() >= e.Seq && t.checkNodeAddr(c.addr.Addr().AsSlice(), known) == nil {
 		return known, nil
 	}
 	return node, nil
@@ -1013,10 +1058,10 @@ func (t *UDPv5) handleCallResponse(fromID qnode.ID, fromAddr netip.AddrPort, p v
 	return true
 }
 
-// getNode looks for a node record in table, record cache and database.
+// GetNode looks for a node record in table, record cache and database.
 // The returned node has a record. Nodes which are known without record are not
 // returned.
-func (t *UDPv5) getNode(id qnode.ID) *qnode.Node {
+func (t *UDPv5) GetNode(id qnode.ID) *qnode.Node {
 	var best *qnode.Node
 	if n := t.tab.getNode(id); n != nil && n.HasRecord() {
 		best = n
@@ -1031,6 +1076,11 @@ func (t *UDPv5) getNode(id qnode.ID) *qnode.Node {
 		return n
 	}
 	return nil
+}
+
+// Nodes returns the nodes in the routing table.
+func (t *UDPv5) Nodes() [][]BucketNode {
+	return t.tab.Nodes()
 }
 
 // handle processes incoming packets according to their message type.
@@ -1080,7 +1130,7 @@ func (t *UDPv5) handleUnknown(p *v5wire.Unknown, fromID qnode.ID, fromAddr netip
 	// Send a fresh challenge.
 	challenge := &v5wire.Whoareyou{Nonce: p.Nonce}
 	crand.Read(challenge.IDNonce[:])
-	if n := t.getNode(fromID); n != nil {
+	if n := t.GetNode(fromID); n != nil {
 		challenge.Node = n
 		challenge.RecordSeq = n.Seq()
 	}
@@ -1109,7 +1159,7 @@ func (t *UDPv5) handleWhoareyou(p *v5wire.Whoareyou, fromID qnode.ID, fromAddr n
 	if c.refreshRecord {
 		node = nil
 	} else if node == nil || !node.HasRecord() {
-		node = t.getNode(c.id)
+		node = t.GetNode(c.id)
 	}
 	if node == nil {
 		// The record packet which answers the request repeats its nonce.
