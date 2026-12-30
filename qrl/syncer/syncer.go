@@ -127,7 +127,11 @@ func (s *Syncer) run() {
 				break
 			}
 			if resync {
-				req.errc <- s.backend.Downloader().BeaconDevSync(qrlconfig.FullSync, target)
+				if mode := s.backend.Downloader().ConfigSyncMode(); mode != qrlconfig.FullSync {
+					req.errc <- fmt.Errorf("unsupported syncmode %v, please relaunch gqrl with --syncmode full", mode)
+				} else {
+					req.errc <- s.backend.Downloader().BeaconDevSync(target)
+				}
 			}
 
 		case <-ticker.C:
