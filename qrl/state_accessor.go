@@ -38,7 +38,11 @@ import (
 // for releasing state.
 var noopReleaser = tracers.StateReleaseFunc(func() {})
 
-func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64, base *state.StateDB, readOnly bool, preferDisk bool) (statedb *state.StateDB, release tracers.StateReleaseFunc, err error) {
+// reexecLimit is the maximum number of ancestor blocks to walk back when
+// attempting to reconstruct missing historical state for hash-scheme nodes.
+const reexecLimit = uint64(128)
+
+func (qrl *QRL) hashState(ctx context.Context, block *types.Block, base *state.StateDB, readOnly bool, preferDisk bool) (statedb *state.StateDB, release tracers.StateReleaseFunc, err error) {
 	var (
 		current  *types.Block
 		database state.Database
@@ -102,7 +106,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 			}
 		}
 		// Database does not have the state for the given block, try to regenerate
-		for range reexec {
+		for range reexecLimit {
 			if err := ctx.Err(); err != nil {
 				return nil, nil, err
 			}
@@ -124,7 +128,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		if err != nil {
 			switch err.(type) {
 			case *trie.MissingNodeError:
-				return nil, nil, fmt.Errorf("required historical state unavailable (reexec=%d)", reexec)
+				return nil, nil, fmt.Errorf("required historical state unavailable (reexec=%d)", reexecLimit)
 			default:
 				return nil, nil, err
 			}
@@ -193,10 +197,9 @@ func (qrl *QRL) pathState(block *types.Block) (*state.StateDB, func(), error) {
 }
 
 // stateAtBlock retrieves the state database associated with a certain block.
-// If no state is locally available for the given block, a number of blocks
-// are attempted to be reexecuted to generate the desired state. The optional
-// base layer statedb can be provided which is regarded as the statedb of the
-// parent block.
+// If no state is locally available for the given block, up to reexecLimit ancestor
+// blocks are reexecuted to generate the desired state. The optional base layer
+// statedb can be provided which is regarded as the statedb of the parent block.
 //
 // An additional release function will be returned if the requested state is
 // available. Release is expected to be invoked when the returned state is no
@@ -205,7 +208,6 @@ func (qrl *QRL) pathState(block *types.Block) (*state.StateDB, func(), error) {
 //
 // Parameters:
 //   - block:      The block for which we want the state(state = block.Root)
-//   - reexec:     The maximum number of blocks to reprocess trying to obtain the desired state
 //   - base:       If the caller is tracing multiple blocks, the caller can provide the parent
 //     state continuously from the callsite.
 //   - readOnly:   If true, then the live 'blockchain' state database is used. No mutation should
@@ -214,9 +216,9 @@ func (qrl *QRL) pathState(block *types.Block) (*state.StateDB, func(), error) {
 //   - preferDisk: This arg can be used by the caller to signal that even though the 'base' is
 //     provided, it would be preferable to start from a fresh state, if we have it
 //     on disk.
-func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, reexec uint64, base *state.StateDB, readOnly bool, preferDisk bool) (statedb *state.StateDB, release tracers.StateReleaseFunc, err error) {
+func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, base *state.StateDB, readOnly bool, preferDisk bool) (statedb *state.StateDB, release tracers.StateReleaseFunc, err error) {
 	if qrl.blockchain.TrieDB().Scheme() == rawdb.HashScheme {
-		return qrl.hashState(ctx, block, reexec, base, readOnly, preferDisk)
+		return qrl.hashState(ctx, block, base, readOnly, preferDisk)
 	}
 	return qrl.pathState(block)
 }
@@ -227,7 +229,7 @@ func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, reexec uin
 // Note: when a block is empty and the state for tx index 0 is requested, this
 // function will return the state of the parent block together with the block
 // context of the requested block.
-func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (_ *core.Message, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
+func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int) (_ *types.Transaction, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
 	// Short circuit if it's genesis block.
 	if block.NumberU64() == 0 {
 		return nil, vm.BlockContext{}, nil, nil, errors.New("no transaction in genesis")
@@ -239,7 +241,7 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 	}
 	// Lookup the statedb of parent block from the live database,
 	// otherwise regenerate it on the flight.
-	statedb, release, err := qrl.stateAtBlock(ctx, parent, reexec, nil, true, false)
+	statedb, release, err := qrl.stateAtBlock(ctx, parent, nil, true, false)
 	if err != nil {
 		return nil, vm.BlockContext{}, nil, nil, err
 	}
@@ -262,7 +264,7 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 		txContext := core.NewQRVMTxContext(msg)
 		vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
 		if idx == txIndex {
-			return msg, vmctx, statedb, release, nil
+			return tx, vmctx, statedb, release, nil
 		}
 		// Not yet the searched for transaction, execute on top of the current state
 		vmenv := vm.NewQRVM(vmctx, txContext, statedb, qrl.blockchain.Config(), vm.Config{})

@@ -41,7 +41,7 @@ func newAccessorChain(t *testing.T, txs int) (*QRL, []*types.Block) {
 		address = common.Address(key.GetAddress())
 		genesis = &core.Genesis{
 			Config:  params.TestChainConfig,
-			Alloc:   core.GenesisAlloc{address: {Balance: big.NewInt(100_000_000_000_000_000)}},
+			Alloc:   types.GenesisAlloc{address: {Balance: big.NewInt(100_000_000_000_000_000)}},
 			BaseFee: big.NewInt(params.InitialBaseFee),
 		}
 		signer = types.NewZondSigner(genesis.Config.ChainID)
@@ -81,16 +81,20 @@ func TestStateAtTransaction(t *testing.T) {
 	qrl, blocks := newAccessorChain(t, 2)
 
 	for idx, want := range []uint64{0, 1} {
-		msg, _, statedb, release, err := qrl.stateAtTransaction(t.Context(), blocks[0], idx, 0)
+		tx, _, statedb, release, err := qrl.stateAtTransaction(t.Context(), blocks[0], idx)
 		if err != nil {
 			t.Fatalf("tx %d: %v", idx, err)
 		}
-		if have := statedb.GetNonce(msg.From); have != want {
+		from, err := types.Sender(types.NewZondSigner(qrl.blockchain.Config().ChainID), tx)
+		if err != nil {
+			t.Fatalf("tx %d: %v", idx, err)
+		}
+		if have := statedb.GetNonce(from); have != want {
 			t.Errorf("tx %d: sender nonce: have %d, want %d", idx, have, want)
 		}
 		release()
 	}
-	if _, _, _, _, err := qrl.stateAtTransaction(t.Context(), blocks[0], 2, 0); err == nil {
+	if _, _, _, _, err := qrl.stateAtTransaction(t.Context(), blocks[0], 2); err == nil {
 		t.Fatal("no error for a transaction index out of range")
 	}
 }
@@ -101,7 +105,7 @@ func TestStateAtTransactionCancelled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, _, _, _, err := qrl.stateAtTransaction(ctx, blocks[0], 1, 0); !errors.Is(err, context.Canceled) {
+	if _, _, _, _, err := qrl.stateAtTransaction(ctx, blocks[0], 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("have %v, want %v", err, context.Canceled)
 	}
 }

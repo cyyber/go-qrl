@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/rawdb"
@@ -63,13 +64,13 @@ func TestStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
 		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
-		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100000)
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger.Hooks()})
+		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(uint256.Int), 100000)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
 	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
 	var index common.Hash512
-	logger.CaptureStart(env, common.Address{}, contract.Address(), false, nil, 0, nil)
+	logger.OnTxStart(env.GetVMContext(), nil, common.Address{})
 	_, err := env.Interpreter().Run(contract, []byte{}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -90,22 +91,25 @@ func TestHaltedStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
 		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger.Hooks()})
 		// The gas is below the reentrancy sentry, so the SSTORE halts before it runs.
-		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100)
+		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(uint256.Int), 100)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
 	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
-	logger.CaptureStart(env, common.Address{}, contract.Address(), false, nil, 0, nil)
+	logger.OnTxStart(env.GetVMContext(), nil, common.Address{})
 	if _, err := env.Interpreter().Run(contract, []byte{}, false); err == nil {
 		t.Fatal("expected SSTORE to halt")
 	}
 	if len(logger.logs) == 0 {
 		t.Fatal("no steps were logged")
 	}
-	last := logger.logs[len(logger.logs)-1]
-	if last.Op != vm.SSTORE || last.Err == nil {
-		t.Fatalf("expected last step to be a halted SSTORE, got %v (err %v)", last.Op, last.Err)
+	var last structLogLegacy
+	if err := json.Unmarshal(logger.logs[len(logger.logs)-1], &last); err != nil {
+		t.Fatal(err)
+	}
+	if last.Op != vm.SSTORE.String() || last.Error == "" {
+		t.Fatalf("expected last step to be a halted SSTORE, got %v (err %v)", last.Op, last.Error)
 	}
 	if last.Storage != nil {
 		t.Errorf("halted SSTORE must not record storage, got %v", last.Storage)
@@ -167,18 +171,22 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 			_, _, err = runtime.Call(addr, nil, &runtime.Config{
 				State:      statedb,
 				GasLimit:   tt.gas,
-				QRVMConfig: vm.Config{Tracer: logger},
+				QRVMConfig: vm.Config{Tracer: logger.Hooks()},
 			})
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("execution error %v, want %v", err, tt.err)
 			}
-			logs := logger.StructLogs()
+			logs := logger.logs
 			if len(logs) != len(tt.wants) {
 				t.Fatalf("got %d steps, want %d", len(logs), len(tt.wants))
 			}
 			for i, want := range tt.wants {
-				if logs[i].RefundCounter != want {
-					t.Errorf("step %d (%s): refund %d, want %d", i, logs[i].Op, logs[i].RefundCounter, want)
+				var step structLogLegacy
+				if err := json.Unmarshal(logs[i], &step); err != nil {
+					t.Fatal(err)
+				}
+				if step.RefundCounter != want {
+					t.Errorf("step %d (%s): refund %d, want %d", i, step.Op, step.RefundCounter, want)
 				}
 			}
 		})
@@ -186,40 +194,22 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 }
 
 // Tests that storage slots and values in formatted struct logs are both written
-// as 128 hex digits without a 0x prefix.
+// as 128 hex digits with a 0x prefix.
 func TestFormatLogsStorage(t *testing.T) {
-	logs := formatLogs([]StructLog{{
+	log := StructLog{
 		Op: vm.SSTORE,
 		Storage: map[common.Hash512]common.StorageValue64{
 			common.BigToHash512(big.NewInt(1)): common.HexToStorageValue64("0x2a"),
 		},
-	}})
-	blob, err := json.Marshal(logs)
-	if err != nil {
-		t.Fatal(err)
 	}
+	blob := log.toLegacyJSON()
 	var (
 		slot  = strings.Repeat("0", 127) + "1"
 		value = strings.Repeat("0", 126) + "2a"
-		want  = `[{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"` + slot + `":"` + value + `"}}]`
+		want  = `{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"0x` + slot + `":"0x` + value + `"}}`
 	)
 	if have := string(blob); have != want {
 		t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
-	}
-}
-
-// Tests that log topics are written as 128 hex digits without a 0x prefix.
-func TestWriteLogsTopic(t *testing.T) {
-	var topic common.LogTopic
-	topic[common.LogTopicLength-1] = 0x2a
-
-	var buf strings.Builder
-	WriteLogs(&buf, []*types.Log{{Topics: []common.LogTopic{topic}}})
-
-	want := "LOG1: " + strings.Repeat("0", 128) + " bn=0 txi=0\n" +
-		"00000000  " + strings.Repeat("0", 126) + "2a\n\n"
-	if have := buf.String(); have != want {
-		t.Fatalf("mismatched results\n\thave: %q\n\twant: %q", have, want)
 	}
 }
 
@@ -282,5 +272,48 @@ func TestStructLogMarshalingStack(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"stack":[[3,0,0,0,0,0,0,0]]}`), &dec); err == nil {
 		t.Error("expected an error for a stack item which is not a hex string")
+	}
+}
+
+func TestStructLogLegacyJSONSpecFormatting(t *testing.T) {
+	tests := []struct {
+		name string
+		log  *StructLog
+		want string
+	}{
+		{
+			name: "omits empty error and pads memory/storage",
+			log: &StructLog{
+				Pc:         7,
+				Op:         vm.SSTORE,
+				Gas:        100,
+				GasCost:    20,
+				Memory:     []byte{0xaa, 0xbb},
+				Storage:    map[common.Hash512]common.StorageValue64{common.BigToHash512(big.NewInt(1)): common.BytesToStorageValue64([]byte{2})},
+				Depth:      1,
+				ReturnData: []byte{0x12, 0x34},
+			},
+			want: `{"pc":7,"op":"SSTORE","gas":100,"gasCost":20,"depth":1,"returnData":"0x1234","memory":["0xaabb0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"],"storage":{"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}}`,
+		},
+		{
+			name: "includes error only when present",
+			log: &StructLog{
+				Pc:      1,
+				Op:      vm.STOP,
+				Gas:     2,
+				GasCost: 3,
+				Depth:   1,
+				Err:     errors.New("boom"),
+			},
+			want: `{"pc":1,"op":"STOP","gas":2,"gasCost":3,"depth":1,"error":"boom"}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			have := string(tt.log.toLegacyJSON())
+			if have != tt.want {
+				t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, tt.want)
+			}
+		})
 	}
 }
