@@ -24,6 +24,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/tracers"
@@ -37,7 +38,7 @@ import (
 //
 // flatCallTracer's GetResult short-circuits on an empty top-level call frame
 // before loading the reason. For the call tracers the test starts a top-level
-// call via CaptureStart so GetResult reaches the reason.Load() path where the
+// call via OnEnter so GetResult reaches the reason.Load() path where the
 // race can be observed under -race.
 func TestTracerStopRace(t *testing.T) {
 	type setup struct {
@@ -52,7 +53,7 @@ func TestTracerStopRace(t *testing.T) {
 	}
 	for _, s := range cases {
 		t.Run(s.name, func(t *testing.T) {
-			tr, err := tracers.DefaultDirectory.New(s.name, &tracers.Context{}, nil)
+			tr, err := tracers.DefaultDirectory.New(s.name, &tracers.Context{}, nil, params.MainnetChainConfig)
 			require.NoError(t, err)
 
 			if s.needsFrame {
@@ -65,8 +66,8 @@ func TestTracerStopRace(t *testing.T) {
 					params.MainnetChainConfig,
 					vm.Config{},
 				)
-				tr.CaptureTxStart(0)
-				tr.CaptureStart(env, common.Address{}, common.Address{}, false, nil, 0, big.NewInt(0))
+				tr.OnTxStart(env.GetVMContext(), types.NewTx(&types.DynamicFeeTx{}), common.Address{})
+				tr.OnEnter(0, byte(vm.CALL), common.Address{}, common.Address{}, nil, 0, big.NewInt(0))
 			}
 
 			stopErr := errors.New("execution timeout")
