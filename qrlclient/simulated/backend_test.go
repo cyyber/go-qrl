@@ -27,7 +27,6 @@ import (
 
 	"github.com/theQRL/go-qrl/accounts/abi/bind"
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/testutil"
@@ -45,7 +44,7 @@ var (
 
 func simTestBackend(testAddr common.Address) *Backend {
 	return NewBackend(
-		core.GenesisAlloc{
+		types.GenesisAlloc{
 			testAddr: {Balance: big.NewInt(10000000000000000)},
 		},
 	)
@@ -73,7 +72,7 @@ func newTx(sim *Backend, w wallet.Wallet, nonce uint64) (*types.Transaction, err
 }
 
 func TestNewBackend(t *testing.T) {
-	sim := NewBackend(core.GenesisAlloc{})
+	sim := NewBackend(types.GenesisAlloc{})
 	defer sim.Close()
 
 	client := sim.Client()
@@ -96,7 +95,7 @@ func TestNewBackend(t *testing.T) {
 }
 
 func TestAdjustTime(t *testing.T) {
-	sim := NewBackend(core.GenesisAlloc{})
+	sim := NewBackend(types.GenesisAlloc{})
 	defer sim.Close()
 
 	client := sim.Client()
@@ -308,7 +307,7 @@ func TestAdjustTimeAfterFork(t *testing.T) {
 }
 
 func createAndCloseSimBackend() {
-	genesisData := core.GenesisAlloc{}
+	genesisData := types.GenesisAlloc{}
 	simulatedBackend := NewBackend(genesisData)
 	defer simulatedBackend.Close()
 }
