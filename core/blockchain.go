@@ -1494,7 +1494,6 @@ func (bc *BlockChain) writeBlockAndSetHead(block *types.Block, receipts []*types
 			return NonStatTy, err
 		}
 	}
-	status = CanonStatTy
 
 	// Set new head.
 	bc.writeHeadBlock(block)
@@ -1518,8 +1517,7 @@ func (bc *BlockChain) writeBlockAndSetHead(block *types.Block, receipts []*types
 	if emitHeadEvent {
 		bc.chainHeadFeed.Send(ChainHeadEvent{Block: block})
 	}
-
-	return status, nil
+	return CanonStatTy, nil
 }
 
 // InsertChain attempts to insert the given batch of blocks in to the canonical
@@ -1610,11 +1608,8 @@ func (bc *BlockChain) insertChain(chain types.Blocks, setHead bool) (int, error)
 		//   2. The block is stored as a sidechain, and is lying about it's stateroot, and passes a stateroot
 		//      from the canonical chain, which has not been verified.
 		// Skip all known blocks that are behind us.
-		var current = bc.CurrentBlock()
+		current := bc.CurrentBlock()
 		for block != nil && bc.skipBlock(err, it) {
-			// In qrl PoS the forker always returns true for reorg decision (blindly trusting
-			// the external consensus engine), but in order to prevent the unnecessary
-			// reorgs when importing known blocks, the special case is handled here.
 			if block.NumberU64() > current.Number.Uint64() || bc.GetCanonicalHash(block.NumberU64()) != block.Hash() {
 				break
 			}
