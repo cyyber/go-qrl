@@ -17,9 +17,9 @@
 package vm
 
 import (
-	"math/big"
-
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 )
 
@@ -27,16 +27,18 @@ import (
 type StateDB interface {
 	CreateAccount(common.Address)
 
-	SubBalance(common.Address, *big.Int)
-	AddBalance(common.Address, *big.Int)
-	GetBalance(common.Address) *big.Int
+	SubBalance(common.Address, *uint256.Int, tracing.BalanceChangeReason) uint256.Int
+	AddBalance(common.Address, *uint256.Int, tracing.BalanceChangeReason) uint256.Int
+	GetBalance(common.Address) *uint256.Int
 
 	GetNonce(common.Address) uint64
-	SetNonce(common.Address, uint64)
+	SetNonce(common.Address, uint64, tracing.NonceChangeReason)
 
 	GetCodeHash(common.Address) common.Hash512
 	GetCode(common.Address) []byte
-	SetCode(common.Address, []byte)
+
+	// SetCode sets the new code for the address, and returns the previous code, if any.
+	SetCode(common.Address, []byte, tracing.CodeChangeReason) []byte
 	GetCodeSize(common.Address) int
 
 	AddRefund(uint64)
@@ -45,7 +47,7 @@ type StateDB interface {
 
 	GetCommittedState(common.Address, common.Hash512) common.StorageValue64
 	GetState(common.Address, common.Hash512) common.StorageValue64
-	SetState(common.Address, common.Hash512, common.StorageValue64)
+	SetState(common.Address, common.Hash512, common.StorageValue64) common.StorageValue64
 
 	GetTransientState(addr common.Address, key common.Hash512) common.StorageValue64
 	SetTransientState(addr common.Address, key common.Hash512, value common.StorageValue64)
@@ -71,4 +73,7 @@ type StateDB interface {
 
 	AddLog(*types.Log)
 	AddPreimage(common.Hash512, []byte)
+
+	// Finalise must be invoked at the end of a transaction
+	Finalise(bool)
 }
