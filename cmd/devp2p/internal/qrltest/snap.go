@@ -18,6 +18,8 @@ package qrltest
 
 import (
 	"bytes"
+	"crypto/sha3"
+
 	"errors"
 	"fmt"
 	"math/big"
@@ -27,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/internal/utesting"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
 	"github.com/theQRL/go-qrl/rlp"
@@ -89,8 +90,8 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x4abd52300886e165267aa1dc36a0c6917e214737be2405b349b9007257418934a17530efad22d0265a697d2658d18e13c72ebc70d871ca8d70c5f8e37d325db5"),
-			desc:         "In this test, we request the entire state range with a response limit large enough to return it all.",
+			expLast:      common.HexToHash512("0x3ce5169ff76f1f6b1f4298ba9b35eb56dffd6643f618dae5411e856cfb080e23e282ca9ef074bd157daa0625f0d0f912d58675b50d2b69beb270e654b2fcbbae"),
+			desc:         "In this test, we request the entire state range with a response limit of 4000 bytes.",
 		},
 		{
 			nBytes:       3000,
@@ -99,7 +100,7 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 			limitHash:    ffHash,
 			expAccounts:  44,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x3c9578e1b74aae836736ab16b7ef57a513f2864b332fe55bd4d49dccdcd21ee30caa6a3210bd1cfb47100fdfa8b1a32230f606105123194b8b2a49efd00dc632"),
+			expLast:      common.HexToHash512("0x27e2a8f2a7d8ffbca6e657721bbe961c4ab59ec52a29403ca83c647d1c8b69a1c941d0863f9861fc4f7f229d7134e7081e8c714d7227719957e658dbaa386419"),
 			desc:         "In this test, we request the entire state range, but limit the response to 3000 bytes.",
 		},
 		{
@@ -109,7 +110,7 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 			limitHash:    ffHash,
 			expAccounts:  29,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x23d813124fcb0237643f7c0297fafea86a088c19c5b658c7e0ea39ae713a16ae9b8868e3fb0c63eca6d2c4be23dbb2dfede13662fb2e52bd108382cec99a4a54"),
+			expLast:      common.HexToHash512("0x1dc19fb767206238c59f9074d0235b3a3d8da30cea3fcd5199dda0fa9a350ad073387d75256c392268060165031e80e96887647cc63ae91d618f0cac162a892d"),
 			desc:         "In this test, we request the entire state range, but limit the response to 2000 bytes.",
 		},
 		{
@@ -180,7 +181,7 @@ The server should return the first available account.`,
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x4abd52300886e165267aa1dc36a0c6917e214737be2405b349b9007257418934a17530efad22d0265a697d2658d18e13c72ebc70d871ca8d70c5f8e37d325db5"),
+			expLast:      common.HexToHash512("0x3ce5169ff76f1f6b1f4298ba9b35eb56dffd6643f618dae5411e856cfb080e23e282ca9ef074bd157daa0625f0d0f912d58675b50d2b69beb270e654b2fcbbae"),
 			desc: `In this test, startingHash is exactly the first available account key.
 The server should return the first available account of the state as the first item.`,
 		},
@@ -191,7 +192,7 @@ The server should return the first available account of the state as the first i
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     secondKey,
-			expLast:      common.HexToHash512("0x4ae324b32832f084b208013f149e8ac812a5bb8b6985f8cb70dca1ccd457d288d6ad38f15d8cff474d3028e012d93977b0b0e03b4734847134bce0c8163b5ec9"),
+			expLast:      common.HexToHash512("0x3d52a5ef4b7b5e5f18726ceb750cadad1778d8e5ed22dba8f62c04f5d77439e5dd186b1c633b34e703570031998a9e159f288d41f771b6fb16031fca4f241100"),
 			desc: `In this test, startingHash is after the first available key.
 The server should return the second account of the state as the first item.`,
 		},
@@ -229,7 +230,7 @@ server to return no data because genesis is older than 127 blocks.`,
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x4abd52300886e165267aa1dc36a0c6917e214737be2405b349b9007257418934a17530efad22d0265a697d2658d18e13c72ebc70d871ca8d70c5f8e37d325db5"),
+			expLast:      common.HexToHash512("0x3ce5169ff76f1f6b1f4298ba9b35eb56dffd6643f618dae5411e856cfb080e23e282ca9ef074bd157daa0625f0d0f912d58675b50d2b69beb270e654b2fcbbae"),
 			desc: `This test requests data at a state root that is 127 blocks old.
 We expect the server to have this state available.`,
 		},
@@ -341,21 +342,21 @@ func (s *Suite) TestSnapGetStorageRanges(t *utesting.T) {
 	// These are the storage slots of the test account, encoded as snap response data.
 	acctSlots := []*snap.StorageData{
 		{
-			Hash: common.HexToHash512("0x313afc48e961fe7c11204f3e10097ce9e53b17998614717ab19066874b400d5785b42327ba0eaed7336b06c7e36a472d9186bd86c90edd87a910c739d421b60e"),
+			Hash: common.HexToHash512("0x021a2abd75eeaa01fd53e0d5d7a14f0cd8e57b0492fe08034008f84ec4590a4bd0336d51b037514750828ba13568a8b7b13a909eaf03c70149a8daee44c40242"),
 			Body: []byte{0x02},
 		},
 		{
-			Hash: common.HexToHash512("0xb276f8677640ebc33e88fe4ac47a0ded6cdc363161827944e282795ba5121eea37c5682063abfa12bcf036e79bae4d926bf922da294a6a55e4f668f25a6fb801"),
+			Hash: common.HexToHash512("0x81e60a075e55aa07a9af8ae072d5ad753e043ce9f98895dafde283452993f6ad6eeba66bf36a9e03409110960a038ddb9b6dc6a450d7b3ecf1c199dd4e8cf80b"),
 			Body: []byte{0x03},
 		},
 		{
-			Hash: common.HexToHash512("0xf9f9eb9ec7d3702a99c3fc3b833198efecb2b9a79b8767a5be54677c7d792b475c53b915275dd885297f70c1b2786ecfdef744fe4f467412cf13578bdfcf2253"),
+			Hash: common.HexToHash512("0xc4e5a222482394409b18d055d510b1f12b67f9367c5c57a913404004d18c3403e024262c5b315450058fb5fa7c76fe01085ee1d8d325b6aa48ddfa01c66643b6"),
 			Body: []byte{0x01},
 		},
 	}
 
 	tests := []stRangesTest{
-		// The test account has three slots, ordered by Keccak-512 of each 64-byte key.
+		// The test account has three slots, ordered by SHA3-512 of each 64-byte key.
 
 		{ // [:] -> [slot1, slot2, slot3]
 			desc: `This request has a range of 00..ff.
@@ -373,7 +374,7 @@ The server should return all storage slots of the test account.`,
 The server should return all storage slots of the test account.`,
 			root:     blockroot,
 			accounts: []common.Hash512{acctHash},
-			origin:   common.FromHex("0x313afc48e961fe7c11204f3e10097ce9e53b17998614717ab19066874b400d5785b42327ba0eaed7336b06c7e36a472d9186bd86c90edd87a910c739d421b60e"),
+			origin:   acctSlots[0].Hash[:],
 			limit:    ffHash[:],
 			nBytes:   1000,
 			expSlots: [][]*snap.StorageData{acctSlots},
@@ -384,7 +385,7 @@ The server should return all storage slots of the test account.`,
 The server should return the remaining two slots of the test account.`,
 			root:     blockroot,
 			accounts: []common.Hash512{acctHash},
-			origin:   common.FromHex("0x313afc48e961fe7c11204f3e10097ce9e53b17998614717ab19066874b400d5785b42327ba0eaed7336b06c7e36a472d9186bd86c90edd87a910c739d421b60f"),
+			origin:   hashAdd(acctSlots[0].Hash, 1).Bytes(),
 			limit:    ffHash[:],
 			nBytes:   500,
 			expSlots: [][]*snap.StorageData{acctSlots[1:]},
@@ -394,8 +395,8 @@ The server should return the remaining two slots of the test account.`,
 			desc:     `This test requests a range which is exactly the first and second available key.`,
 			root:     blockroot,
 			accounts: []common.Hash512{acctHash},
-			origin:   common.FromHex("0x313afc48e961fe7c11204f3e10097ce9e53b17998614717ab19066874b400d5785b42327ba0eaed7336b06c7e36a472d9186bd86c90edd87a910c739d421b60e"),
-			limit:    common.FromHex("0xb276f8677640ebc33e88fe4ac47a0ded6cdc363161827944e282795ba5121eea37c5682063abfa12bcf036e79bae4d926bf922da294a6a55e4f668f25a6fb801"),
+			origin:   acctSlots[0].Hash[:],
+			limit:    acctSlots[1].Hash[:],
 			nBytes:   500,
 			expSlots: [][]*snap.StorageData{acctSlots[:2]},
 		},
@@ -405,8 +406,8 @@ The server should return the remaining two slots of the test account.`,
 of the test account. The server should return slots [2,3] (i.e. the 'next available' needs to be returned).`,
 			root:     blockroot,
 			accounts: []common.Hash512{acctHash},
-			origin:   common.FromHex("0x313afc48e961fe7c11204f3e10097ce9e53b17998614717ab19066874b400d5785b42327ba0eaed7336b06c7e36a472d9186bd86c90edd87a910c739d421b60f"),
-			limit:    common.FromHex("0xb276f8677640ebc33e88fe4ac47a0ded6cdc363161827944e282795ba5121eea37c5682063abfa12bcf036e79bae4d926bf922da294a6a55e4f668f25a6fb802"),
+			origin:   hashAdd(acctSlots[0].Hash, 1).Bytes(),
+			limit:    hashAdd(acctSlots[1].Hash, 1).Bytes(),
 			nBytes:   500,
 			expSlots: [][]*snap.StorageData{acctSlots[1:]},
 		},
@@ -587,13 +588,14 @@ func (s *Suite) TestSnapTrieNodes(t *utesting.T) {
 	for i := 1; i <= 2*common.Hash512Length+1; i++ {
 		accPaths = append(accPaths, makeSnapPath(key, i))
 	}
-	// Independent trie fixture: branch at depth one, leaf at depth two.
+	// The first key begins with 012. Its trie path branches at 0 and 01, then reaches the leaf at 012.
 	accountNodes := make([]common.Hash512, len(accPaths))
 	for i := range accountNodes {
 		accountNodes[i] = empty
 	}
-	accountNodes[0] = common.HexToHash512("0xc983590ad0942cdc3331073564190391516924b425440c82f0f077074fd4ec89041c2e608d25601c6d2b765dd0f02fbbfea09c10ef6e8ae620cb5d66b5495f9f")
-	accountNodes[1] = common.HexToHash512("0x5391ed112d26dfc7cec5243b9d26f02fa182697455e5033432a1c32fce310edb39b3fd9b42e45f67c993dd01a4ac949016324a5622ae2bba8c9a7f510c486455")
+	accountNodes[0] = common.HexToHash512("0x4456141cb5d56fe85a5885ed96c0f8196d362d082120ae72f40c3ca90577e5c1b0826017220ff371d43eda60d3dfaf52bbee323b90b93eab71097ec210b00533")
+	accountNodes[1] = common.HexToHash512("0xde3e57111847967a0c3f27303a75e7faaa458321e3dcbc94b5b852c756ca89c11af0ed43877fde8435fa7c597967e46c3367ea97bb4800e69d463c0b766568e1")
+	accountNodes[2] = common.HexToHash512("0x1f86904c2114919773ccba7960b84d3ea403e830ab5d7debebb27573f641dd9abc7969fe3f10800191742e42ad453eac735c7c27f9389e55a1c9716b84add528")
 
 	tests := []trieNodesTest{
 		{
@@ -629,7 +631,7 @@ The server should reject the request.`,
 		},
 
 		{ // nonsensically long path
-			desc: `In this test, we request a very long trie node path. The server should respond with an empty node (keccak512("")).`,
+			desc: `In this test, we request a very long trie node path. The server should respond with an empty node (sha3-512("")).`,
 			root: s.chain.Head().Root(),
 			paths: []snap.TrieNodePathSet{
 				{[]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8,
@@ -652,12 +654,12 @@ The server should reject the request.`,
 			desc: `In this test, we request some known accounts in state. The requested paths are NOT in key order.`,
 			root: s.chain.Head().Root(),
 			paths: []snap.TrieNodePathSet{
-				accPaths[10], accPaths[1], accPaths[0],
+				accPaths[10], accPaths[2], accPaths[1], accPaths[0],
 			},
 			nBytes: 5000,
 			// As with the previous test, this result depends on the whole tree and will have to
 			// be updated when the test chain is changed.
-			expHashes: []common.Hash512{accountNodes[10], accountNodes[1], accountNodes[0]},
+			expHashes: []common.Hash512{accountNodes[10], accountNodes[2], accountNodes[1], accountNodes[0]},
 		},
 
 		// Storage tests.
@@ -674,7 +676,7 @@ The server should reject the request.`,
 			},
 			nBytes: 5000,
 			expHashes: []common.Hash512{
-				common.HexToHash512("0xa897b7b07ba03e75a1bc4d6866edbe9e383589df8720b9a61d42d4e17357d4ba2fa4b5be922d0c8033f3ad59af456d7867db5717f97168be2863c956397d51e4"),
+				common.HexToHash512("0x679df29a9f81e89171f950c5d4daacb6366f52ed51a4a7b08cf5ecf71b5fdff33a423722bf3ab262238e04c1dd6e27f4dacb6feef41dd9d659bb64a11771c70c"),
 			},
 		},
 
@@ -685,13 +687,13 @@ The server should reject the request.`,
 				{
 					storageAcctHash[:],
 					[]byte{0},
-					[]byte{0x1b},
+					[]byte{0x18},
 				},
 			},
 			nBytes: 5000,
 			expHashes: []common.Hash512{
-				common.HexToHash512("0xa897b7b07ba03e75a1bc4d6866edbe9e383589df8720b9a61d42d4e17357d4ba2fa4b5be922d0c8033f3ad59af456d7867db5717f97168be2863c956397d51e4"),
-				common.HexToHash512("0x793da802cc0f195ce6cf0dbcaa61178ffea1cf9229c8b9865a687b02f81737f7e05aa8071548bf2a6064df6cf963efef0c5a5c993d899b703e711e52d3e7a459"),
+				common.HexToHash512("0x679df29a9f81e89171f950c5d4daacb6366f52ed51a4a7b08cf5ecf71b5fdff33a423722bf3ab262238e04c1dd6e27f4dacb6feef41dd9d659bb64a11771c70c"),
+				common.HexToHash512("0x8273e2d53e20480e24bf1d588a2b379de72e3b7224c196895eb43cb0d5488dad19288295447a590b9d385d9d58530ceac582a18d80b4f78b1d1c0889757213f0"),
 			},
 		},
 	}
@@ -715,7 +717,9 @@ The server should reject the request.`,
 
 func makeSnapPath(key []byte, length int) snap.TrieNodePathSet {
 	hex := keybytesToHex(key)[:length]
-	hex[len(hex)-1] = 0 // remove term flag
+	if hasTerm(hex) {
+		hex[len(hex)-1] = 0 // Probe beyond the key without a terminator flag.
+	}
 	hKey := hexToCompact(hex)
 	return snap.TrieNodePathSet{hKey}
 }
@@ -879,7 +883,7 @@ func (s *Suite) snapGetByteCodes(t *utesting.T, tc *byteCodesTest) error {
 	// that the serving node is missing
 	var (
 		bytecodes = res.Codes
-		hasher    = crypto.NewKeccak512State()
+		hasher    = sha3.New512()
 		hash      = make([]byte, common.Hash512Length)
 		codes     = make([][]byte, len(req.Hashes))
 	)
@@ -888,7 +892,7 @@ func (s *Suite) snapGetByteCodes(t *utesting.T, tc *byteCodesTest) error {
 		// Find the next hash that we've been served, leaving misses with nils
 		hasher.Reset()
 		hasher.Write(bytecodes[i])
-		hasher.Read(hash)
+		hasher.Sum(hash[:0])
 
 		for j < len(req.Hashes) && !bytes.Equal(hash, req.Hashes[j][:]) {
 			j++
@@ -942,7 +946,7 @@ func (s *Suite) snapGetTrieNodes(t *utesting.T, tc *trieNodesTest) error {
 
 	// Cross reference the requested trienodes with the response to find gaps
 	// that the serving node is missing
-	hasher := crypto.NewKeccak512State()
+	hasher := sha3.New512()
 	hash := make([]byte, common.Hash512Length)
 	trienodes := res.Nodes
 	if got, want := len(trienodes), len(tc.expHashes); got != want {
@@ -951,7 +955,7 @@ func (s *Suite) snapGetTrieNodes(t *utesting.T, tc *trieNodesTest) error {
 	for i, trienode := range trienodes {
 		hasher.Reset()
 		hasher.Write(trienode)
-		hasher.Read(hash)
+		hasher.Sum(hash[:0])
 		if got, want := hash, tc.expHashes[i]; !bytes.Equal(got, want[:]) {
 			t.Logf("  hash %d wrong, got %#x, want %#x\n", i, got, want)
 			err = fmt.Errorf("hash %d wrong, got %#x, want %#x", i, got, want)

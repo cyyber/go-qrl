@@ -158,7 +158,7 @@ func (b *nodebuffer) revert(db qrldb.KeyValueReader, nodes map[common.Hash512]ma
 				if nhash == n.Hash {
 					continue
 				}
-				panic(fmt.Sprintf("non-existent node (%x %v) blob: %v", owner, path, crypto.Keccak512Hash(n.Blob).Hex()))
+				panic(fmt.Sprintf("non-existent node (%x %v) blob: %v", owner, path, crypto.SHA3_512Hash(n.Blob).Hex()))
 			}
 			current[path] = n
 			delta += int64(len(n.Blob)) - int64(len(orig.Blob))

@@ -56,7 +56,7 @@ func TestBloom(t *testing.T) {
 
 // TestBloomExtensively does some more thorough tests
 func TestBloomExtensively(t *testing.T) {
-	var exp = common.HexToHash512("6bfad8c0e8a17ea5847b611b0140ba603e8d9b0c0efcb3ab8a7a8f06aa3aa97cebae297035ad1261ff7e1bc4738debe8899c1f44b6f694a83a10fafcbe8e5ae0")
+	var exp = common.HexToHash512("db0356ac8f78b99bc2cbcab9069cd150115b2ea8621c7fb8f03920d1bb2f1b33997644a12e186e80e0c2bc1a1bce86f01bb0b66d81a84077b292c14de88c40a5")
 	var b Bloom
 	// Add 100 "random" things
 	for i := range 100 {
@@ -64,13 +64,13 @@ func TestBloomExtensively(t *testing.T) {
 		b.Add([]byte(data))
 		//b.Add(new(big.Int).SetBytes([]byte(data)))
 	}
-	got := crypto.Keccak512Hash(b.Bytes())
+	got := crypto.SHA3_512Hash(b.Bytes())
 	if got != exp {
 		t.Errorf("Got %x, exp %x", got, exp)
 	}
 	var b2 Bloom
 	b2.SetBytes(b.Bytes())
-	got2 := crypto.Keccak512Hash(b2.Bytes())
+	got2 := crypto.SHA3_512Hash(b2.Bytes())
 	if got != got2 {
 		t.Errorf("Got %x, exp %x", got, got2)
 	}
@@ -133,14 +133,14 @@ func BenchmarkCreateBloom(b *testing.B) {
 	for i := 0; i < 200; i += 2 {
 		copy(rLarge[i:], rSmall)
 	}
-	exp := common.HexToHash512("f1f955414b05270c5b2a2909f5ec8c955a83170bea06a12796f60ed45905f2e49f8feb2dc2ce9130174aa9e7b828b952f619db4d836fe802aa3b900ea34982bd")
+	exp := common.HexToHash512("bff2d7cdcc5a4448a248a64f7408691167e46f1f560dc21a7dd9c1cfe4419b030fd72a9358d790a1c7509b20470d2d622770f3fd4ffc643c5d3bc7791a1396a1")
 	b.Run("small", func(b *testing.B) {
 		b.ReportAllocs()
 		var bl Bloom
 		for b.Loop() {
 			bl = CreateBloom(rSmall)
 		}
-		got := crypto.Keccak512Hash(bl.Bytes())
+		got := crypto.SHA3_512Hash(bl.Bytes())
 		if got != exp {
 			b.Errorf("Got %x, exp %x", got, exp)
 		}
@@ -151,7 +151,7 @@ func BenchmarkCreateBloom(b *testing.B) {
 		for b.Loop() {
 			bl = CreateBloom(rLarge)
 		}
-		got := crypto.Keccak512Hash(bl.Bytes())
+		got := crypto.SHA3_512Hash(bl.Bytes())
 		if got != exp {
 			b.Errorf("Got %x, exp %x", got, exp)
 		}

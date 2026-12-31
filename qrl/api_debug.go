@@ -234,7 +234,7 @@ func storageRangeAt(statedb *state.StateDB, root common.Hash512, address common.
 	if storageRoot == types.EmptyRootHash || storageRoot == (common.Hash512{}) {
 		return StorageRangeResult{}, nil // empty storage
 	}
-	id := trie.StorageTrieID(root, crypto.Keccak512Hash(address.Bytes()), storageRoot)
+	id := trie.StorageTrieID(root, crypto.SHA3_512Hash(address.Bytes()), storageRoot)
 	tr, err := trie.NewStateTrie(id, statedb.Database().TrieDB())
 	if err != nil {
 		return StorageRangeResult{}, err

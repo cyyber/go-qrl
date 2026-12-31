@@ -340,7 +340,7 @@ type codeAndHash struct {
 
 func (c *codeAndHash) Hash() common.Hash512 {
 	if c.hash == (common.Hash512{}) {
-		c.hash = crypto.Keccak512Hash(c.code)
+		c.hash = crypto.SHA3_512Hash(c.code)
 	}
 	return c.hash
 }
@@ -439,7 +439,7 @@ func (qrvm *QRVM) Create(caller ContractRef, code []byte, gas uint64, value *big
 
 // Create2 creates a new contract using code as deployment code.
 //
-// CreateAddress2 derives the address from the caller, salt and Keccak-512
+// CreateAddress2 derives the address from the caller, salt and SHA3-512
 // digest of the init code using the QRL address domain.
 func (qrvm *QRVM) Create2(caller ContractRef, code []byte, gas uint64, endowment *big.Int, salt *uint512.Int) (ret []byte, contractAddr common.Address, leftOverGas uint64, err error) {
 	codeAndHash := &codeAndHash{code: code}

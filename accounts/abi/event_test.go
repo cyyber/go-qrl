@@ -93,8 +93,8 @@ func TestEventId(t *testing.T) {
 			{ "type" : "event", "name" : "Check", "inputs": [{ "name" : "t", "type": "address" }, { "name": "b", "type": "uint256" }] }
 			]`,
 			expectations: map[string]common.Hash512{
-				"Balance": crypto.Keccak512Hash([]byte("Balance(uint256)")),
-				"Check":   crypto.Keccak512Hash([]byte("Check(address,uint256)")),
+				"Balance": crypto.SHA3_512Hash([]byte("Balance(uint256)")),
+				"Check":   crypto.SHA3_512Hash([]byte("Check(address,uint256)")),
 			},
 		},
 	}

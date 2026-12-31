@@ -273,7 +273,7 @@ func IsLegacyTrieNode(key []byte, val []byte) bool {
 	if len(key) != common.Hash512Length {
 		return false
 	}
-	return bytes.Equal(key, crypto.Keccak512(val))
+	return bytes.Equal(key, crypto.SHA3_512(val))
 }
 
 // ResolveAccountTrieNodeKey reports whether a provided database entry is an

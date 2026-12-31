@@ -17,19 +17,17 @@
 package trie
 
 import (
+	"crypto/sha3"
 	"sync"
 
 	"github.com/theQRL/go-qrl/common"
-
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
 // hasher is a type used for the trie Hash operation. A hasher has some
 // internal preallocated temp space
 type hasher struct {
-	sha      crypto.KeccakState
+	sha      *sha3.SHA3
 	tmp      []byte
 	encbuf   rlp.EncoderBuffer
 	parallel bool // Whether to use parallel threads when hashing
@@ -40,7 +38,7 @@ var hasherPool = sync.Pool{
 	New: func() any {
 		return &hasher{
 			tmp:    make([]byte, 0, 1100), // cap is as large as a full fullNode.
-			sha:    sha3.NewLegacyKeccak512().(crypto.KeccakState),
+			sha:    sha3.New512(),
 			encbuf: rlp.NewEncoderBuffer(nil),
 		}
 	},
@@ -187,7 +185,7 @@ func (h *hasher) hashData(data []byte) hashNode {
 	n := make(hashNode, common.Hash512Length)
 	h.sha.Reset()
 	h.sha.Write(data)
-	h.sha.Read(n)
+	h.sha.Sum(n[:0])
 	return n
 }
 

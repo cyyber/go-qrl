@@ -61,7 +61,7 @@ type headerMarshaling struct {
 	Hash     common.Hash512 `json:"hash"` // adds call to Hash() in MarshalJSON
 }
 
-// Hash returns the block hash of the header, which is simply the keccak512 hash of its
+// Hash returns the block hash of the header, which is simply the sha3-512 hash of its
 // RLP encoding.
 func (h *Header) Hash() common.Hash512 {
 	return rlpHash512(h)
@@ -297,7 +297,7 @@ func (b *Block) WithBody(body Body) *Block {
 	return block
 }
 
-// Hash returns the keccak512 hash of b's header.
+// Hash returns the sha3-512 hash of b's header.
 // The hash is computed on the first call and cached thereafter.
 func (b *Block) Hash() common.Hash512 {
 	if hash := b.hash.Load(); hash != nil {

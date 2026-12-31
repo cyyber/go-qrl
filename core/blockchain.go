@@ -112,7 +112,11 @@ const (
 	//   references, code hashes, block hashes and transaction hashes are 512
 	//   bits wide. The metadata structure of freezer tables carries a
 	//   'flushOffset'.
-	BlockChainVersion uint64 = 1
+	//
+	// - Version 2
+	//   SHA3-512 replaces legacy Keccak-512 for chain and state commitments.
+	//   The field widths are unchanged, but the database requires a fresh genesis.
+	BlockChainVersion uint64 = 2
 )
 
 // CacheConfig contains the configuration values for the trie database

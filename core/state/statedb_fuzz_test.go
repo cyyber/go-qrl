@@ -251,7 +251,7 @@ func (test *stateTest) run() bool {
 // - the slots transition is correct
 func (test *stateTest) verifyAccountCreation(next common.Hash512, db *triedb.Database, otr, ntr *trie.Trie, addr common.Address, slots map[common.Hash512][]byte) error {
 	// Verify account change
-	addrHash := crypto.Keccak512Hash(addr.Bytes())
+	addrHash := crypto.SHA3_512Hash(addr.Bytes())
 	oBlob, err := otr.Get(addrHash.Bytes())
 	if err != nil {
 		return err
@@ -302,7 +302,7 @@ func (test *stateTest) verifyAccountCreation(next common.Hash512, db *triedb.Dat
 // - the slots transition is correct
 func (test *stateTest) verifyAccountUpdate(next common.Hash512, db *triedb.Database, otr, ntr *trie.Trie, addr common.Address, origin []byte, slots map[common.Hash512][]byte) error {
 	// Verify account change
-	addrHash := crypto.Keccak512Hash(addr.Bytes())
+	addrHash := crypto.SHA3_512Hash(addr.Bytes())
 	oBlob, err := otr.Get(addrHash.Bytes())
 	if err != nil {
 		return err

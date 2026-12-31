@@ -374,7 +374,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 	if len(keys) > 0 {
 		var storageTrie state.Trie
 		if storageRoot != types.EmptyRootHash && storageRoot != (common.Hash512{}) {
-			id := trie.StorageTrieID(header.Root, crypto.Keccak512Hash(address.Bytes()), storageRoot)
+			id := trie.StorageTrieID(header.Root, crypto.SHA3_512Hash(address.Bytes()), storageRoot)
 			st, err := trie.NewStateTrie(id, statedb.Database().TrieDB())
 			if err != nil {
 				return nil, err
@@ -401,7 +401,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 				continue
 			}
 			var proof proofList
-			if err := storageTrie.Prove(crypto.Keccak512(key.Bytes()), &proof); err != nil {
+			if err := storageTrie.Prove(crypto.SHA3_512(key.Bytes()), &proof); err != nil {
 				return nil, err
 			}
 			value := (*hexutil.U512)(statedb.GetState(address, key).Big())
@@ -415,7 +415,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 		return nil, err
 	}
 	var accountProof proofList
-	if err := tr.Prove(crypto.Keccak512(address.Bytes()), &accountProof); err != nil {
+	if err := tr.Prove(crypto.SHA3_512(address.Bytes()), &accountProof); err != nil {
 		return nil, err
 	}
 	return &AccountResult{
@@ -1569,7 +1569,7 @@ func (s *TransactionAPI) SendRawTransaction(ctx context.Context, input hexutil.B
 }
 
 // Sign calculates an ML-DSA-87 signature for:
-// keccak512("\x19QRL Signed Message:\n" + len(message) + message).
+// sha3-512("\x19QRL Signed Message:\n" + len(message) + message).
 //
 // The account associated with addr must be unlocked.
 func (s *TransactionAPI) Sign(addr common.Address, data hexutil.Bytes) (hexutil.Bytes, error) {

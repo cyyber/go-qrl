@@ -24,10 +24,10 @@ package blocktest
 
 import (
 	"bytes"
+	"crypto/sha3"
 	"hash"
 
 	"github.com/theQRL/go-qrl/common"
-	"golang.org/x/crypto/sha3"
 )
 
 // testHasher is the helper tool for transaction/receipt list hashing.
@@ -39,7 +39,7 @@ type testHasher struct {
 
 // NewHasher returns a new testHasher instance.
 func NewHasher() *testHasher {
-	return &testHasher{hasher: sha3.NewLegacyKeccak512()}
+	return &testHasher{hasher: sha3.New512()}
 }
 
 // Reset resets the hash state.

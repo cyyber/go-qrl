@@ -99,8 +99,8 @@ var (
 	blockHash   = common.BytesToHash512([]byte{0x03, 0x14})
 	// contractAddr is CreateAddress(zeroSender, nonce=1) — derived from the
 	// first (unsigned) transaction in txs. Recomputed for 64-byte QRL
-	// addresses from the full Keccak-512 output.
-	contractAddr = common.BytesToAddress(common.FromHex("527695ddb29b7b441078ceb6da24bba83b71b3657ec892e32cabca55ec3760eb72f7786e44b162ca0b2ffa620f3a5aa297dd554dee4d7bf19e5ea420c0ae6ed9"))
+	// addresses from the full SHA3-512 output.
+	contractAddr = common.BytesToAddress(common.FromHex("d3d5ce96cac87e8584413ccbf79dacc816b7a7413f6720b602ffd070a69d10744241b6326e5fdb6686ad56f5a0c890944bc6880260d58e4feda124ac32d9f5a9"))
 
 	// Create the corresponding receipts
 	receipts = Receipts{

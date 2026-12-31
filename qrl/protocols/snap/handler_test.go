@@ -143,7 +143,7 @@ func TestServiceGetStorageRangesQueryLimits(t *testing.T) {
 	t.Parallel()
 
 	contractAddr := common.BytesToAddress([]byte{0x01, 0x02, 0x03})
-	accountHash := crypto.Keccak512Hash(contractAddr.Bytes())
+	accountHash := crypto.SHA3_512Hash(contractAddr.Bytes())
 	slotKey := common.Hash512{63: 0x01}
 	slotVal := common.StorageValue64{63: 0x42}
 

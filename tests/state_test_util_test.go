@@ -30,8 +30,8 @@ func TestStateLogsHash(t *testing.T) {
 		Topics:  []common.LogTopic{{2}},
 		Data:    []byte{3, 4},
 	}}
-	// Keccak-512(RLP([[address, [topic], data]])).
-	const digest = "3eff6e732794991b8a950f5bf909d75e66277f901f0c86d43605e9b864ce663d94c41baab1b48af768188a134c0ada1d4ddf407ededfb38ca2089e26d7d9ca8a"
+	// SHA3-512(RLP([[address, [topic], data]])).
+	const digest = "6f8cc24b60f2f7353042b3895c27e724b1bd221fc22c508cdd1f8a27a6c009f29eb214da13d37dfb07b26fe03c4451e45723bd656898f5c3cb244b242925edd1"
 	var post stPostState
 	if err := json.Unmarshal([]byte(`{"logs":"`+digest+`"}`), &post); err != nil {
 		t.Fatal(err)

@@ -186,14 +186,14 @@ const schema string = `
         hash: Bytes64!
         # Parent is the parent block of this block.
         parent: Block
-        # TransactionsRoot is the keccak512 hash of the root of the trie of transactions in this block.
+        # TransactionsRoot is the sha3-512 hash of the root of the trie of transactions in this block.
         transactionsRoot: Bytes64!
         # TransactionCount is the number of transactions in this block. if
         # transactions are not available for this block, this field will be null.
         transactionCount: Long
-        # StateRoot is the keccak512 hash of the state trie after this block was processed.
+        # StateRoot is the sha3-512 hash of the state trie after this block was processed.
         stateRoot: Bytes64!
-        # ReceiptsRoot is the keccak512 hash of the trie of transaction receipts in this block.
+        # ReceiptsRoot is the sha3-512 hash of the trie of transaction receipts in this block.
         receiptsRoot: Bytes64!
         # Miner is the account that mined this block.
         miner(block: Long): Account!

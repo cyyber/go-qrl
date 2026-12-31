@@ -149,7 +149,7 @@ type DynamicFeeTx struct {
 
 The `result` object is output after a transition is executed. It includes
 information about the post-transition environment. The `logsHash` field is the
-64-byte Keccak-512 digest of the RLP-encoded logs in execution order.
+64-byte SHA3-512 digest of the RLP-encoded logs in execution order.
 
 ```go
 type ExecutionResult struct {

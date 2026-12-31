@@ -43,7 +43,7 @@ import (
 func streamGenesisFixture() *Genesis {
 	storage := make(map[common.StorageKey]common.StorageValue64)
 	for i := 0; i < 2048; i++ {
-		key := crypto.Keccak512Hash([]byte(fmt.Sprint(i)))
+		key := crypto.SHA3_512Hash([]byte(fmt.Sprint(i)))
 		value := common.BytesToStorageValue64(key[:])
 		value[0] = 0xab // Verify all 512 bits are retained.
 		storage[key] = value
@@ -105,11 +105,11 @@ func TestStreamGenesisMatchesLegacy(t *testing.T) {
 			}
 			assertStreamedState(t, db, tdb, g)
 			address := common.Address{1}
-			if got := rawdb.ReadPreimage(db, crypto.Keccak512Hash(address[:])); !bytes.Equal(got, address[:]) {
+			if got := rawdb.ReadPreimage(db, crypto.SHA3_512Hash(address[:])); !bytes.Equal(got, address[:]) {
 				t.Fatal("missing account preimage")
 			}
 			for key, value := range g.Alloc[address].Storage {
-				if value != (common.StorageValue64{}) && !bytes.Equal(rawdb.ReadPreimage(db, crypto.Keccak512Hash(key[:])), key[:]) {
+				if value != (common.StorageValue64{}) && !bytes.Equal(rawdb.ReadPreimage(db, crypto.SHA3_512Hash(key[:])), key[:]) {
 					t.Fatal("missing storage preimage")
 				}
 			}

@@ -50,7 +50,7 @@ func parse(data []byte) {
 
 // Example
 // The call data of transfer(address,uint256): the first four bytes of the
-// Keccak-512 hash of that signature, then one 64-byte word per argument.
+// SHA3-512 hash of that signature, then one 64-byte word per argument.
 //
 //	./abidump c230b8c8 \
 //	  0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ea0e2dc7d65a50e77fc7e84bff3fd2a9e781ff5c \

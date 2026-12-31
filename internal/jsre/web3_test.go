@@ -16,9 +16,11 @@
 package jsre
 
 import (
+	"crypto/sha3"
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
@@ -107,21 +109,30 @@ func abiWordHex(value uint64) string {
 }
 
 func methodSelector(signature string) string {
-	return common.Bytes2Hex(crypto.Keccak512([]byte(signature))[:4])
+	return common.Bytes2Hex(crypto.SHA3_512([]byte(signature))[:4])
 }
 
-func TestEmbeddedWeb3Sha3Keccak512(t *testing.T) {
+func TestEmbeddedWeb3SHA3_512(t *testing.T) {
 	var got []string
 	runWeb3JSON(t, newEmbeddedWeb3(t), web3CallProvider, `
 JSON.stringify([
   web3.sha3("abc"),
   web3.sha3("0x616263", {encoding: "hex"}),
-  web3.sha3("0x", {encoding: "hex"})
+  web3.sha3("0x", {encoding: "hex"}),
+  web3.sha3("a".repeat(71)),
+  web3.sha3("a".repeat(72)),
+  web3.sha3("a".repeat(73))
 ]);`, &got)
 
-	want := crypto.Keccak512Hash([]byte("abc")).Hex()
-	empty := crypto.Keccak512Hash(nil).Hex()
-	if len(got) != 3 || got[0] != want || got[1] != want || got[2] != empty {
-		t.Fatalf("web3.sha3 returned %q, want %q, %q, %q", got, want, want, empty)
+	// Exercise the bundled JS padding across the SHA3-512 block boundary.
+	inputs := []string{"abc", "abc", "", strings.Repeat("a", 71), strings.Repeat("a", 72), strings.Repeat("a", 73)}
+	if len(got) != len(inputs) {
+		t.Fatalf("web3.sha3 returned %d digests, want %d", len(got), len(inputs))
+	}
+	for i, input := range inputs {
+		want := fmt.Sprintf("0x%x", sha3.Sum512([]byte(input)))
+		if got[i] != want {
+			t.Errorf("web3.sha3 case %d returned %q, want %q", i, got[i], want)
+		}
 	}
 }

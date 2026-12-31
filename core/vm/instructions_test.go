@@ -904,43 +904,43 @@ func TestCreate2Addresses(t *testing.T) {
 			origin:   "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
 			salt:     "0x0000000000000000000000000000000000000000",
 			code:     "0x00",
-			expected: "Q5aed9ff5130a68c3ef67d87c5c6caef10e0508e8f89f1a123fbff221e1b1f6f54d7015aa15407162599c1d67a8e6ff2f8c68c9a4d75126be0716c812e17d1246",
+			expected: "Q3e040a6bbfb1b8d6a97c6c2601c8bbf08eb0a92b04c99340bae5fe3d56408a2e9ba7c95a0990e432eb234a0b515d6d25dc5dd0211f4a4b60253f783c4178adb4",
 		},
 		{
 			origin:   "deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000",
 			salt:     "0x0000000000000000000000000000000000000000",
 			code:     "0x00",
-			expected: "Q1e1902257084d14390dbb1d77931e9567ffe253e148259554412d0ed99e886bb99ed4b97170401a76ef24f60151c35d37277ca267399264a4ded2eee3b9b21e1",
+			expected: "Qe907a18cdc405fc0e25e22ed300350f696e5d4c65550803b657db72c018873df9d8f4b2d361947be8f3440b39bd32d58752d47be40b54589816dab75da1faf03",
 		},
 		{
 			origin:   "deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000",
 			salt:     "0xfeed000000000000000000000000000000000000",
 			code:     "0x00",
-			expected: "Q05e8f1cb9310a38664d80b00a992d5587b31c72b14f002cc69012fc11e4842bae40efcf4ea4b30017f25b4b2cde79eca39a720dc59fa512319de762c75d541ca",
+			expected: "Q6d17da3d6eb1f3be1271579b5e2636e700e77e0671b5b296644bf65461fd0cbbaee4762c3b425d68b95537960ce964131851ff57ee129e746397ba35c919ee93",
 		},
 		{
 			origin:   "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
 			salt:     "0x0000000000000000000000000000000000000000",
 			code:     "0xdeadbeef",
-			expected: "Q3564a0c067c7db4aefc403b819c832f595de307c54b5e7c1f8c6d039407441f148a8595889e75d6ed588c6217dbc32d4d4c559938650762a0b43091ac6c9fbae",
+			expected: "Q63702028f78fd448589a6371e0b77aa3549117b91f8dd2931738ffda43083ecfe42bc649feec64437fdfa9053d891888174e185f06c711cf2c9b8d91011833b1",
 		},
 		{
 			origin:   "00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef0000000000000000",
 			salt:     "0xcafebabe",
 			code:     "0xdeadbeef",
-			expected: "Q2a6bbb2315bcf3cf74202245b4eab8a3df64f45605dde360a6a717bdcb06e197b73881c9c3b5255935b22cc4b0ed54a16894d94e6626b21d501bc2f350bd3352",
+			expected: "Q2b3abf4cd05f1a491cca416c636dd460b64e4ef231de3dfffe4d3601c9793093d93274e019c6616c426bb3e2dc45c83e9ba9d8a4ec0a46d32ab5a01d3c166fec",
 		},
 		{
 			origin:   "00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef0000000000000000",
 			salt:     "0xcafebabe",
 			code:     "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
-			expected: "Q1a2c1f373f9d76f63e8d60f933848e4398f9c8ac2cb7826f5bad7e14d66a176b6f0e6576617f1bea5f0bcefb5fefc44e8f06351d05b53fd338dce6eee51ae2cf",
+			expected: "Qcf6a1f5b80e0c2563c972961dfb1f2ca6a3d5a305213ea2278a468174477bb333db4a05b0ecca5faa0a31f91501a327bef80450df24b2e266b05973d95619c55",
 		},
 		{
 			origin:   "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
 			salt:     "0x0000000000000000000000000000000000000000",
 			code:     "0x",
-			expected: "Q363a565ec52ae6a64188fa6f0988de8cd33d1e0fa8821c5ad6982533d6cd9a02a47a96bbfeb56bd7b71cc2c18b0fddf16df1afa73118e8020f92940ffcb0ade1",
+			expected: "Qbd143be68e93292b5023f5486550d1c4125917c6156298453ffd851575b3db87e5416b5a7b012d63842c441d8095d95496ef11c2de4fe9fc244237bbea468eb9",
 		},
 	} {
 		origin := common.BytesToAddress(common.FromHex(tt.origin))
@@ -953,7 +953,7 @@ func TestCreate2Addresses(t *testing.T) {
 		}
 		copy(salt[64-len(saltBytes):], saltBytes)
 		code := common.FromHex(tt.code)
-		codeHash := crypto.Keccak512Hash(code)
+		codeHash := crypto.SHA3_512Hash(code)
 		address := crypto.CreateAddress2(origin, salt, codeHash)
 		/*
 			stack          := newstack()
@@ -980,8 +980,8 @@ func TestRandom(t *testing.T) {
 	for _, tt := range []testcase{
 		{name: "empty hash", random: common.Hash512{}},
 		{name: "1", random: common.Hash512{0}},
-		{name: "emptyCodeHash", random: crypto.Keccak512Hash(nil)},
-		{name: "hash(0x010203)", random: crypto.Keccak512Hash([]byte{0x01, 0x02, 0x03})},
+		{name: "emptyCodeHash", random: crypto.SHA3_512Hash(nil)},
+		{name: "hash(0x010203)", random: crypto.SHA3_512Hash([]byte{0x01, 0x02, 0x03})},
 	} {
 		var (
 			env             = NewQRVM(BlockContext{Random: &tt.random}, TxContext{}, nil, params.TestChainConfig, Config{})

@@ -94,11 +94,11 @@ func (h *testHasher) Commit(collectLeaf bool) (common.Hash512, *trienode.NodeSet
 		}
 		// Utilize the hash of the state key as the node path to mitigate
 		// potential collisions within the path.
-		path := crypto.Keccak512(hash.Bytes())
+		path := crypto.SHA3_512(hash.Bytes())
 		if len(val) == 0 {
 			set.AddNode(path, trienode.NewDeleted())
 		} else {
-			set.AddNode(path, trienode.New(crypto.Keccak512Hash(val), val))
+			set.AddNode(path, trienode.New(crypto.SHA3_512Hash(val), val))
 		}
 	}
 	root, blob := hash(nodes)
@@ -136,8 +136,8 @@ func hash(states map[common.Hash512][]byte) (common.Hash512, []byte) {
 	// themselves. The latter grows with the number of states and can exceed
 	// the maximum entry size of the clean cache (64KB), which silently skips
 	// such an entry and keeps serving the previous root node.
-	blob := crypto.Keccak512(input)
-	return crypto.Keccak512Hash(blob), blob
+	blob := crypto.SHA3_512(input)
+	return crypto.SHA3_512Hash(blob), blob
 }
 
 type hashLoader struct {

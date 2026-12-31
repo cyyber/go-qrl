@@ -17,6 +17,7 @@
 package qrl
 
 import (
+	"crypto/sha3"
 	"errors"
 	"math"
 	"math/big"
@@ -30,7 +31,6 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
@@ -499,7 +499,7 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 
 	var (
 		signer = types.NewZondSigner(h.chain.Config().ChainID)
-		hasher = crypto.NewKeccak512State()
+		hasher = sha3.New512()
 		hash   common.Hash512
 	)
 	for _, tx := range txs {
@@ -514,7 +514,7 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 		// the peers that have not received it yet, ensuring that the flow of
 		// transactions is grouped by account to (try and) avoid nonce gaps.
 		//
-		// Broadcast directly if Keccak512(self ID || peer ID || sender)
+		// Broadcast directly if SHA3_512(self ID || peer ID || sender)
 		// modulo the stabilised peer count is less than its square root.
 		for _, peer := range h.peers.peersWithoutTransaction(tx.Hash()) {
 			var broadcast bool
@@ -526,7 +526,7 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 				from, _ := types.Sender(signer, tx) // Ignore error, we only use the addr as a propagation target splitter
 				hasher.Write(from.Bytes())
 
-				hasher.Read(hash[:])
+				hasher.Sum(hash[:0])
 				if new(big.Int).Mod(new(big.Int).SetBytes(hash[:]), total).Cmp(direct) < 0 {
 					broadcast = true
 				}

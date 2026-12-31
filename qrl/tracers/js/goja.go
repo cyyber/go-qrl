@@ -496,7 +496,7 @@ func (t *jsTracer) setBuiltinFunctions() {
 			return nil
 		}
 		code = common.CopyBytes(code)
-		codeHash := crypto.Keccak512Hash(code)
+		codeHash := crypto.SHA3_512Hash(code)
 		// Parse the salt as up to 64 raw bytes, right-aligned into the 64-byte
 		// CREATE2 salt word.
 		var saltBytes [64]byte

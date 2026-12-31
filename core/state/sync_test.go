@@ -68,12 +68,12 @@ func makeTestState(scheme string) (qrldb.Database, Database, *triedb.Database, c
 		acc.nonce = uint64(42 * i)
 
 		if i%3 == 0 {
-			obj.SetCode(crypto.Keccak512Hash([]byte{i, i, i, i, i}), []byte{i, i, i, i, i})
+			obj.SetCode(crypto.SHA3_512Hash([]byte{i, i, i, i, i}), []byte{i, i, i, i, i})
 			acc.code = []byte{i, i, i, i, i}
 		}
 		if i%5 == 0 {
 			for j := range byte(5) {
-				hash := crypto.Keccak512Hash([]byte{i, i, i, i, i, j, j})
+				hash := crypto.SHA3_512Hash([]byte{i, i, i, i, i, j, j})
 				obj.SetState(hash, common.BytesToStorageValue64(hash.Bytes()))
 			}
 		}
@@ -613,7 +613,7 @@ func testIncompleteStateSync(t *testing.T, scheme string) {
 	var isCode = make(map[common.Hash512]struct{})
 	for _, acc := range srcAccounts {
 		if len(acc.code) > 0 {
-			isCode[crypto.Keccak512Hash(acc.code)] = struct{}{}
+			isCode[crypto.SHA3_512Hash(acc.code)] = struct{}{}
 		}
 	}
 	isCode[types.EmptyCodeHash] = struct{}{}

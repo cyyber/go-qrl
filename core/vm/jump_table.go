@@ -225,6 +225,15 @@ func newZondInstructionSet() JumpTable {
 			maxStack:    maxStack(2, 1),
 			memorySize:  memoryKeccak256,
 		},
+		// SHA3-512 has the same rate and gas schedule as legacy Keccak-512.
+		SHA3_512: {
+			execute:     opSHA3_512,
+			constantGas: params.Keccak512Gas,
+			dynamicGas:  gasKeccak512,
+			minStack:    minStack(2, 1),
+			maxStack:    maxStack(2, 1),
+			memorySize:  memoryKeccak256,
+		},
 		ADDRESS: {
 			execute:     opAddress,
 			constantGas: GasQuickStep,

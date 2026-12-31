@@ -266,7 +266,7 @@ func testGetProof(t *testing.T, client *rpc.Client, addr common.Address) {
 	}
 	// test code
 	code, _ := qrlcl.CodeAt(t.Context(), addr, nil)
-	if have, want := result.CodeHash, crypto.Keccak512Hash(code); have != want {
+	if have, want := result.CodeHash, crypto.SHA3_512Hash(code); have != want {
 		t.Fatalf("codehash wrong, have %v want %v ", have, want)
 	}
 }

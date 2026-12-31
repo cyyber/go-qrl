@@ -84,7 +84,7 @@ func TestLogTopicAlignmentHelpers(t *testing.T) {
 		t.Fatalf("address topic mismatch: have %x want %x", got, addr)
 	}
 
-	// A Keccak-512 hash, such as an event signature topic, fills the topic.
+	// A SHA3-512 hash, such as an event signature topic, fills the topic.
 	var hash512 Hash512
 	for i := range hash512 {
 		hash512[i] = byte(i + 1)

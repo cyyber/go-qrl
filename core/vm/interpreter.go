@@ -51,7 +51,7 @@ type QRVMInterpreter struct {
 
 	hasher       crypto.KeccakState // Keccak256 hasher instance shared across opcodes
 	hasherBuf    common.Hash        // Keccak256 hasher result array shared across opcodes
-	hasher512    crypto.KeccakState // Keccak512 hasher for full-width storage slot derivation
+	hasher512    crypto.KeccakState // Legacy KECCAK512 opcode
 	hasherBuf512 common.Hash512
 
 	readOnly   bool   // Whether to throw on stateful modifications

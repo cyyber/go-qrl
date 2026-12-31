@@ -389,7 +389,7 @@ func TestTypedDataArrayEncoding(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to encode order: %v", err)
 		}
-		return crypto.Keccak512(enc)
+		return crypto.SHA3_512(enc)
 	}
 	uint8Enc := func(v float64) []byte {
 		typedData := arrayTestTypedData("uint8[]", nil)
@@ -400,7 +400,7 @@ func TestTypedDataArrayEncoding(t *testing.T) {
 		return enc
 	}
 	hashOf := func(items ...[]byte) []byte {
-		return crypto.Keccak512(bytes.Join(items, nil))
+		return crypto.SHA3_512(bytes.Join(items, nil))
 	}
 
 	for _, tc := range []struct {
@@ -439,8 +439,8 @@ func TestTypedDataArrayEncoding(t *testing.T) {
 			fieldType: "bytes[][]",
 			value:     [][][]byte{{{1}, {2}}, {{3}, {4}}},
 			want: hashOf(
-				hashOf(crypto.Keccak512([]byte{1}), crypto.Keccak512([]byte{2})),
-				hashOf(crypto.Keccak512([]byte{3}), crypto.Keccak512([]byte{4})),
+				hashOf(crypto.SHA3_512([]byte{1}), crypto.SHA3_512([]byte{2})),
+				hashOf(crypto.SHA3_512([]byte{3}), crypto.SHA3_512([]byte{4})),
 			),
 		},
 	} {

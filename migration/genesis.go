@@ -36,7 +36,7 @@ func Contract() (*Artifact, abi.ABI, []byte, error) {
 	if err := json.Unmarshal(artifactJSON, &artifact); err != nil {
 		return nil, abi.ABI{}, nil, err
 	}
-	if artifact.StorageHash != "keccak512" {
+	if artifact.StorageHash != "sha3-512" {
 		return nil, abi.ABI{}, nil, errors.New("contract artifact uses an incompatible storage hash")
 	}
 	sourceHash := sha512.Sum512(contractSource)
@@ -59,7 +59,7 @@ func mappingSlot(key *big.Int, slot common.Hash512) common.Hash512 {
 	input := make([]byte, 128)
 	key.FillBytes(input[:64])
 	copy(input[64:], slot[:])
-	return crypto.Keccak512Hash(input)
+	return crypto.SHA3_512Hash(input)
 }
 
 func slot(number uint64) common.Hash512 { return common.BigToHash512(new(big.Int).SetUint64(number)) }

@@ -18,13 +18,13 @@
 package accounts
 
 import (
+	"crypto/sha3"
 	"fmt"
 	"math/big"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/event"
-	"golang.org/x/crypto/sha3"
 )
 
 // Account represents a QRL account located at a specific location defined
@@ -129,7 +129,7 @@ type Backend interface {
 //
 // The hash is calculated as
 //
-//	keccak512("\x19QRL Signed Message:\n"${message length}${message}).
+//	sha3-512("\x19QRL Signed Message:\n"${message length}${message}).
 //
 // This gives context to the signed message and prevents signing of transactions.
 func TextHash(data []byte) []byte {
@@ -142,12 +142,12 @@ func TextHash(data []byte) []byte {
 //
 // The hash is calculated as
 //
-//	keccak512("\x19QRL Signed Message:\n"${message length}${message}).
+//	sha3-512("\x19QRL Signed Message:\n"${message length}${message}).
 //
 // This gives context to the signed message and prevents signing of transactions.
 func TextAndHash(data []byte) ([]byte, string) {
 	msg := fmt.Sprintf("\x19QRL Signed Message:\n%d%s", len(data), data)
-	hasher := sha3.NewLegacyKeccak512()
+	hasher := sha3.New512()
 	hasher.Write([]byte(msg))
 	return hasher.Sum(nil), msg
 }

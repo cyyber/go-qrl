@@ -1464,18 +1464,18 @@ var CryptoJS = require('crypto-js');
 var sha3 = require('crypto-js/sha3');
 
 /**
- * Keccak-512 for web3.sha3 and the ABI, as 128 hex characters.
+ * SHA3-512 for web3.sha3 and the ABI, as 128 hex characters.
  *
  * The ABI hashes signatures and indexed dynamic values with it: a function
  * selector is the first 4 bytes of the hash of the function signature, and an
  * event topic is the whole hash.
  *
- * @method keccak512
+ * @method sha3
  * @param {String} value
  * @param {Object} options, {encoding: 'hex'} if the value is a hex string
  * @return {String} the hash, without 0x
  */
-var keccak512 = function (value, options) {
+module.exports = function (value, options) {
     if (options && options.encoding === 'hex') {
         if (value.substr(0, 2) === '0x') {
             value = value.substr(2);
@@ -1485,9 +1485,6 @@ var keccak512 = function (value, options) {
 
     return sha3(value, {outputLength: 512}).toString();
 };
-
-module.exports = keccak512;
-module.exports.keccak512 = keccak512;
 
 
 },{"crypto-js":59,"crypto-js/sha3":80}],20:[function(require,module,exports){
@@ -2291,7 +2288,7 @@ AllHyperionEvents.prototype.decode = function (data) {
 
     var eventTopic = data.topics[0].slice(2);
     var match = this._json.filter(function (j) {
-        return eventTopic === sha3.keccak512(utils.transformToFullName(j));
+        return eventTopic === sha3(utils.transformToFullName(j));
     })[0];
 
     if (!match) { // cannot find matching event?
@@ -2832,7 +2829,7 @@ HyperionEvent.prototype.typeName = function () {
  * @return {String} event signature
  */
 HyperionEvent.prototype.signature = function () {
-    return sha3.keccak512(this._name);
+    return sha3(this._name);
 };
 
 /**
@@ -2871,10 +2868,10 @@ HyperionEvent.prototype.encode = function (indexed, options) {
 
         var encodeTopic = function (v) {
             if (i.type === 'string') {
-                return '0x' + sha3.keccak512(v);
+                return '0x' + sha3(v);
             }
             if (i.type === 'bytes') {
-                return '0x' + sha3.keccak512(v === '0x' ? '' : v, {encoding: 'hex'});
+                return '0x' + sha3(v === '0x' ? '' : v, {encoding: 'hex'});
             }
             return '0x' + coder.encodeParam(i.type, v);
         };
@@ -3693,7 +3690,7 @@ HyperionFunction.prototype.toPayload = function (args) {
  * @return {String} function signature
  */
 HyperionFunction.prototype.signature = function () {
-    return sha3.keccak512(this._name).slice(0, 8);
+    return sha3(this._name).slice(0, 8);
 };
 
 
@@ -10545,8 +10542,8 @@ module.exports = IsSyncing;
 	            var nBitsLeft = data.sigBytes * 8;
 	            var blockSizeBits = this.blockSize * 32;
 
-	            // Add padding
-	            dataWords[nBitsLeft >>> 5] |= 0x1 << (24 - nBitsLeft % 32);
+	            // FIPS 202 SHA-3 domain suffix and first padding bit.
+	            dataWords[nBitsLeft >>> 5] |= 0x06 << (24 - nBitsLeft % 32);
 	            dataWords[((Math.ceil((nBitsLeft + 1) / blockSizeBits) * blockSizeBits) >>> 5) - 1] |= 0x80;
 	            data.sigBytes = dataWords.length * 4;
 

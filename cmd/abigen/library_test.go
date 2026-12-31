@@ -24,18 +24,18 @@ import (
 )
 
 func TestLibraryPlaceholderPattern(t *testing.T) {
-	// Independently computed Keccak-512 prefixes for bare and qualified library names.
+	// Independently computed SHA3-512 prefixes for bare and qualified library names.
 	tests := []struct {
 		name string
 		want string
 	}{
 		{
 			name: "L",
-			want: "5eaaaa59046289b48f9f2387249cbb88a5233dcabe31d8ef87a240f485ad04dbeb7dd973e68eafe632300514f1428881dfedd6e020c94f3cb41f186547",
+			want: "6bbac080a582f03fa999fb1cc16a1d856191bd84dbaea946312e980c2ddf5e61bf754b5028f93191d8ff237d6030634001dc8799651062d1a96e44e210",
 		},
 		{
 			name: "A:L2",
-			want: "25aba42924b6bfd069721aa6ad2e41e56a8ceb7ef04632b2418f037e00165b93375e0e8ec8f00b64cc967ad85393b9b1b3fbe1bfbc4e0b4d7fcfa21734",
+			want: "4bd621aebc35b60bdce4dfa809933ecb26f1b75ed11fc620eb41b0b338a5e5921e98aadcdd624e51db69fb47b1d9ebf2c6dc159ea610a88a799f43fe7a",
 		},
 	}
 

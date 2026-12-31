@@ -18,6 +18,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha3"
+
 	"encoding/json"
 	"errors"
 	"os"
@@ -408,7 +410,7 @@ func traverseRawState(ctx *cli.Context) error {
 		codes      int
 		lastReport time.Time
 		start      = time.Now()
-		hasher     = crypto.NewKeccak512State()
+		hasher     = sha3.New512()
 		got        = make([]byte, common.Hash512Length)
 	)
 	accIter, err := t.NodeIterator(nil)
@@ -435,7 +437,7 @@ func traverseRawState(ctx *cli.Context) error {
 			}
 			hasher.Reset()
 			hasher.Write(blob)
-			hasher.Read(got)
+			hasher.Sum(got[:0])
 			if !bytes.Equal(got, node.Bytes()) {
 				log.Error("Invalid trie node(account)", "hash", node.Hex(), "value", blob)
 				return errors.New("invalid account node")
@@ -476,7 +478,7 @@ func traverseRawState(ctx *cli.Context) error {
 						}
 						hasher.Reset()
 						hasher.Write(blob)
-						hasher.Read(got)
+						hasher.Sum(got[:0])
 						if !bytes.Equal(got, node.Bytes()) {
 							log.Error("Invalid trie node(storage)", "hash", node.Hex(), "value", blob)
 							return errors.New("invalid storage node")
@@ -622,7 +624,7 @@ func checkAccount(ctx *cli.Context) error {
 		if err != nil {
 			return err
 		}
-		hash = crypto.Keccak512Hash(addr.Bytes())
+		hash = crypto.SHA3_512Hash(addr.Bytes())
 	case common.IsHexEncodedHash512(arg):
 		hash = common.HexToHash512(arg)
 	default:

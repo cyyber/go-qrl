@@ -302,7 +302,7 @@ func ReadHeaderRLP(db qrldb.Reader, hash common.Hash512, number uint64) rlp.RawV
 		// comparison is necessary since ancient database only maintains
 		// the canonical data.
 		data, _ = reader.Ancient(ChainFreezerHeaderTable, number)
-		if len(data) > 0 && crypto.Keccak512Hash(data) == hash {
+		if len(data) > 0 && crypto.SHA3_512Hash(data) == hash {
 			return nil
 		}
 		// If not, try reading from leveldb

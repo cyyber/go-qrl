@@ -71,7 +71,7 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.GetHashFn == nil {
 		cfg.GetHashFn = func(n uint64) common.Hash512 {
-			return crypto.Keccak512Hash([]byte(new(big.Int).SetUint64(n).String()))
+			return crypto.SHA3_512Hash([]byte(new(big.Int).SetUint64(n).String()))
 		}
 	}
 	if cfg.BaseFee == nil {

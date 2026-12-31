@@ -28,7 +28,7 @@ func NewKeccakState() KeccakState {
 	return sha3.NewLegacyKeccak256().(KeccakState)
 }
 
-// NewKeccak512State creates the hasher used for state commitments and storage.
+// NewKeccak512State creates a legacy hasher for the KECCAK512 opcode.
 func NewKeccak512State() KeccakState {
 	return sha3.NewLegacyKeccak512().(KeccakState)
 }
@@ -41,7 +41,7 @@ func HashData512(kh KeccakState, data []byte) (h common.Hash512) {
 	return h
 }
 
-// Keccak512Hash computes a full-width state digest.
+// Keccak512Hash computes a legacy Keccak-512 digest.
 func Keccak512Hash(data ...[]byte) (h common.Hash512) {
 	d := hasherPool512.Get().(KeccakState)
 	defer hasherPool512.Put(d)

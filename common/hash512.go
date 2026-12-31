@@ -39,10 +39,10 @@ var (
 // StorageKey is a full 512-bit storage slot identifier. It need not be a hash.
 type StorageKey = Hash512
 
-// StateHash is a Keccak-512 trie, account-path, storage-path, or code digest.
+// StateHash is a SHA3-512 trie, account-path, storage-path, or code digest.
 type StateHash = Hash512
 
-// Hash512 represents the 64-byte Keccak-512 hash of arbitrary data.
+// Hash512 represents the 64-byte SHA3-512 hash of arbitrary data.
 type Hash512 [Hash512Length]byte
 
 // BytesToHash512 sets b to hash.

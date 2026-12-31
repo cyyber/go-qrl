@@ -2099,7 +2099,7 @@ func testInitThenFailCreateContract(t *testing.T, scheme string) {
 		byte(vm.CREATE2),
 	}...)
 
-	initHash := crypto.Keccak512Hash(initCode)
+	initHash := crypto.SHA3_512Hash(initCode)
 	aa := crypto.CreateAddress2(bb, [64]byte{}, initHash)
 	t.Logf("Destination address: %x\n", aa)
 

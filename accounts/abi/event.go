@@ -51,7 +51,7 @@ type Event struct {
 	Sig string
 
 	// ID returns the canonical representation of the event's signature used by the
-	// abi definition to identify event names and types. It is the Keccak-512 hash
+	// abi definition to identify event names and types. It is the SHA3-512 hash
 	// of Sig, and all 64 bytes of it are the first topic of the event.
 	ID common.Hash512
 }
@@ -86,7 +86,7 @@ func NewEvent(name, rawName string, anonymous bool, inputs Arguments) Event {
 
 	str := fmt.Sprintf("event %v(%v)", rawName, strings.Join(names, ", "))
 	sig := fmt.Sprintf("%v(%v)", rawName, strings.Join(types, ","))
-	id := crypto.Keccak512Hash([]byte(sig))
+	id := crypto.SHA3_512Hash([]byte(sig))
 
 	return Event{
 		Name:      name,

@@ -20,7 +20,7 @@ package conformance
 //   0x16 AND         0x17 OR          0x18 XOR         0x19 NOT
 //   0x1a BYTE        0x1b SHL         0x1c SHR         0x1d SAR
 //   0x1e CLZ
-//   0x20 KECCAK256   0x21 KECCAK512
+//   0x20 KECCAK256   0x21 KECCAK512   0x22 SHA3_512
 //   0x31 BALANCE     0x3b EXTCODESIZE
 //   0x50 POP         0x51 MLOAD       0x52 MSTORE      0x53 MSTORE8
 //   0x54 SLOAD       0x55 SSTORE
@@ -392,6 +392,24 @@ var Vectors = []Vector{
 		Name:              "KECCAK512 crosses a VM word boundary",
 		BytecodeHex:       "6041600021" + storeAndReturn64,
 		ExpectedReturnHex: "a9cdba36670d15adea023e47166cfe67fdc1f94e96f99d5ddf35abeb29987ac77c70808f411a4c03f634f088d5eb858a9aae18af407007de69c3d6735e433902",
+		ExpectedGasUsed:   108,
+	},
+	{
+		Name:              "SHA3_512 empty input",
+		BytecodeHex:       "6000600022" + storeAndReturn64,
+		ExpectedReturnHex: "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26",
+		ExpectedGasUsed:   81,
+	},
+	{
+		Name:              "SHA3_512 abc",
+		BytecodeHex:       "626162636000526003603d22" + storeAndReturn64,
+		ExpectedReturnHex: "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0",
+		ExpectedGasUsed:   102,
+	},
+	{
+		Name:              "SHA3_512 crosses a VM word boundary",
+		BytecodeHex:       "6041600022" + storeAndReturn64,
+		ExpectedReturnHex: "8d45561a1e1b74796d748a346060b0edff3f34002a40702918de5cd4bcc4a20832b57c9aa2ff8e5803ac21cfbe59a873f7b1e83f4351801b2db6875fdf69f054",
 		ExpectedGasUsed:   108,
 	},
 	// --- storage keys (SSTORE / SLOAD) ---------------------------------

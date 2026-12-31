@@ -96,7 +96,7 @@ func newObject(db *StateDB, address common.Address, acct *types.StateAccount) *s
 	return &stateObject{
 		db:             db,
 		address:        address,
-		addrHash:       crypto.Keccak512Hash(address[:]),
+		addrHash:       crypto.SHA3_512Hash(address[:]),
 		origin:         origin,
 		data:           *acct,
 		originStorage:  make(Storage),
@@ -174,7 +174,7 @@ func (s *stateObject) GetCommittedState(key common.Hash512) common.StorageValue6
 	)
 	if s.db.snap != nil {
 		start := time.Now()
-		enc, err = s.db.snap.Storage(s.addrHash, crypto.Keccak512Hash(key.Bytes()))
+		enc, err = s.db.snap.Storage(s.addrHash, crypto.SHA3_512Hash(key.Bytes()))
 		s.db.SnapshotStorageReads += time.Since(start)
 
 		if len(enc) > 0 {
@@ -308,7 +308,7 @@ func (s *stateObject) updateTrie() (Trie, error) {
 				s.db.storages[s.addrHash] = storage
 			}
 		}
-		khash := crypto.HashData512(s.db.hasher, key[:])
+		khash := crypto.HashDataSHA3_512(s.db.hasher, key[:])
 		storage[khash] = encoded // encoded will be nil if it's deleted
 
 		// Cache the original value of mutated storage slots

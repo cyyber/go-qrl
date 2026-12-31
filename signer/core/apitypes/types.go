@@ -226,16 +226,16 @@ func TypedDataAndHash(typedData TypedData) ([]byte, string, error) {
 		return nil, "", err
 	}
 	rawData := fmt.Sprintf("\x19\x01%s%s", string(domainSeparator), string(typedDataHash))
-	return crypto.Keccak512([]byte(rawData)), rawData, nil
+	return crypto.SHA3_512([]byte(rawData)), rawData, nil
 }
 
-// HashStruct generates a keccak512 hash of the encoding of the provided data
+// HashStruct generates a sha3-512 hash of the encoding of the provided data
 func (typedData *TypedData) HashStruct(primaryType string, data TypedDataMessage) (hexutil.Bytes, error) {
 	encodedData, err := typedData.EncodeData(primaryType, data, 1)
 	if err != nil {
 		return nil, err
 	}
-	return crypto.Keccak512(encodedData), nil
+	return crypto.SHA3_512(encodedData), nil
 }
 
 // Dependencies returns an array of custom types ordered by their hierarchical reference tree
@@ -291,9 +291,9 @@ func (typedData *TypedData) EncodeType(primaryType string) hexutil.Bytes {
 	return buffer.Bytes()
 }
 
-// TypeHash creates the keccak512 hash  of the data
+// TypeHash creates the sha3-512 hash  of the data
 func (typedData *TypedData) TypeHash(primaryType string) hexutil.Bytes {
-	return crypto.Keccak512(typedData.EncodeType(primaryType))
+	return crypto.SHA3_512(typedData.EncodeType(primaryType))
 }
 
 // EncodeData generates the following encoding:
@@ -334,7 +334,7 @@ func (typedData *TypedData) EncodeData(primaryType string, data map[string]any, 
 			if err != nil {
 				return nil, err
 			}
-			buffer.Write(crypto.Keccak512(encodedData))
+			buffer.Write(crypto.SHA3_512(encodedData))
 		} else {
 			byteValue, err := typedData.EncodePrimitiveValue(encType, encValue, depth)
 			if err != nil {
@@ -382,7 +382,7 @@ func (typedData *TypedData) encodeArrayValue(encValue any, encType string, depth
 				if err != nil {
 					return nil, err
 				}
-				digest := crypto.Keccak512(encodedData)
+				digest := crypto.SHA3_512(encodedData)
 				arrayBuffer.Write(digest)
 			} else {
 				bytesValue, err := typedData.EncodePrimitiveValue(parsedType, item, depth)
@@ -393,7 +393,7 @@ func (typedData *TypedData) encodeArrayValue(encValue any, encType string, depth
 			}
 		}
 	}
-	return crypto.Keccak512(arrayBuffer.Bytes()), nil
+	return crypto.SHA3_512(arrayBuffer.Bytes()), nil
 }
 
 // Attempt to parse bytes in different formats: byte array, hex string, hexutil.Bytes.
@@ -513,13 +513,13 @@ func (typedData *TypedData) EncodePrimitiveValue(encType string, encValue any, d
 		if !ok {
 			return nil, dataMismatchError(encType, encValue)
 		}
-		return crypto.Keccak512([]byte(strVal)), nil
+		return crypto.SHA3_512([]byte(strVal)), nil
 	case "bytes":
 		bytesValue, ok := parseBytes(encValue)
 		if !ok {
 			return nil, dataMismatchError(encType, encValue)
 		}
-		return crypto.Keccak512(bytesValue), nil
+		return crypto.SHA3_512(bytesValue), nil
 	}
 	if after, ok := strings.CutPrefix(encType, "bytes"); ok {
 		lengthStr := after

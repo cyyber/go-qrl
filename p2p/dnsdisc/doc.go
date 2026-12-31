@@ -22,7 +22,7 @@
 //	qnrtree://<key hash>@<domain>
 //
 // These are the entries of a tree. All entries but the root are stored at a subdomain
-// which is the hash of their text. The hash is Keccak-512, in base32 without padding.
+// which is the hash of their text. The hash is SHA3-512, in base32 without padding.
 // It has 103 characters, more than a label of a DNS name can hold, so the subdomain has
 // two labels: the first 52 characters of the hash, a dot, and the other 51.
 //

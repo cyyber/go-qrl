@@ -67,6 +67,7 @@ const (
 const (
 	KECCAK256 OpCode = 0x20
 	KECCAK512 OpCode = 0x21
+	SHA3_512  OpCode = 0x22
 )
 
 // 0x30 range - closure state.
@@ -292,6 +293,7 @@ var opCodeToString = [256]string{
 	// 0x20 range - crypto.
 	KECCAK256: "KECCAK256",
 	KECCAK512: "KECCAK512",
+	SHA3_512:  "SHA3_512",
 
 	// 0x30 range - closure state.
 	ADDRESS:        "ADDRESS",
@@ -499,6 +501,7 @@ var stringToOp = map[string]OpCode{
 	"MULMOD":         MULMOD,
 	"KECCAK256":      KECCAK256,
 	"KECCAK512":      KECCAK512,
+	"SHA3_512":       SHA3_512,
 	"ADDRESS":        ADDRESS,
 	"BALANCE":        BALANCE,
 	"ORIGIN":         ORIGIN,

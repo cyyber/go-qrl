@@ -212,7 +212,7 @@ func (abi *ABI) MethodById(sigdata []byte) (*Method, error) {
 }
 
 // EventByID looks an event up by its topic hash in the
-// ABI and returns nil if none found. The topic hash is the Keccak-512 hash of
+// ABI and returns nil if none found. The topic hash is the SHA3-512 hash of
 // the event signature, which is the first topic of a log of the event.
 func (abi *ABI) EventByID(topic common.Hash512) (*Event, error) {
 	for _, event := range abi.Events {
@@ -245,12 +245,12 @@ func (abi *ABI) HasReceive() bool {
 }
 
 // revertSelector is a special function selector for revert reason unpacking.
-// Like every selector, it is the first four bytes of a Keccak-512 hash.
-var revertSelector = crypto.Keccak512([]byte("Error(string)"))[:4]
+// Like every selector, it is the first four bytes of a SHA3-512 hash.
+var revertSelector = crypto.SHA3_512([]byte("Error(string)"))[:4]
 
 // panicSelector is a special function selector for panic reason unpacking.
 // Hyperion raises Panic(uint512): the code is a full 64-byte VM word.
-var panicSelector = crypto.Keccak512([]byte("Panic(uint512)"))[:4]
+var panicSelector = crypto.SHA3_512([]byte("Panic(uint512)"))[:4]
 
 // panicReasons map is for readable panic codes
 // see this linkage for the details
@@ -275,9 +275,9 @@ var panicReasons = map[uint64]string{
 // the provided revert reason is abi-encoded as if it were a call to function
 // `Error(string)` or `Panic(uint512)`. So it's a special tool for it.
 //
-// The selectors are the first four bytes of the Keccak-512 hash of those
-// signatures. Revert data of code that an earlier compiler built with
-// Keccak-256 selectors is not recognized.
+// The selectors are the first four bytes of the SHA3-512 hash of those
+// signatures. Earlier compilers used legacy Keccak selectors, which are
+// not recognized here.
 func UnpackRevert(data []byte) (string, error) {
 	if len(data) < 4 {
 		return "", errors.New("invalid data for unpacking")

@@ -387,7 +387,7 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 		if err != nil {
 			return nil, nil, common.Hash512{}, err
 		}
-		start = crypto.Keccak512Hash(addr.Bytes())
+		start = crypto.SHA3_512Hash(addr.Bytes())
 		log.Info("Converting start-address to hash", "address", addr, "hash", start.Hex())
 	default:
 		return nil, nil, common.Hash512{}, fmt.Errorf("invalid start argument %q: Q-prefixed hex-encoded %d-byte address or hex-encoded %d-byte hash required", startArg, common.AddressLength, common.Hash512Length)

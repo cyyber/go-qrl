@@ -18,6 +18,7 @@
 package state
 
 import (
+	"crypto/sha3"
 	"fmt"
 	"maps"
 	"math/big"
@@ -56,7 +57,7 @@ type StateDB struct {
 	db         Database
 	prefetcher *triePrefetcher
 	trie       Trie
-	hasher     crypto.KeccakState
+	hasher     *sha3.SHA3
 	snaps      *snapshot.Tree    // Nil if snapshot is not available
 	snap       snapshot.Snapshot // Nil if snapshot is not available
 
@@ -157,7 +158,7 @@ func New(root common.Hash512, db Database, snaps *snapshot.Tree) (*StateDB, erro
 		journal:              newJournal(),
 		accessList:           newAccessList(0),
 		transientStorage:     newTransientStorage(),
-		hasher:               crypto.NewKeccak512State(),
+		hasher:               sha3.New512(),
 	}
 	if sdb.snaps != nil {
 		sdb.snap = sdb.snaps.Snapshot(root)
@@ -390,7 +391,7 @@ func (s *StateDB) SetNonce(addr common.Address, nonce uint64) {
 func (s *StateDB) SetCode(addr common.Address, code []byte) {
 	stateObject := s.GetOrNewStateObject(addr)
 	if stateObject != nil {
-		stateObject.SetCode(crypto.Keccak512Hash(code), code)
+		stateObject.SetCode(crypto.SHA3_512Hash(code), code)
 	}
 }
 
@@ -518,7 +519,7 @@ func (s *StateDB) getDeletedStateObject(addr common.Address) *stateObject {
 	var data *types.StateAccount
 	if s.snap != nil {
 		start := time.Now()
-		acc, err := s.snap.Account(crypto.HashData512(s.hasher, addr.Bytes()))
+		acc, err := s.snap.Account(crypto.HashDataSHA3_512(s.hasher, addr.Bytes()))
 		s.SnapshotAccountReads += time.Since(start)
 
 		if err == nil {
@@ -654,7 +655,7 @@ func (s *StateDB) Copy() *StateDB {
 		logSize:              s.logSize,
 		preimages:            maps.Clone(s.preimages),
 		journal:              newJournal(),
-		hasher:               crypto.NewKeccak512State(),
+		hasher:               sha3.New512(),
 
 		// In order for the block producer to be able to use and make additions
 		// to the snapshot tree, we need to copy that as well. Otherwise, any
@@ -1012,7 +1013,7 @@ func (s *StateDB) handleDestruction(nodes *trienode.MergedNodeSet) error {
 		// - for (a), skip it without doing anything.
 		// - for (b), track account's original value as nil. It may overwrite
 		//   the data cached in s.accountsOrigin set by 'updateStateObject'.
-		addrHash := crypto.Keccak512Hash(addr[:])
+		addrHash := crypto.SHA3_512Hash(addr[:])
 		if prev == nil {
 			if _, ok := s.accounts[addrHash]; ok {
 				s.accountsOrigin[addr] = nil // case (b)
@@ -1261,7 +1262,7 @@ func (s *StateDB) convertAccountSet(set map[common.Address]*types.StateAccount) 
 	for addr := range set {
 		obj, exist := s.stateObjects[addr]
 		if !exist {
-			ret[crypto.Keccak512Hash(addr[:])] = struct{}{}
+			ret[crypto.SHA3_512Hash(addr[:])] = struct{}{}
 		} else {
 			ret[obj.addrHash] = struct{}{}
 		}

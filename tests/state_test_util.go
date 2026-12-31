@@ -17,6 +17,7 @@
 package tests
 
 import (
+	"crypto/sha3"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -436,14 +437,14 @@ func (tx *stTransaction) toMessage(ps stPostState, baseFee *big.Int) (*core.Mess
 	return msg, nil
 }
 
-// LogsHash returns the Keccak-512 digest of the RLP-encoded logs in execution order.
+// LogsHash returns the SHA3-512 digest of the RLP-encoded logs in execution order.
 func LogsHash(logs []*types.Log) (h common.Hash512) {
-	hw := crypto.NewKeccak512State()
+	hw := sha3.New512()
 	rlp.Encode(hw, logs)
-	hw.Read(h[:])
+	hw.Sum(h[:0])
 	return h
 }
 
 func vmTestBlockHash(n uint64) common.Hash512 {
-	return crypto.Keccak512Hash([]byte(big.NewInt(int64(n)).String()))
+	return crypto.SHA3_512Hash([]byte(big.NewInt(int64(n)).String()))
 }

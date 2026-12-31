@@ -592,7 +592,7 @@ func testIncompleteSync(t *testing.T, scheme string) {
 		batch.Write()
 
 		for _, result := range results {
-			hash := crypto.Keccak512Hash(result.Data)
+			hash := crypto.SHA3_512Hash(result.Data)
 			if hash != root {
 				addedKeys = append(addedKeys, result.Path)
 				addedHashes = append(addedHashes, hash)

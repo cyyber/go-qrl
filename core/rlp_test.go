@@ -17,6 +17,7 @@
 package core
 
 import (
+	"crypto/sha3"
 	"fmt"
 	"math/big"
 	"testing"
@@ -28,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
 func getBlock(tb testing.TB, transactions int, dataSize int) *types.Block {
@@ -111,7 +111,7 @@ func testRlpIterator(t *testing.T, txs, datasize int) {
 	for txIt.Next() {
 		// NOTE(rgeraldes24): ignore rlp metadata bytes(3): kind: case b < 0xC0(b9)
 		typeAndInnerRLP := txIt.Value()[3:]
-		gotHashes = append(gotHashes, crypto.Keccak512Hash([][]byte{typeAndInnerRLP}...))
+		gotHashes = append(gotHashes, crypto.SHA3_512Hash([][]byte{typeAndInnerRLP}...))
 	}
 
 	var expBody types.Body
@@ -150,7 +150,7 @@ func BenchmarkHashing(b *testing.B) {
 		blockRlp, _ = rlp.EncodeToBytes(block)
 	}
 	var got common.Hash512
-	var hasher = sha3.NewLegacyKeccak512()
+	var hasher = sha3.New512()
 	b.Run("iteratorhashing", func(b *testing.B) {
 		for b.Loop() {
 			var hash common.Hash512

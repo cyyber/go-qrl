@@ -18,20 +18,18 @@ package types
 
 import (
 	"bytes"
+	"crypto/sha3"
 	"fmt"
 	"math"
 	"sync"
 
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
 )
 
-// hasherPool512 holds LegacyKeccak512 hashers for rlpHash512, prefixedRlpHash
-// and bloom filters.
+// hasherPool512 holds SHA3-512 hashers for rlpHash512 and prefixedRlpHash.
 var hasherPool512 = sync.Pool{
-	New: func() any { return sha3.NewLegacyKeccak512() },
+	New: func() any { return sha3.New512() },
 }
 
 // encodeBufferPool holds temporary encoder buffers for DeriveSha and TX encoding.
@@ -55,26 +53,26 @@ func getPooledBuffer(size uint64) ([]byte, *bytes.Buffer, error) {
 	return b, buf, nil
 }
 
-// rlpHash512 encodes x and hashes the encoded bytes with Keccak-512. It is used
+// rlpHash512 encodes x and hashes the encoded bytes with SHA3-512. It is used
 // for block hashes.
 func rlpHash512(x any) (h common.Hash512) {
-	sha := hasherPool512.Get().(crypto.KeccakState)
+	sha := hasherPool512.Get().(*sha3.SHA3)
 	defer hasherPool512.Put(sha)
 	sha.Reset()
 	rlp.Encode(sha, x)
-	sha.Read(h[:])
+	sha.Sum(h[:0])
 	return h
 }
 
 // prefixedRlpHash writes the prefix into the hasher before rlp-encoding x and
-// hashes with Keccak-512. It's used for typed transactions.
+// hashes with SHA3-512. It's used for typed transactions.
 func prefixedRlpHash(prefix byte, x any) (h common.Hash512) {
-	sha := hasherPool512.Get().(crypto.KeccakState)
+	sha := hasherPool512.Get().(*sha3.SHA3)
 	defer hasherPool512.Put(sha)
 	sha.Reset()
 	sha.Write([]byte{prefix})
 	rlp.Encode(sha, x)
-	sha.Read(h[:])
+	sha.Sum(h[:0])
 	return h
 }
 

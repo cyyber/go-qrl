@@ -53,10 +53,10 @@ func TestState512PersistenceAndProofs(t *testing.T) {
 			}
 			for i, addr := range addresses {
 				code := []byte{byte(i + 1)}
-				if !bytes.Equal(s.GetCode(addr), code) || s.GetCodeHash(addr) != crypto.Keccak512Hash(code) {
+				if !bytes.Equal(s.GetCode(addr), code) || s.GetCodeHash(addr) != crypto.SHA3_512Hash(code) {
 					t.Fatal("code or its 512-bit commitment changed")
 				}
-				accountPath := crypto.Keccak512(addr[:])
+				accountPath := crypto.SHA3_512(addr[:])
 				proof := rawdb.NewMemoryDatabase()
 				if err := accounts.Prove(accountPath, proof); err != nil {
 					t.Fatal(err)
@@ -65,7 +65,7 @@ func TestState512PersistenceAndProofs(t *testing.T) {
 					t.Fatalf("account proof: %v", err)
 				}
 				storageRoot := s.GetStorageRoot(addr)
-				storage, err := trie.NewStateTrie(trie.StorageTrieID(root, crypto.Keccak512Hash(addr[:]), storageRoot), tdb)
+				storage, err := trie.NewStateTrie(trie.StorageTrieID(root, crypto.SHA3_512Hash(addr[:]), storageRoot), tdb)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -75,7 +75,7 @@ func TestState512PersistenceAndProofs(t *testing.T) {
 						t.Fatalf("account %d slot %d: %x, want %x", i, j, got, want)
 					}
 					proof := rawdb.NewMemoryDatabase()
-					path := crypto.Keccak512(key[:])
+					path := crypto.SHA3_512(key[:])
 					if err := storage.Prove(path, proof); err != nil {
 						t.Fatal(err)
 					}

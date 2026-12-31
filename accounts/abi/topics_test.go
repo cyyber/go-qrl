@@ -54,10 +54,10 @@ func TestMakeTopics(t *testing.T) {
 		copy(t[:common.HashLength], hash)
 		return t
 	}
-	// keccak512Topic is the topic of an indexed dynamic value: the Keccak-512
+	// sha3Topic is the topic of an indexed dynamic value: the SHA3-512
 	// hash of its encoding, which fills the topic.
-	keccak512Topic := func(data []byte) common.LogTopic {
-		return common.LogTopic(crypto.Keccak512Hash(data))
+	sha3Topic := func(data []byte) common.LogTopic {
+		return common.LogTopic(crypto.SHA3_512Hash(data))
 	}
 	function := functionValue(1, [4]byte{0xde, 0xad, 0xbe, 0xef})
 
@@ -90,7 +90,7 @@ func TestMakeTopics(t *testing.T) {
 		{
 			"support 64-byte hash types in topics",
 			args{[][]any{{common.Hash512{63: 0xff, 0: 1, 1: 2}}}},
-			// A Keccak-512 hash fills the topic.
+			// A SHA3-512 hash fills the topic.
 			[][]common.LogTopic{{common.LogTopic{63: 0xff, 0: 1, 1: 2}}},
 			false,
 		},
@@ -190,20 +190,20 @@ func TestMakeTopics(t *testing.T) {
 		{
 			"support string types in topics",
 			args{[][]any{{"hello world"}}},
-			// Indexed dynamic values store the Keccak-512 hash of their content.
-			[][]common.LogTopic{{keccak512Topic([]byte("hello world"))}},
+			// Indexed dynamic values store the SHA3-512 hash of their content.
+			[][]common.LogTopic{{sha3Topic([]byte("hello world"))}},
 			false,
 		},
 		{
 			"support byte slice types in topics",
 			args{[][]any{{[]byte{1, 2, 3}}}},
-			[][]common.LogTopic{{keccak512Topic([]byte{1, 2, 3})}},
+			[][]common.LogTopic{{sha3Topic([]byte{1, 2, 3})}},
 			false,
 		},
 		{
 			"hash function values wider than a topic",
 			args{[][]any{{function}}},
-			[][]common.LogTopic{{keccak512Topic(function[:])}},
+			[][]common.LogTopic{{sha3Topic(function[:])}},
 			false,
 		},
 		{
@@ -273,7 +273,7 @@ type int256Struct struct {
 	Int256Value *big.Int
 }
 
-// hashStruct receives the indexed Keccak-512 hash of a dynamic type.
+// hashStruct receives the indexed SHA3-512 hash of a dynamic type.
 type hashStruct struct {
 	HashValue common.Hash512
 }
@@ -306,7 +306,7 @@ func setupTopicsTests() []topicTest {
 	tupleType, _ := NewType("tuple(int256,int8)", "", nil)
 	stringType, _ := NewType("string", "", nil)
 	funcType, _ := NewType("function", "", nil)
-	hashValue := crypto.Keccak512Hash([]byte("stringtopic"))
+	hashValue := crypto.SHA3_512Hash([]byte("stringtopic"))
 
 	tests := []topicTest{
 		{

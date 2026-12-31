@@ -180,7 +180,7 @@ func (db *cachingDB) OpenTrie(root common.Hash512) (Trie, error) {
 
 // OpenStorageTrie opens the storage trie of an account.
 func (db *cachingDB) OpenStorageTrie(stateRoot common.Hash512, address common.Address, root common.Hash512) (Trie, error) {
-	tr, err := trie.NewStateTrie(trie.StorageTrieID(stateRoot, crypto.Keccak512Hash(address.Bytes()), root), db.triedb)
+	tr, err := trie.NewStateTrie(trie.StorageTrieID(stateRoot, crypto.SHA3_512Hash(address.Bytes()), root), db.triedb)
 	if err != nil {
 		return nil, err
 	}

@@ -149,7 +149,7 @@ func (t *tester) randAccount() (common.Address, []byte) {
 
 func (t *tester) generateStorage(ctx *genctx, addr common.Address) common.Hash512 {
 	var (
-		addrHash = crypto.Keccak512Hash(addr.Bytes())
+		addrHash = crypto.SHA3_512Hash(addr.Bytes())
 		storage  = make(map[common.Hash512][]byte)
 		origin   = make(map[common.Hash512][]byte)
 	)
@@ -170,7 +170,7 @@ func (t *tester) generateStorage(ctx *genctx, addr common.Address) common.Hash51
 
 func (t *tester) mutateStorage(ctx *genctx, addr common.Address, root common.Hash512) common.Hash512 {
 	var (
-		addrHash = crypto.Keccak512Hash(addr.Bytes())
+		addrHash = crypto.SHA3_512Hash(addr.Bytes())
 		storage  = make(map[common.Hash512][]byte)
 		origin   = make(map[common.Hash512][]byte)
 	)
@@ -189,7 +189,7 @@ func (t *tester) mutateStorage(ctx *genctx, addr common.Address, root common.Has
 		storage[hash] = v
 		origin[hash] = nil
 	}
-	root, set := updateTrie(crypto.Keccak512Hash(addr.Bytes()), root, storage, t.storages[addrHash])
+	root, set := updateTrie(crypto.SHA3_512Hash(addr.Bytes()), root, storage, t.storages[addrHash])
 
 	ctx.storages[addrHash] = storage
 	ctx.storageOrigin[addr] = origin
@@ -199,7 +199,7 @@ func (t *tester) mutateStorage(ctx *genctx, addr common.Address, root common.Has
 
 func (t *tester) clearStorage(ctx *genctx, addr common.Address, root common.Hash512) common.Hash512 {
 	var (
-		addrHash = crypto.Keccak512Hash(addr.Bytes())
+		addrHash = crypto.SHA3_512Hash(addr.Bytes())
 		storage  = make(map[common.Hash512][]byte)
 		origin   = make(map[common.Hash512][]byte)
 	)
@@ -232,7 +232,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 		case createAccountOp:
 			// account creation
 			addr := testutil.RandomAddress()
-			addrHash := crypto.Keccak512Hash(addr.Bytes())
+			addrHash := crypto.SHA3_512Hash(addr.Bytes())
 			if _, ok := t.accounts[addrHash]; ok {
 				continue
 			}
@@ -252,7 +252,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 			if addr == (common.Address{}) {
 				continue
 			}
-			addrHash := crypto.Keccak512Hash(addr.Bytes())
+			addrHash := crypto.SHA3_512Hash(addr.Bytes())
 			if _, ok := dirties[addrHash]; ok {
 				continue
 			}
@@ -271,7 +271,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 			if addr == (common.Address{}) {
 				continue
 			}
-			addrHash := crypto.Keccak512Hash(addr.Bytes())
+			addrHash := crypto.SHA3_512Hash(addr.Bytes())
 			if _, ok := dirties[addrHash]; ok {
 				continue
 			}
@@ -333,16 +333,16 @@ func (t *tester) verifyState(root common.Hash512) error {
 		return errors.New("root node is not available")
 	}
 	for addrHash, account := range t.snapAccounts[root] {
-		path := crypto.Keccak512(addrHash.Bytes())
-		blob, err := reader.Node(common.Hash512{}, path, crypto.Keccak512Hash(account))
+		path := crypto.SHA3_512(addrHash.Bytes())
+		blob, err := reader.Node(common.Hash512{}, path, crypto.SHA3_512Hash(account))
 		if err != nil || !bytes.Equal(blob, account) {
 			return fmt.Errorf("account is mismatched: %w", err)
 		}
 	}
 	for addrHash, slots := range t.snapStorages[root] {
 		for hash, slot := range slots {
-			path := crypto.Keccak512(hash.Bytes())
-			blob, err := reader.Node(addrHash, path, crypto.Keccak512Hash(slot))
+			path := crypto.SHA3_512(hash.Bytes())
+			blob, err := reader.Node(addrHash, path, crypto.SHA3_512Hash(slot))
 			if err != nil || !bytes.Equal(blob, slot) {
 				return fmt.Errorf("slot is mismatched: %w", err)
 			}

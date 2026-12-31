@@ -17,6 +17,7 @@
 package vm
 
 import (
+	"crypto/sha3"
 	"math"
 
 	"github.com/theQRL/go-qrl/common"
@@ -258,7 +259,7 @@ func opKeccak256(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) 
 	return nil, nil
 }
 
-// opKeccak512 derives full-width hashes for mapping slots and other VM data.
+// opKeccak512 preserves the legacy Keccak-512 digest for explicit KECCAK512.
 func opKeccak512(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
 	offset, size := scope.Stack.pop(), scope.Stack.peek()
 	data := scope.Memory.GetPtr(int64(offset.Uint64()), int64(size.Uint64()))
@@ -270,6 +271,18 @@ func opKeccak512(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) 
 		interpreter.qrvm.StateDB.AddPreimage(interpreter.hasherBuf512, data)
 	}
 	size.SetBytes(interpreter.hasherBuf512[:])
+	return nil, nil
+}
+
+// opSHA3_512 hashes the selected memory with FIPS 202 SHA3-512.
+func opSHA3_512(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+	offset, size := scope.Stack.pop(), scope.Stack.peek()
+	data := scope.Memory.GetPtr(int64(offset.Uint64()), int64(size.Uint64()))
+	digest := sha3.Sum512(data)
+	if qrvm := interpreter.qrvm; qrvm.Config.EnablePreimageRecording {
+		qrvm.StateDB.AddPreimage(digest, data)
+	}
+	size.SetBytes(digest[:])
 	return nil, nil
 }
 

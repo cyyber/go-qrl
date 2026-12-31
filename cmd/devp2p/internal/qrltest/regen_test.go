@@ -33,11 +33,10 @@ import (
 // second run changes nothing.
 //
 // Every transaction is signed again by its sender, whose key has to be in
-// testdata/accounts.json. Each block keeps its header apart from the parent
-// hash, the transaction root and the state root. The block is executed on top
-// of its regenerated parent to obtain the state root and is then imported into
-// a blockchain, which validates it as a node does, including the receipt root,
-// the bloom and the gas used that it kept. The head state is dumped in the
+// testdata/accounts.json. Each block is executed on its regenerated
+// parent to recompute all header commitments, including receipt and withdrawal
+// roots. Importing each rebuilt block validates it as a node does, including
+// checking its original gas usage. The head state is dumped in the
 // layout of headstate.json.
 //
 // The genesis and the accounts stay as they are.
@@ -118,12 +117,13 @@ func TestRegenerateChain(t *testing.T) {
 		if err != nil {
 			t.Fatalf("block %d: no state of the parent: %v", b.NumberU64(), err)
 		}
-		if _, _, _, err := bc.Processor().Process(types.NewBlockWithHeader(header).WithBody(body), statedb, vm.Config{}); err != nil {
+		receipts, _, _, err := bc.Processor().Process(types.NewBlockWithHeader(header).WithBody(body), statedb, vm.Config{})
+		if err != nil {
 			t.Fatalf("block %d: %v", b.NumberU64(), err)
 		}
 		header.Root = statedb.IntermediateRoot(true)
 
-		block := types.NewBlockWithHeader(header).WithBody(body)
+		block := types.NewBlock(header, &body, receipts, trie.NewStackTrie(nil))
 		if _, err := bc.InsertChain(types.Blocks{block}); err != nil {
 			t.Fatalf("block %d: %v", b.NumberU64(), err)
 		}

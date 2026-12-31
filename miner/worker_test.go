@@ -107,7 +107,7 @@ func TestGenerateWorkStateReadFailure(t *testing.T) {
 
 	// With the code missing, the state read fails and no block is built.
 	w, db := setup()
-	codeHash := crypto.Keccak512Hash(code)
+	codeHash := crypto.SHA3_512Hash(code)
 	if !rawdb.HasCode(db, codeHash) {
 		t.Fatal("contract code not found in database")
 	}

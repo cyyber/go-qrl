@@ -394,17 +394,16 @@ func SetupGenesisBlock(db qrldb.Database, triedb *triedb.Database, genesis *Gene
 	return SetupGenesisBlockWithOverride(db, triedb, genesis)
 }
 
-// CheckStateFormat rejects databases that are not in the fresh-genesis 512-bit
-// state and block hash format. Database versions restarted at 1 with that
-// format, so a version above BlockChainVersion is either left over from the
-// earlier numbering or was written by a newer release. Neither can be upgraded
-// by changing the database version tag.
+// CheckStateFormat checks the version and the genesis commitment. An
+// unversioned database can still contain a 64-byte legacy Keccak hash.
 func CheckStateFormat(db qrldb.Database) error {
-	if version := rawdb.ReadDatabaseVersion(db); version != nil && *version > BlockChainVersion {
-		return fmt.Errorf("database version %d is not supported, want at most %d; 512-bit state and block hashes require a fresh genesis and chain database", *version, BlockChainVersion)
+	if version := rawdb.ReadDatabaseVersion(db); version != nil && *version != BlockChainVersion {
+		return fmt.Errorf("unsupported database version %d (want %d), SHA3-512 requires a fresh genesis and chain database", *version, BlockChainVersion)
 	}
-	if genesis := rawdb.ReadCanonicalHash(db, 0); genesis != (common.Hash512{}) && rawdb.ReadHeader(db, genesis, 0) == nil {
-		return errors.New("genesis header is incompatible or corrupt; 512-bit state and block hashes require a fresh genesis and chain database")
+	if genesis := rawdb.ReadCanonicalHash(db, 0); genesis != (common.Hash512{}) {
+		if header := rawdb.ReadHeader(db, genesis, 0); header == nil || header.Hash() != genesis {
+			return errors.New("incompatible or corrupt genesis header, SHA3-512 requires a fresh genesis and chain database")
+		}
 	}
 	return nil
 }
@@ -618,6 +617,7 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Blo
 	// Publish the block, heads and configuration together only after state and
 	// the complete recovery source have been written successfully.
 	batch := db.NewBatch()
+	rawdb.WriteDatabaseVersion(batch, BlockChainVersion)
 	rawdb.WriteBlock(batch, block)
 	rawdb.WriteReceipts(batch, block.Hash(), block.NumberU64(), nil)
 	rawdb.WriteCanonicalHash(batch, block.Hash(), block.NumberU64())

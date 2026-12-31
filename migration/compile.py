@@ -8,32 +8,26 @@ import subprocess
 
 
 def check_storage_hashes(runtime):
-    """Refuse a runtime that derives a storage slot with KECCAK256.
+    """Require SHA3_512 for all mapping slots in the migration contract.
 
-    The source hashes with SHA-256 explicitly, so every Keccak instruction the
-    compiler emits is the slot of a mapping value. A Hyperion that follows the
-    512-bit state format emits KECCAK512 (0x21) there and keeps all 64 bytes of
-    the digest. An earlier one emits KECCAK256 (0x20) and masks the slot to 256
-    bits, which this chain cannot use. PUSH data and the compiler's trailing
-    CBOR metadata are skipped.
+    Explicit legacy address hashes use the SHA-256 precompile. The compiler
+    emits the remaining hash instructions for storage slots. Skip PUSH data
+    when inspecting the metadata-free runtime.
     """
     code = bytes.fromhex(runtime)
-    metadata_size = int.from_bytes(code[-2:], "big")
-    end = len(code) - metadata_size - 2
-    if end < 1 or code[end - 1] != 0xFE or code[end] != 0xA1:
-        raise ValueError("unrecognized compiler metadata; review the storage hash check")
+    end = len(code)
     pc = 0
-    keccak512 = 0
+    sha3_512 = 0
     while pc < end:
         opcode = code[pc]
-        if opcode == 0x20:
-            raise SystemExit("the compiler derives storage slots with KECCAK256; use a Hyperion that emits KECCAK512")
-        keccak512 += opcode == 0x21
+        if opcode in (0x20, 0x21):
+            raise SystemExit("legacy Keccak storage hash; use a Hyperion that emits SHA3_512")
+        sha3_512 += opcode == 0x22
         pc += 1 + (opcode - 0x5F if 0x60 <= opcode <= 0x9F else 0)
     if pc != end:
         raise ValueError("truncated PUSH in contract runtime")
-    if keccak512 == 0:
-        raise SystemExit("no KECCAK512 in the contract runtime; review the storage hash check")
+    if sha3_512 == 0:
+        raise SystemExit("no SHA3_512 in the contract runtime; review the storage hash check")
     return runtime
 
 
@@ -48,8 +42,8 @@ request = {
     "settings": {
         "optimizer": {"enabled": True, "runs": 200},
         "qrvmVersion": "zond",
-        "metadata": {"bytecodeHash": "none"},
-        "outputSelection": {"*": {"*": ["abi", "storageLayout", "qrvm.deployedBytecode.object"]}},
+        "metadata": {"bytecodeHash": "none", "appendCBOR": False},
+        "outputSelection": {"*": {"*": ["abi", "storageLayout", "qrvm.deployedBytecode.object", "qrvm.methodIdentifiers"]}},
     },
 }
 result = subprocess.run([args.hypc, "--standard-json"], input=json.dumps(request), text=True, capture_output=True, check=True)
@@ -58,6 +52,12 @@ errors = [error for error in output.get("errors", []) if error["severity"] == "e
 if errors:
     raise SystemExit("\n".join(error["formattedMessage"] for error in errors))
 contract = output["contracts"]["LegacyQRLMigration.hyp"]["LegacyQRLMigration"]
+selectors = contract["qrvm"]["methodIdentifiers"]
+if not selectors or any(
+    selector != hashlib.sha3_512(signature.encode()).hexdigest()[:8]
+    for signature, selector in selectors.items()
+):
+    raise SystemExit("use a Hyperion compiler that derives method selectors with SHA3-512")
 expected = ["snapshotHeight", "snapshotBlockHash", "snapshotCommitment", "targetChainId", "totalUnclaimed", "remaining", "accountKind", "usedOTS", "treeHeight", "threshold", "weight"]
 actual = contract["storageLayout"]["storage"]
 word = "t_uint512"
@@ -90,7 +90,7 @@ artifact = {
     "settings": request["settings"],
     "abi": contract["abi"],
     "runtime": check_storage_hashes(contract["qrvm"]["deployedBytecode"]["object"]),
-    "storage_hash": "keccak512",
+    "storage_hash": "sha3-512",
     "storageLayout": contract["storageLayout"],
 }
 (directory / "LegacyQRLMigration.json").write_text(json.dumps(artifact, indent=2) + "\n")

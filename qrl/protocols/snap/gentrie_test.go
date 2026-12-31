@@ -59,7 +59,7 @@ func (r *replayer) decode(key []byte, value []byte) {
 	if len(value) == 0 {
 		r.hashes = append(r.hashes, common.Hash512{})
 	} else {
-		r.hashes = append(r.hashes, crypto.Keccak512Hash(value))
+		r.hashes = append(r.hashes, crypto.SHA3_512Hash(value))
 	}
 }
 

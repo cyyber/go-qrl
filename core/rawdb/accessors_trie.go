@@ -51,7 +51,7 @@ func ReadAccountTrieNode(db qrldb.KeyValueReader, path []byte) ([]byte, common.H
 	if err != nil {
 		return nil, common.Hash512{}
 	}
-	return data, crypto.Keccak512Hash(data)
+	return data, crypto.SHA3_512Hash(data)
 }
 
 // HasAccountTrieNode checks the account trie node presence with the specified
@@ -61,7 +61,7 @@ func HasAccountTrieNode(db qrldb.KeyValueReader, path []byte, hash common.Hash51
 	if err != nil {
 		return false
 	}
-	return crypto.Keccak512Hash(data) == hash
+	return crypto.SHA3_512Hash(data) == hash
 }
 
 // ExistsAccountTrieNode checks the presence of the account trie node with the
@@ -95,7 +95,7 @@ func ReadStorageTrieNode(db qrldb.KeyValueReader, accountHash common.Hash512, pa
 	if err != nil {
 		return nil, common.Hash512{}
 	}
-	return data, crypto.Keccak512Hash(data)
+	return data, crypto.SHA3_512Hash(data)
 }
 
 // HasStorageTrieNode checks the storage trie node presence with the provided
@@ -105,7 +105,7 @@ func HasStorageTrieNode(db qrldb.KeyValueReader, accountHash common.Hash512, pat
 	if err != nil {
 		return false
 	}
-	return crypto.Keccak512Hash(data) == hash
+	return crypto.SHA3_512Hash(data) == hash
 }
 
 // ExistsStorageTrieNode checks the presence of the storage trie node with the

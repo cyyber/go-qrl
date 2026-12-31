@@ -18,6 +18,8 @@ package trie
 
 import (
 	"bytes"
+	"crypto/sha3"
+
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -38,7 +40,6 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
 )
 
 func init() {
@@ -176,7 +177,7 @@ func TestInsert(t *testing.T) {
 	updateString(trie, "dog", "puppy")
 	updateString(trie, "dogglesworth", "cat")
 
-	exp := common.HexToHash512("f8c2fe0631ab51dcc797fa89bcd8cde60837a33687ba5c2ed0cb41d927fbc5f69ef8354eb912e07bcbb7659bb94d59ba20de819f4e22e87a1c4c63a706622eee")
+	exp := common.HexToHash512("1e1911209b8d0aa00c17ea23c411cddd0d6ad6af4f76b9d5679bb4ffcbc80bd9f552cb76e62c90039a2cdb87c4c0e1b9e4dbae7533e35f638921e851252e5f7f")
 	root := trie.Hash()
 	if root != exp {
 		t.Errorf("case 1: exp %x got %x", exp, root)
@@ -185,7 +186,7 @@ func TestInsert(t *testing.T) {
 	trie = NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	updateString(trie, "A", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
-	exp = common.HexToHash512("f0ba707bc92a37a9408fc8295621d090686ff3c73025a751755f00657a27ce84c29d61572cc00fa25adbd65725a6be4f6e5263ddcdfa71f03a3561e9aac0f664")
+	exp = common.HexToHash512("c3bbf2cb1bbdecf520a4e0c6a225da79758e880d8bf0e99fd2b9ac0cc20962af59be57eb5e4c5feabe5bfa7e0b48f30aa1b2f2852e3f582e8f160ef1c294a3f1")
 	root, _, _ = trie.Commit(false)
 	if root != exp {
 		t.Errorf("case 2: exp %x got %x", exp, root)
@@ -239,7 +240,7 @@ func TestDelete(t *testing.T) {
 	}
 
 	hash := trie.Hash()
-	exp := common.HexToHash512("fb5c11b9b15072fff5faa78c6266fd0b5f7fc3b60e096c3780469a09bd557dda0abd660837840a9d973e3394d9909f20814be368bc7350e1f30806b31992adec")
+	exp := common.HexToHash512("34edbc63dba456d600d93810154f9aeccfffe7b07fa024c9d340e6f60d47dcd25c2b8cd7aa8da5ae16deb78f5d1d3039bac40c5ad2d501b5d0589aadd7667d98")
 	if hash != exp {
 		t.Errorf("expected %x got %x", exp, hash)
 	}
@@ -263,7 +264,7 @@ func TestEmptyValues(t *testing.T) {
 	}
 
 	hash := trie.Hash()
-	exp := common.HexToHash512("fb5c11b9b15072fff5faa78c6266fd0b5f7fc3b60e096c3780469a09bd557dda0abd660837840a9d973e3394d9909f20814be368bc7350e1f30806b31992adec")
+	exp := common.HexToHash512("34edbc63dba456d600d93810154f9aeccfffe7b07fa024c9d340e6f60d47dcd25c2b8cd7aa8da5ae16deb78f5d1d3039bac40c5ad2d501b5d0589aadd7667d98")
 	if hash != exp {
 		t.Errorf("expected %x got %x", exp, hash)
 	}
@@ -688,11 +689,11 @@ func BenchmarkHash(b *testing.B) {
 	trie := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	i := 0
 	for ; i < len(addresses)/2; i++ {
-		trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+		trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 	}
 	trie.Hash()
 	for ; i < len(addresses); i++ {
-		trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+		trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 	}
 	b.ResetTimer()
 	b.ReportAllocs()
@@ -718,7 +719,7 @@ func benchmarkCommitAfterHash(b *testing.B, collectLeaf bool) {
 	addresses, accounts := makeAccounts(b.N)
 	trie := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	for i := range addresses {
-		trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+		trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 	}
 	// Insert the accounts into the trie and hash it
 	trie.Hash()
@@ -732,15 +733,15 @@ func TestTinyTrie(t *testing.T) {
 	_, accounts := makeAccounts(5)
 	trie := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	trie.MustUpdate(common.Hex2Bytes("0000000000000000000000000000000000000000000000000000000000001337"), accounts[3])
-	if exp, root := common.HexToHash512("a931fec4914dc138164e1d59456589f662dfb43609a2e903a844e5e2cd7c61db8a4840fba991538ce00fb1f798f499b5836a74b3c700c85c9591c7f527366ef2"), trie.Hash(); exp != root {
+	if exp, root := common.HexToHash512("deb6507a7b1681e04fe35cd4ddcd9b264137258bbc6bc35c81d4eb5f5d6f95ef11fef4a6b62f4344f0bea24a78520097e5c2b9f13a263d8da04279541b4e488c"), trie.Hash(); exp != root {
 		t.Errorf("1: got %x, exp %x", root, exp)
 	}
 	trie.MustUpdate(common.Hex2Bytes("0000000000000000000000000000000000000000000000000000000000001338"), accounts[4])
-	if exp, root := common.HexToHash512("3922243a7dcb2008af2d74f8722c01570a92f0403166a583a81894fb84c63ef3c6379e1caf27833b736f19f0b5e8546cee022c54373c3e13da40b13d1e3339e1"), trie.Hash(); exp != root {
+	if exp, root := common.HexToHash512("fee9342888d49fec85fbe9b3b71522a0b76852b1fd8988e4fae05bc8686c6ce2f0b57266672192e84597e9d131db76eb0e0ec3d86eae7aa55d5958cbc49970e0"), trie.Hash(); exp != root {
 		t.Errorf("2: got %x, exp %x", root, exp)
 	}
 	trie.MustUpdate(common.Hex2Bytes("0000000000000000000000000000000000000000000000000000000000001339"), accounts[4])
-	if exp, root := common.HexToHash512("74d1b0828c9e01bb0faaa0658470808aa0f04d610478d28a11c7b680560a21162884ccd35276e668153ca7aa0801f9452f245422e45731f0825fc02a1ab7ea1a"), trie.Hash(); exp != root {
+	if exp, root := common.HexToHash512("c23647033a9d110ee25890753c8b384f7a38d8136398f9a76369f619db950bfa85abe760c299033e1b1fb7777bea19ff02e56180b26c98ffb3f25022000cb91c"), trie.Hash(); exp != root {
 		t.Errorf("3: got %x, exp %x", root, exp)
 	}
 	checktr := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
@@ -758,13 +759,13 @@ func TestCommitAfterHash(t *testing.T) {
 	addresses, accounts := makeAccounts(1000)
 	trie := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	for i := range addresses {
-		trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+		trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 	}
 	// Insert the accounts into the trie and hash it
 	trie.Hash()
 	trie.Commit(false)
 	root := trie.Hash()
-	exp := common.HexToHash512("7fd2088e64bca0bf76d2f2000ea0b8149fcdebe1d35994a2587937522af04b99fe3f08b648ae9e26999df7ceb74221692a6b6ce9a4b229db5465a602ffc593e1")
+	exp := common.HexToHash512("da57c1c83ff1140268568dc68bb71f9e88b228c5acc1ef40aad1f34fb6e1048af56d396a0da685605ecb51173eaf1e82258b1a29a0554a505272f1298d3aaacb")
 	if exp != root {
 		t.Errorf("got %x, exp %x", root, exp)
 	}
@@ -787,7 +788,7 @@ func makeAccounts(size int) (addresses []common.Address, accounts [][]byte) {
 		var (
 			nonce = uint64(random.Int63())
 			root  = types.EmptyRootHash
-			code  = crypto.Keccak512(nil)
+			code  = crypto.SHA3_512(nil)
 		)
 		// The big.Rand function is not deterministic with regards to 64 vs 32 bit systems,
 		// and will consume different amount of data from the rand source.
@@ -879,18 +880,18 @@ func TestCommitSequence(t *testing.T) {
 		count           int
 		expWriteSeqHash []byte
 	}{
-		{20, common.FromHex("a56eef986765c83b8884fffe02a11eeab63264ebd4903b6c0bf15391352d7577834408ee95b7a635c981a7206f80d5e256251e74a081daddc4b4b9e33ceeac93")},
-		{200, common.FromHex("4f135540f555962234132ddb2fb540adba76c6aed1f458be6bdfed74383cc8a54ad05daffd2505399aff7ef5951baf0d75c8a44053a004b6951666433eab1881")},
-		{2000, common.FromHex("313cfa33dca349f58379edb99904c5951cd831ae17adfbe640682b2b770870cfa98a43d0e08ebecced42e59e91fba39d1e5890502263f1f3c26428ca5c2653a7")},
+		{20, common.FromHex("62fa637298cafa169dea97772e84612a6898e962f86aeed1efe4b8bd563b72f599ba92241b4fa8a00e538ed63bdb6c1bf737caa1e48b7e4241effc7d3aeaa852")},
+		{200, common.FromHex("4e67d82057b8e2dcec55bb8d7164342eaec0b5726475957c4538231c8103d9f1ce24ffd338e34870562700356fe6728b49f33c6e938e64a81d1b48444b089341")},
+		{2000, common.FromHex("dc160bca481223ad99ea9e127cc81715230864efddba3b71c301244a839c0e13a45d45e81fe4f3e395fb52b2bed312d09dc0da957f469367de492d6d8caaa66a")},
 	} {
 		addresses, accounts := makeAccounts(tc.count)
 		// This spongeDb is used to check the sequence of disk-db-writes
-		s := &spongeDb{sponge: sha3.NewLegacyKeccak512()}
+		s := &spongeDb{sponge: sha3.New512()}
 		db := newTestDatabase(rawdb.NewDatabase(s), rawdb.HashScheme)
 		trie := NewEmpty(db)
 		// Fill the trie with elements
 		for i := range tc.count {
-			trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+			trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 		}
 		// Flush trie -> database
 		root, nodes, _ := trie.Commit(false)
@@ -910,13 +911,13 @@ func TestCommitSequenceRandomBlobs(t *testing.T) {
 		count           int
 		expWriteSeqHash []byte
 	}{
-		{20, common.FromHex("3dd9673bb96bee97f3a142363d332d9ec535eaa9fab56291ffe46d76228ac6deaba96bc30bf576e7dcd14513d5ea6414da8a685a4062e27592d1844d58af42db")},
-		{200, common.FromHex("daf82271831db702b131f8600617e5fcb7a6d0873afd2f0303f6d2f5db21f18727cf943088b4bcf6ab6209b3f82a54b5facd7b8cd4c6fa4949d8001136175b97")},
-		{2000, common.FromHex("d2628f354161187cdc7b31f169bb69c5fdac79b13edb21f1c36c994f755e5f1003923a8a55a6f259b91da3a61f27ef4a4eaa0528b3af00939d0a9f1986cd799f")},
+		{20, common.FromHex("15931e91efa4c5244fa3ebb8d0eb9f2d13cb49c6e69b12e224f2934928d565b6b4ae37c4c873d4f09b7ea7b91ca4042e5fa99aafa6f7459f4bc5f75b9913d96a")},
+		{200, common.FromHex("4cb9ca3c209a29cdf3c3dae6617fa6ba55754247adbdf05102da0ec96cd1ab7d7fe3c94c0cf0184312ed65f4fe76a7a43eefbc95a212218aaedb34e1c0a46421")},
+		{2000, common.FromHex("b257eb977f9ee013668dd78528f6a71f64d63b8c6b1cac3accfa0290566dec71132a6e17dce1ca69366e7c0607d157acfc039cc86a25045b69a15288876cfc2f")},
 	} {
 		prng := rand.New(rand.NewSource(int64(i)))
 		// This spongeDb is used to check the sequence of disk-db-writes
-		s := &spongeDb{sponge: sha3.NewLegacyKeccak512()}
+		s := &spongeDb{sponge: sha3.New512()}
 		db := newTestDatabase(rawdb.NewDatabase(s), rawdb.HashScheme)
 		trie := NewEmpty(db)
 		// Fill the trie with elements
@@ -949,7 +950,7 @@ func TestCommitSequenceStackTrie(t *testing.T) {
 		prng := rand.New(rand.NewSource(int64(count)))
 		// This spongeDb is used to check the sequence of disk-db-writes
 		s := &spongeDb{
-			sponge: sha3.NewLegacyKeccak512(),
+			sponge: sha3.New512(),
 			id:     "a",
 			values: make(map[string]string),
 		}
@@ -958,7 +959,7 @@ func TestCommitSequenceStackTrie(t *testing.T) {
 
 		// Another sponge is used for the stacktrie commits
 		stackTrieSponge := &spongeDb{
-			sponge: sha3.NewLegacyKeccak512(),
+			sponge: sha3.New512(),
 			id:     "b",
 			values: make(map[string]string),
 		}
@@ -1018,7 +1019,7 @@ func TestCommitSequenceStackTrie(t *testing.T) {
 // not fit into 32 bytes, rlp-encoded. However, it's still the correct thing to do.
 func TestCommitSequenceSmallRoot(t *testing.T) {
 	s := &spongeDb{
-		sponge: sha3.NewLegacyKeccak512(),
+		sponge: sha3.New512(),
 		id:     "a",
 		values: make(map[string]string),
 	}
@@ -1027,7 +1028,7 @@ func TestCommitSequenceSmallRoot(t *testing.T) {
 
 	// Another sponge is used for the stacktrie commits
 	stackTrieSponge := &spongeDb{
-		sponge: sha3.NewLegacyKeccak512(),
+		sponge: sha3.New512(),
 		id:     "b",
 		values: make(map[string]string),
 	}
@@ -1107,7 +1108,7 @@ func benchmarkHashFixedSize(b *testing.B, addresses []common.Address, accounts [
 	b.ReportAllocs()
 	trie := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	for i := range addresses {
-		trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+		trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 	}
 	// Insert the accounts into the trie and hash it
 	b.StartTimer()
@@ -1158,7 +1159,7 @@ func benchmarkCommitAfterHashFixedSize(b *testing.B, addresses []common.Address,
 	b.ReportAllocs()
 	trie := NewEmpty(newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme))
 	for i := range addresses {
-		trie.MustUpdate(crypto.Keccak512(addresses[i][:]), accounts[i])
+		trie.MustUpdate(crypto.SHA3_512(addresses[i][:]), accounts[i])
 	}
 	// Insert the accounts into the trie and hash it
 	trie.Hash()

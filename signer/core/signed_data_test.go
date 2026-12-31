@@ -295,7 +295,7 @@ func TestHashStruct(t *testing.T) {
 		t.Fatal(err)
 	}
 	mainHash := fmt.Sprintf("0x%s", common.Bytes2Hex(hash))
-	if mainHash != "0xe370bc9dccb9f5e255c16f93fe21462d6d9452e91dda999a99234aefc1cb6d2ccbdbc4c42f8893cee46d8613e6fe09da59df44b1af8703e6863d217b0755219d" {
+	if mainHash != "0x185004415eb57e0905887d2c8cc102ce6fae26c197612c886a8451cda61b83fae95b6a151010f5cc8ee0b94d24aadb90ffeb8e1a4535fca24f3321061b5a60b8" {
 		t.Errorf("Expected different hashStruct result (got %s)", mainHash)
 	}
 
@@ -304,7 +304,7 @@ func TestHashStruct(t *testing.T) {
 		t.Error(err)
 	}
 	domainHash := fmt.Sprintf("0x%s", common.Bytes2Hex(hash))
-	if domainHash != "0xf5eef2263c83a3f2f06da2c554c2ad521c22bbc8a40e87f9309d3e2794ef4c9bbd395d7a7c24e6eee10d476e317ecffe180bacee7c9b575af9d7b2a053966a6b" {
+	if domainHash != "0x276ac49fa252ed4cfe78d228722e2d94f94b6777001cfcd2ed87c26e943e98ffe416e6eb40192d7a5429bdd64540856928b59baac426a3d3738b65b07c3974eb" {
 		t.Errorf("Expected different domain hashStruct result (got %s)", domainHash)
 	}
 }
@@ -335,7 +335,7 @@ func TestTypedDataAndHashGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := hexutil.Encode(digest), "0x180a5742699d8d2d3bcc738c7f9fc5e21a2da1968dd366d8daf259cf765669b9c104286d211c20252850a7be05c9cdc3102ff023b2f1ed656794bdebd3075cb6"; got != want {
+	if got, want := hexutil.Encode(digest), "0x491496ea6db38279fb27073eb5ba129a8dbb0ced7590f2a6c14dbaa72284fa5fff6a78b6a3cd46fcf1fcc180943faa927b6aed4f9311df9a6ac2b966c735ae3c"; got != want {
 		t.Fatalf("unexpected VM64 typed-data digest: got %s, want %s", got, want)
 	}
 }
@@ -361,7 +361,7 @@ func TestEncodeType(t *testing.T) {
 func TestTypeHash(t *testing.T) {
 	t.Parallel()
 	mailTypeHash := fmt.Sprintf("0x%s", common.Bytes2Hex(typedData.TypeHash(typedData.PrimaryType)))
-	if mailTypeHash != "0xab53b384308bf54bed3f12b9d6a8fe8365a7e017bef0d96da911c1cb4e99f8ee1b73ed385368962acb062e8484c2e437ba4d953ca6309d8e62ed2955f0f8fd82" {
+	if mailTypeHash != "0x778787e3023e8cf26c71fadf54f9bc059f5857b217e7fda55b1704b204434e0994f73d18547e91ecdb7d9769e7a64a21120bf546147d50619018224c84f93a0d" {
 		t.Errorf("Expected different typeHash result (got %s)", mailTypeHash)
 	}
 }
@@ -373,7 +373,7 @@ func TestEncodeData(t *testing.T) {
 		t.Fatal(err)
 	}
 	dataEncoding := fmt.Sprintf("0x%s", common.Bytes2Hex(hash))
-	if dataEncoding != "0xab53b384308bf54bed3f12b9d6a8fe8365a7e017bef0d96da911c1cb4e99f8ee1b73ed385368962acb062e8484c2e437ba4d953ca6309d8e62ed2955f0f8fd82fc18f14827fa0314a22dfdcb9f420a2ccab472c590a2206a51ee98436e09dcd7212f454328c6ca6ac0d2c3c89ca3e54c6aef92afadb5b2bcbb60f0d9fb329339adcc70bd4fe844420a71fa7d0288981d4ebcc98b233eab60909bd2d9781a707706b43a21e190f6e1beff5d99fd19c8ce72659968da46900f390a01fc6a9848bb77d4cb687f9c10132ed9fc2450cfa675bc9c8f25c510af3f63469cd999c2350fd77aca1854fb055b51d6b6a6ea891ab79b6ee2da494af20d40f4932aef3d61f7" {
+	if dataEncoding != "0x778787e3023e8cf26c71fadf54f9bc059f5857b217e7fda55b1704b204434e0994f73d18547e91ecdb7d9769e7a64a21120bf546147d50619018224c84f93a0db7aa795bfb1bb84ffa6514ece268418fdf172dfa5767b5f27ffc9ea8e7e93ddd90fda1e9a0a69d6b5f39ed2ffa998afbebbd491bfd4bd44de505e4badbaca93919ef09e8adf6d523bfa075fe5082857bed9a476095ea9468e312723b161e8fe446eaccb1fd2c10229f71047ad31ceee175ae17df13a6058181cb3721d05d808ea4e912991e26f307e982f09023face7ee5fe383a898ed40e3e7c5749bbfbb54ab3c42f4f7e060c5c44343a8349dbbc5e22c476dd19bf45cbd15d0d323a9abfae" {
 		t.Errorf("Expected different encodeData result (got %s)", dataEncoding)
 	}
 }
@@ -404,7 +404,7 @@ func sign(typedData apitypes.TypedData) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	rawData := fmt.Appendf(nil, "\x19\x01%s%s", string(domainSeparator), string(typedDataHash))
-	sighash := crypto.Keccak512(rawData)
+	sighash := crypto.SHA3_512(rawData)
 	return typedDataHash, sighash, nil
 }
 
@@ -620,7 +620,7 @@ func TestComplexTypedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expSigHash := common.FromHex("0x9c1030fe680339fdb2cf11e516431f0db2df41cc4f91710bc544243bc9e7a3ed0c1f576ae170ed6ab072c5bea6befb424c857603a3009f69baccc9f5dbf65345")
+	expSigHash := common.FromHex("0x75b9f3426e006798316eda58fabb782e5489084abd0d4ce82ecd0948b9dde85f34be91e7f223708e3ee79df826040f4cf43f1768eca03c8256807ae214d7181f")
 	if !bytes.Equal(expSigHash, sighash) {
 		t.Fatalf("Error, got %x, wanted %x", sighash, expSigHash)
 	}
@@ -771,7 +771,7 @@ func TestComplexTypedDataWithLowercaseReftype(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expSigHash := common.FromHex("0xfaee4c3539e0575f6df2088051a06bb7c30293ab9dcee617065735f170fcd6d910b1d143b39fc5b142ea882aa3a8b4035cc74edc4e7ae98da8580885ca994f0c")
+	expSigHash := common.FromHex("0x47682d41afd90b6499b1dc7bb618b9e22060bc6d9480a4a4a57ffdb9fcfa14505b6d43228f502bcad8ed9b81bb17bc2ffee8f86b741adc8bb50c625bf99e9410")
 	if !bytes.Equal(expSigHash, sighash) {
 		t.Fatalf("Error, got %x, wanted %x", sighash, expSigHash)
 	}

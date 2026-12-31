@@ -54,7 +54,7 @@ func TestMemoryGasCost(t *testing.T) {
 }
 
 // Gas expectations reflect the 64-byte VM word: CREATE / CREATE2 initcode
-// charges use 64-byte words, and CREATE2 hashes them with Keccak-512.
+// charges use 64-byte words, and CREATE2 hashes them with SHA3-512.
 var createGasTests = []struct {
 	code       string
 	gasUsed    uint64

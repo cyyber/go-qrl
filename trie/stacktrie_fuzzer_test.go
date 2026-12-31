@@ -18,6 +18,8 @@ package trie
 
 import (
 	"bytes"
+	"crypto/sha3"
+
 	"encoding/binary"
 	"fmt"
 	"slices"
@@ -28,7 +30,6 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
 )
 
 func FuzzStackTrie(f *testing.F) {
@@ -42,7 +43,7 @@ func fuzz(data []byte, debugging bool) {
 		input   = bytes.NewReader(data)
 		dbA     = newTestDatabase(rawdb.NewMemoryDatabase(), rawdb.HashScheme)
 		trieA   = NewEmpty(dbA)
-		spongeB = &spongeDb{sponge: sha3.NewLegacyKeccak512()}
+		spongeB = &spongeDb{sponge: sha3.New512()}
 		dbB     = newTestDatabase(rawdb.NewDatabase(spongeB), rawdb.HashScheme)
 		trieB   = NewStackTrie(func(path []byte, hash common.Hash512, blob []byte) {
 			rawdb.WriteTrieNode(spongeB, common.Hash512{}, path, hash, blob, dbB.Scheme())
@@ -111,7 +112,7 @@ func fuzz(data []byte, debugging bool) {
 	var (
 		nodeset = make(map[string][]byte) // path -> blob
 		trieC   = NewStackTrie(func(path []byte, hash common.Hash512, blob []byte) {
-			if crypto.Keccak512Hash(blob) != hash {
+			if crypto.SHA3_512Hash(blob) != hash {
 				panic("invalid node blob")
 			}
 			nodeset[string(path)] = common.CopyBytes(blob)

@@ -314,7 +314,7 @@ func (s *web3API) ClientVersion() string {
 	return s.stack.Server().Name
 }
 
-// Sha3 returns the 64-byte Keccak-512 digest of the hex-encoded input.
+// Sha3 returns the 64-byte SHA3-512 digest of the hex-encoded input.
 func (s *web3API) Sha3(input hexutil.Bytes) hexutil.Bytes {
-	return crypto.Keccak512(input)
+	return crypto.SHA3_512(input)
 }

@@ -247,16 +247,15 @@ not a fixed memory ceiling; database metadata, caches and individual code or
 header fields also consume memory.
 
 The genesis builder uses the verified full-word storage layout. Mapping locations
-use Keccak-512 over two **64-byte** words and retain the full **64-byte** digest.
-The compiler emits these hashes itself: Hyperion derives mapping and
-dynamic-array slots with `KECCAK512` (`0x21`) and retains all 512 bits of every
-intermediate slot. The artifact builder no longer patches the runtime. It
-refuses a runtime that contains a `KECCAK256` instruction, which is how an
-earlier compiler derived slots. The contract and the Go tooling retain SHA-256
-for legacy address derivation, address checksums and migration account IDs.
-The same compiler derives function selectors and the `Redeemed` event topic with
-Keccak-512, as `accounts/abi` does. An artifact from a compiler that used
-Keccak-256 for them reverts on every call made through this package.
+use SHA3-512 over two **64-byte** words and retain the full **64-byte** digest.
+Hyperion derives mapping and dynamic-array slots with `SHA3_512` (`0x22`) and
+retains all 512 bits of every intermediate slot. It uses SHA3-512 for function
+selectors and the `Redeemed` event topic, matching `accounts/abi`.
+The artifact builder checks each selector and rejects both legacy storage
+instructions (`KECCAK256` and `KECCAK512`). It omits the compiler's CBOR
+metadata so that the compiler build identifier stays out of genesis bytecode.
+The contract and Go tooling retain SHA-256 for legacy address derivation,
+address checksums and migration account IDs.
 The artifact builder checks every top-level storage slot. Integration tests load
 the generated genesis JSON and execute the actual compiled contract in QRVM.
 

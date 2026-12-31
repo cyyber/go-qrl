@@ -184,9 +184,9 @@ var hexData = func() []byte {
 
 func TestUnpackIndexedStringTyLogIntoMap(t *testing.T) {
 	t.Parallel()
-	hash := crypto.Keccak512Hash([]byte("testName"))
+	hash := crypto.SHA3_512Hash([]byte("testName"))
 	topics := []common.LogTopic{
-		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(string,address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte("received(string,address,uint256,bytes)"))),
 		common.Hash512ToLogTopic(hash),
 	}
 	mockLog := newMockLog(topics, common.HexToHash512("0x0"))
@@ -229,9 +229,9 @@ func TestUnpackIndexedSliceTyLogIntoMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := crypto.Keccak512Hash(sliceBytes)
+	hash := crypto.SHA3_512Hash(sliceBytes)
 	topics := []common.LogTopic{
-		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(string[],address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte("received(string[],address,uint256,bytes)"))),
 		common.Hash512ToLogTopic(hash),
 	}
 	mockLog := newMockLog(topics, common.HexToHash512("0x0"))
@@ -257,9 +257,9 @@ func TestUnpackIndexedArrayTyLogIntoMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := crypto.Keccak512Hash(arrBytes)
+	hash := crypto.SHA3_512Hash(arrBytes)
 	topics := []common.LogTopic{
-		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(address[2],address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte("received(address[2],address,uint256,bytes)"))),
 		common.Hash512ToLogTopic(hash),
 	}
 	mockLog := newMockLog(topics, common.HexToHash512("0x0"))
@@ -280,9 +280,9 @@ func TestUnpackIndexedArrayTyLogIntoMap(t *testing.T) {
 func TestUnpackIndexedBytesTyLogIntoMap(t *testing.T) {
 	t.Parallel()
 	bytes := []byte{1, 2, 3, 4, 5}
-	hash := crypto.Keccak512Hash(bytes)
+	hash := crypto.SHA3_512Hash(bytes)
 	topics := []common.LogTopic{
-		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(bytes,address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte("received(bytes,address,uint256,bytes)"))),
 		common.Hash512ToLogTopic(hash),
 	}
 	mockLog := newMockLog(topics, common.HexToHash512("0x5c698f13940a2153440c6d19660878bc90219d9298fdcf37365aa8d88d40fc42"))

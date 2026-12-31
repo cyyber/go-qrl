@@ -247,7 +247,7 @@ func TestMethodSignature(t *testing.T) {
 		t.Error("signature mismatch", exp, "!=", m.Sig)
 	}
 
-	idexp := crypto.Keccak512([]byte(exp))[:4]
+	idexp := crypto.SHA3_512([]byte(exp))[:4]
 	if !bytes.Equal(m.ID, idexp) {
 		t.Errorf("expected ids to match %x != %x", m.ID, idexp)
 	}
@@ -359,7 +359,7 @@ func TestMultiPack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sig := crypto.Keccak512([]byte("bar(uint32,uint16)"))[:4]
+	sig := crypto.SHA3_512([]byte("bar(uint32,uint16)"))[:4]
 	// Two 64-byte ABI slots after the 4-byte selector.
 	sig = append(sig, make([]byte, 128)...)
 	sig[4+63] = 10  // uint32(10) — low byte of first slot
@@ -389,7 +389,7 @@ func ExampleJSON() {
 
 	fmt.Printf("%x\n", out)
 	// Output:
-	// 1969331a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+	// ca99518300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
 }
 
 // abiSlotSize is the width of a single ABI slot after the 64-byte-address /
@@ -994,7 +994,7 @@ func TestABI_MethodById(t *testing.T) {
 		}
 	}
 	// test unsuccessful lookups
-	if _, err = abi.MethodById(crypto.Keccak512()); err == nil {
+	if _, err = abi.MethodById(crypto.SHA3_512()); err == nil {
 		t.Error("Expected error: no method with this id")
 	}
 	// Also test empty
@@ -1053,7 +1053,7 @@ func TestABI_EventById(t *testing.T) {
 		}
 
 		topic := test.event
-		topicID := crypto.Keccak512Hash([]byte(topic))
+		topicID := crypto.SHA3_512Hash([]byte(topic))
 
 		event, err := abi.EventByID(topicID)
 		if err != nil {
@@ -1065,7 +1065,7 @@ func TestABI_EventById(t *testing.T) {
 			t.Errorf("Event id %s does not match topic %s, test #%d", event.ID.Hex(), topicID.Hex(), testnum)
 		}
 
-		unknowntopicID := crypto.Keccak512Hash([]byte("unknownEvent"))
+		unknowntopicID := crypto.SHA3_512Hash([]byte("unknownEvent"))
 		unknownEvent, err := abi.EventByID(unknowntopicID)
 		if err == nil {
 			t.Errorf("EventByID should return an error if a topic is not found, test #%d", testnum)
@@ -1228,13 +1228,14 @@ func TestUnpackRevert(t *testing.T) {
 		{panicPayload(big.NewInt(0xff)), "unknown panic code: 0xff", nil},
 		// The code is a whole 64-byte word.
 		{panicPayload(new(big.Int).Lsh(big.NewInt(1), 300)), "unknown panic code: 0x1" + strings.Repeat("0", 75), nil},
-		// Selectors are the first four bytes of a Keccak-512 hash. The ones that
-		// earlier compilers derived with Keccak-256 are not recognized.
+		// Selectors are the first four bytes of a SHA3-512 hash. The ones that
+		// earlier compilers derived with legacy Keccak are not recognized.
+		{append(crypto.Keccak512([]byte("Panic(uint512)"))[:4], make([]byte, 64)...), "", errors.New("invalid data for unpacking")},
 		{append(crypto.Keccak256([]byte("Panic(uint512)"))[:4], make([]byte, 64)...), "", errors.New("invalid data for unpacking")},
 		{append(crypto.Keccak256([]byte("Panic(uint256)"))[:4], make([]byte, 64)...), "", errors.New("invalid data for unpacking")},
 		{append(crypto.Keccak256([]byte("Error(string)"))[:4], revert("revert reason")[4:]...), "", errors.New("invalid data for unpacking")},
 		// Panic(uint256) is a different custom error, not the compiler's Panic(uint512).
-		{append(crypto.Keccak512([]byte("Panic(uint256)"))[:4], make([]byte, 64)...), "", errors.New("invalid data for unpacking")},
+		{append(crypto.SHA3_512([]byte("Panic(uint256)"))[:4], make([]byte, 64)...), "", errors.New("invalid data for unpacking")},
 	}
 	for index, c := range cases {
 		t.Run(fmt.Sprintf("case %d", index), func(t *testing.T) {

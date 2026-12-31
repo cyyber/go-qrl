@@ -77,7 +77,7 @@ func TestAccountRange(t *testing.T) {
 
 	for i := range addrs {
 		hash := common.HexToHash512(fmt.Sprintf("%x", i))
-		addr := common.BytesToAddress(crypto.Keccak512Hash(hash.Bytes()).Bytes())
+		addr := common.BytesToAddress(crypto.SHA3_512Hash(hash.Bytes()).Bytes())
 		addrs[i] = addr
 		sdb.SetBalance(addrs[i], big.NewInt(1))
 		if _, ok := m[addr]; ok {
@@ -108,7 +108,7 @@ func TestAccountRange(t *testing.T) {
 		if _, duplicate := secondResult.Accounts[addr1]; duplicate {
 			t.Fatalf("pagination test failed:  results should not overlap")
 		}
-		hList = append(hList, crypto.Keccak512Hash(addr1.Bytes()))
+		hList = append(hList, crypto.SHA3_512Hash(addr1.Bytes()))
 	}
 	// Test to see if it's possible to recover from the middle of the previous
 	// set and get an even split between the first and second sets.
@@ -169,17 +169,17 @@ func TestStorageRangeAt(t *testing.T) {
 		db     = state.NewDatabaseWithConfig(rawdb.NewMemoryDatabase(), &triedb.Config{Preimages: true})
 		sdb, _ = state.New(types.EmptyRootHash, db, nil)
 		addr   = common.Address{0x01}
-		keys   = []common.Hash512{ // Keccak-512 hashes of the full 64-byte storage keys.
-			common.HexToHash512("2bd627c5ce0e5271cb2bdd3a6d41a244c096e1fcf077641aec2a2d2cb56a5ca1a492fa678df48995cd2013d71ddc6f7b12bde3c0b995f11d98c25c5ca5ee8de8"),
-			common.HexToHash512("814ff99d5a7b359389335e51b068c05dfc652932a7267034959912c9ac265c0b06d15431e0889f4eac982dc0f8aa85fc5adbf5a87f6e7d1f43e14ebe1c2f91cf"),
-			common.HexToHash512("e537d435e06a289739884b5badf4e7925ff5eee760855aba76376969feaef63e61f27a5bb7e5e3ef53add5caa23d9e4eea445e326745e0cc5f0dc03218e80c84"),
-			common.HexToHash512("f704854c445d4d892a7448e435676ab54d8d3aa5beac9e2c1595e709fc5405ac3a3d614d2cb7b04c97c10bd04b645eade488317cccf37b6c6ee2640b5898bbe7"),
+		keys   = []common.Hash512{ // SHA3-512 hashes of the full 64-byte storage keys.
+			common.HexToHash512("09b7ad56e28cda88c2440e9ea135258e323824c8b13dea711ec4de0df5f12006e77261fb21a97ad21eccf1f6244df865f9b5cf668438777f05efab7e722beca4"),
+			common.HexToHash512("101c1a72c9af1679eda7aaa579e7ce2cc02c150f138d5b2abae195f7e83079d3948c9b1b49e11bb2aeafe9a4c2289f9411bfb6318a807b94f6adcfc2caa17476"),
+			common.HexToHash512("6180d05d0e28afd8b56ae758044f7e130d3569a959eaca87da5a854e02e48eddce6c6eb4fef59259e3ba4b1cc0ef64fee621a0f3010ca1df8230797dc9c8293c"),
+			common.HexToHash512("8d7dbc1e7eabe1163aafa06f022d14352c8da4fe8699d38676a1153620df766f04efdc54b286e34299e19863934d7857f3912fff531264903a663382a54d7b2e"),
 		}
 		storage = storageMap{
-			keys[0]: {Key: &common.Hash512{0x03}, Value: common.StorageValue64{0x04}},
-			keys[1]: {Key: &common.Hash512{0x01}, Value: common.StorageValue64{0x03}},
+			keys[0]: {Key: &common.Hash512{0x04}, Value: common.StorageValue64{0x02}},
+			keys[1]: {Key: &common.Hash512{0x03}, Value: common.StorageValue64{0x04}},
 			keys[2]: {Key: &common.Hash512{0x02}, Value: common.StorageValue64{0x01}},
-			keys[3]: {Key: &common.Hash512{0x04}, Value: common.StorageValue64{0x02}},
+			keys[3]: {Key: &common.Hash512{0x01}, Value: common.StorageValue64{0x03}},
 		}
 	)
 	for _, entry := range storage {

@@ -342,7 +342,7 @@ func bindTopicType(kind abi.Type, structs map[string]*tmplStruct) string {
 
 	// todo(rjl493456442) according hyperion documentation, indexed event
 	// parameters that are not value types i.e. arrays and structs are not
-	// stored directly but instead a keccak512-hash of an encoding is stored.
+	// stored directly but instead a sha3-512-hash of an encoding is stored.
 	//
 	// We only convert strings, bytes and functions to hashes, still need to deal with
 	// array(both fixed-size and dynamic-size) and struct.

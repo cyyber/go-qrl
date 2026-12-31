@@ -18,6 +18,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha3"
+
 	"fmt"
 	"os"
 	"os/signal"
@@ -35,7 +37,6 @@ import (
 	"github.com/theQRL/go-qrl/console/prompt"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state/snapshot"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/trie"
@@ -98,7 +99,7 @@ Remove blockchain and state databases`,
 		Flags:     slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
 		Usage:     "Verify that state data is cryptographically correct",
 		Description: `This command iterates the entire database for 64-byte keys, looking for rlp-encoded trie nodes.
-For each trie node encountered, it checks that the key corresponds to the keccak512(value). If this is not true, this indicates
+For each trie node encountered, it checks that the key corresponds to the sha3-512(value). If this is not true, this indicates
 a data corruption.`,
 	}
 	dbStatCmd = &cli.Command{
@@ -343,7 +344,7 @@ func checkStateContent(ctx *cli.Context) error {
 	defer db.Close()
 	var (
 		it        = rawdb.NewKeyLengthIterator(db.NewIterator(prefix, start), common.Hash512Length)
-		hasher    = crypto.NewKeccak512State()
+		hasher    = sha3.New512()
 		got       = make([]byte, common.Hash512Length)
 		errs      int
 		count     int
@@ -357,7 +358,7 @@ func checkStateContent(ctx *cli.Context) error {
 		v := it.Value()
 		hasher.Reset()
 		hasher.Write(v)
-		hasher.Read(got)
+		hasher.Sum(got[:0])
 		if !bytes.Equal(k, got) {
 			errs++
 			fmt.Printf("Error at %#x\n", k)

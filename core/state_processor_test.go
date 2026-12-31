@@ -17,6 +17,7 @@
 package core
 
 import (
+	"crypto/sha3"
 	"math"
 	"math/big"
 	"regexp"
@@ -35,7 +36,6 @@ import (
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/trie"
-	"golang.org/x/crypto/sha3"
 )
 
 var txHashInError = regexp.MustCompile(`\[[^\]]+\]`)
@@ -303,7 +303,7 @@ func TestStateProcessorErrors(t *testing.T) {
 				txs: []*types.Transaction{
 					mkDynamicTx(wallet1, 0, common.Address{}, big.NewInt(0), params.TxGas-1000, big.NewInt(params.InitialBaseFee), big.NewInt(params.InitialBaseFee)),
 				},
-				want: "could not apply tx 0 [0xe2274fcf311f4b4a25c6923c344128d9734daa1f74b6407232f3092544323058]: sender not an eoa: address Q8AC356c6E37760C7706ebA2Fa7e08b78D8b01FDfAF4a4B91d4a244b59C73eAB4657362f640E94EDa01Fd397D0c8774fD80d4d8B815A22200988D0A886c979A9A, codehash: 0xc931d283150db343b3e665b60ede6be106146b809586b8cd83fb2588e65d2ecc750d8bd260c1985b5ed78c6c810c45f55dc087a39091b8a244c1b183e9e40097",
+				want: "could not apply tx 0 [0xe2274fcf311f4b4a25c6923c344128d9734daa1f74b6407232f3092544323058]: sender not an eoa: address Q8AC356c6E37760C7706ebA2Fa7e08b78D8b01FDfAF4a4B91d4a244b59C73eAB4657362f640E94EDa01Fd397D0c8774fD80d4d8B815A22200988D0A886c979A9A, codehash: 0xf73bae939ca5e6f38a8dc6afd26d8cf1eb1a6b0b96d5d53161e8641920b9662f0c6483c704f9abf00f3008408449d9bd3076c900f3a9f470ecf9453eef59e849",
 			},
 		} {
 			block := GenerateBadBlock(gspec.ToBlock(), beacon.New(), tt.txs, gspec.Config)
@@ -422,7 +422,7 @@ func GenerateBadBlock(parent *types.Block, engine consensus.Engine, txs types.Tr
 	var receipts []*types.Receipt
 	// The post-state result doesn't need to be correct (this is a bad block), but we do need something there
 	// Preferably something unique. So let's use a combo of blocknum + txhash
-	hasher := sha3.NewLegacyKeccak512()
+	hasher := sha3.New512()
 	hasher.Write(header.Number.Bytes())
 	var cumulativeGas uint64
 	for _, tx := range txs {

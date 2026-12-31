@@ -41,7 +41,7 @@ func benchmarkMerge(b *testing.B, count int) {
 		rand.Read(path)
 		blob := make([]byte, 32)
 		rand.Read(blob)
-		hash := crypto.Keccak512Hash(blob)
+		hash := crypto.SHA3_512Hash(blob)
 		s.AddNode(path, New(hash, blob))
 	}
 	for i := 0; i < count; i++ {

@@ -130,10 +130,10 @@ func TestEIP2718TransactionSigHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	descBytes := w.ToDescriptor().ToBytes()
-	if hash := s.Hash(emptyEip2718Tx, descBytes, extraParams); hash != common.HexToHash512("c1121ef83b48a1e37da1207de8255348a6e8fa04cfe2b354d0ccf6b714ef3bb86f197fb024a4bbfc542e542d1cedeb79c9447529fba4f7647373b6ae2d4f79c6") {
+	if hash := s.Hash(emptyEip2718Tx, descBytes, extraParams); hash != common.HexToHash512("e6487ccfc216ad5633ec56bb98efff1c0302d85904598ced6f8f49c6040822350028f2c196d49feec329d018dc9950b50a5d24b7190136c31cd268fa0c693540") {
 		t.Errorf("empty EIP-2718 transaction hash mismatch, got %x", hash)
 	}
-	if hash := s.Hash(signedEip2718Tx, signedEip2718Tx.Descriptor(), extraParams); hash != common.HexToHash512("c1121ef83b48a1e37da1207de8255348a6e8fa04cfe2b354d0ccf6b714ef3bb86f197fb024a4bbfc542e542d1cedeb79c9447529fba4f7647373b6ae2d4f79c6") {
+	if hash := s.Hash(signedEip2718Tx, signedEip2718Tx.Descriptor(), extraParams); hash != common.HexToHash512("e6487ccfc216ad5633ec56bb98efff1c0302d85904598ced6f8f49c6040822350028f2c196d49feec329d018dc9950b50a5d24b7190136c31cd268fa0c693540") {
 		t.Errorf("signed EIP-2718 transaction hash mismatch, got %x", hash)
 	}
 }
@@ -209,7 +209,7 @@ func TestEIP2930Signer(t *testing.T) {
 		{
 			tx:             tx0,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash512("6a88787775f22945fa22ab22719068a09538d2ee08a3b3792798bacd7cc42bdb9bb9d961f4c1e71d057cd40396a83b0e9d06f1ea01e1f6b448036b44644cce13"),
+			wantSignerHash: common.HexToHash512("5b2c62cbbaa407a49eec0c59dde4a730b7bf0b63ef40936666ea636f95f507141e0cc5970a0ec5ee3f25dbce7c5a065ef243bc66f352163c77c0c5d295effa66"),
 			wantSenderErr:  ErrInvalidChainId,
 		},
 		{
@@ -217,7 +217,7 @@ func TestEIP2930Signer(t *testing.T) {
 			tx:             tx1,
 			signer:         signer2,
 			wantSenderErr:  ErrInvalidChainId,
-			wantSignerHash: common.HexToHash512("5a1092b49e19cdcdf9451e65b8cb77ab8b867510d62ac5eebca8428051a97405394ea960cc3be5374bde0bc56dc812d345903712cdc3e58d62bce38595549429"),
+			wantSignerHash: common.HexToHash512("4590baa3133bb05979677590525455b08f214ec0520b907d07b3d7ac45443dc4d8752d163a3a3f469794394725267e14536a6b1d729d934cb23d108d42279ffc"),
 			wantSignErr:    ErrInvalidChainId,
 		},
 		{
@@ -225,26 +225,26 @@ func TestEIP2930Signer(t *testing.T) {
 			tx:             tx2,
 			signer:         signer1,
 			wantSenderErr:  ErrInvalidChainId,
-			wantSignerHash: common.HexToHash512("6a88787775f22945fa22ab22719068a09538d2ee08a3b3792798bacd7cc42bdb9bb9d961f4c1e71d057cd40396a83b0e9d06f1ea01e1f6b448036b44644cce13"),
+			wantSignerHash: common.HexToHash512("5b2c62cbbaa407a49eec0c59dde4a730b7bf0b63ef40936666ea636f95f507141e0cc5970a0ec5ee3f25dbce7c5a065ef243bc66f352163c77c0c5d295effa66"),
 			wantSignErr:    ErrInvalidChainId,
 		},
 		{
 			// qrvmone example
 			tx:             tx3,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash512("d72eb4b57a254e963fc9f34442e0ee82818ac9f262b9b538c583cb97361f94fadc6200630e5ef64f8a2613ff692c11a0ce4a67dfae3e1a4046bc2d4d80cfdb45"),
+			wantSignerHash: common.HexToHash512("1528f769ae3b655c8485875b5fa343b483ce93c7a601f67dd44eab8e97513c2ec72e23f3f32e8ee4f45cf20a4fd1141c237ccfb2d34e7bdc5ac06f11a73c21b9"),
 		},
 		{
 			// qrvmone example
 			tx:             tx4,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash512("3fec21c369d4ff76f2faae19c58219f692877e37652edcadd22cb2dfac060c0bfb57955d59411f15bfb02bfe3cdcabd4add7e6fb95561b141fcb1d3fcb4d475c"),
+			wantSignerHash: common.HexToHash512("844f6da6bbb324ceca59c2ba8fc21fffaaae416a051d5697ba7a1c40e5887358cc7e28fa6df94a0f108fd7010849c405a98a6d38ee624d45f3b2f405d9bd5157"),
 		},
 		{
 			// qrvmone example
 			tx:             tx5,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash512("9ae1ce5066c84ec9cabc91c3aa2183cd89c83c8e3c0c2dfd35730514f20b7cb636f1250bfe8eefdd99debe09175f253c2a0ef492783766963d1e86511140050c"),
+			wantSignerHash: common.HexToHash512("e2137f57f9fb39c826b8fa0e14562c74305d0c73ef52298ccbd8a5575ff95dec737c0ffa7966dda8ce9012c35898efccf8feca25d8f5bf809e9244b07f364e3d"),
 		},
 	}
 

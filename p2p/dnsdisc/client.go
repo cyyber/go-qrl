@@ -215,7 +215,7 @@ func (c *Client) doResolveEntry(ctx context.Context, domain, hash string) (entry
 		if errors.Is(err, errUnknownEntry) {
 			continue
 		}
-		if !bytes.Equal(crypto.Keccak512([]byte(txt)), wantHash) {
+		if !bytes.Equal(crypto.SHA3_512([]byte(txt)), wantHash) {
 			err = nameError{name, errHashMismatch}
 		} else if err != nil {
 			err = nameError{name, err}

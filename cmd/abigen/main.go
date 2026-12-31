@@ -72,10 +72,10 @@ var (
 
 const libraryPlaceholderPatternLength = 2*common.AddressLength - len("__$") - len("$__")
 
-// libraryPlaceholderPattern takes the first 122 hex digits of Keccak-512(name)
+// libraryPlaceholderPattern takes the first 122 hex digits of SHA3-512(name)
 // so the complete __$...$__ placeholder fills one 64-byte address.
 func libraryPlaceholderPattern(name string) string {
-	hash := common.Bytes2Hex(crypto.Keccak512([]byte(name)))
+	hash := common.Bytes2Hex(crypto.SHA3_512([]byte(name)))
 	return hash[:libraryPlaceholderPatternLength]
 }
 
@@ -92,7 +92,7 @@ func validateLibraryPlaceholders(bin string, libs map[string]string) error {
 			return fmt.Errorf("malformed library placeholder")
 		}
 		if _, ok := libs[pattern]; !ok {
-			return fmt.Errorf("unresolved library placeholder __$%s$__, include the library and compile with Keccak-512 placeholders", pattern)
+			return fmt.Errorf("unresolved library placeholder __$%s$__, include the library and compile with SHA3-512 placeholders", pattern)
 		}
 		bin = tail
 	}

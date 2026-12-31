@@ -124,9 +124,9 @@ func TestNewUnpacker(t *testing.T) {
 
 func TestCalldataDecoding(t *testing.T) {
 	t.Parallel()
-	// send(uint256)                              : e63202bb
-	// compareAndApprove(address,uint256,uint256) : 87584364
-	// issue(address[],uint256)                   : 7d295f93
+	// send(uint256)                              : 05f6c6d1
+	// compareAndApprove(address,uint256,uint256) : d25f1d21
+	// issue(address[],uint256)                   : d626c7aa
 	jsondata := `
 [
 	{"type":"function","name":"send","inputs":[{"name":"a","type":"uint256"}]},
@@ -161,17 +161,17 @@ func TestCalldataDecoding(t *testing.T) {
 		sendOK + "00",          // extra single byte
 		sendOK[:len(sendOK)-2], // truncated final byte
 		sendOK[:8],             // selector only
-		"e63202",
+		"05f6c6",
 		"",
 		// Too short
-		"875843640000000000000000000000000000000000000000000000000000000000000012",
-		"87584364FFffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+		"d25f1d210000000000000000000000000000000000000000000000000000000000000012",
+		"d25f1d21FFffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 		// Not valid multiple of 64-byte slot width
 		"deadbeef" + "00000000000000000000000000000000000000000000000000000000000000",
 		// Too short 'issue'
-		"7d295f93" + "00000000000000000000000000000000000000000000000000000000000000120000000000000000000000000000000000000000000000000000000000000042",
+		"d626c7aa" + "00000000000000000000000000000000000000000000000000000000000000120000000000000000000000000000000000000000000000000000000000000042",
 		// Too short compareAndApprove (2 slots of 64 bytes instead of 3)
-		"87584364" +
+		"d25f1d21" +
 			"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
 			"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
 		// sam with illegal bool byte (tampered copy of samOK).
@@ -187,7 +187,7 @@ func TestCalldataDecoding(t *testing.T) {
 		samOK,
 		sendOK,
 		// sendOK with high bits set in the uint256 slot (still a valid encoding).
-		"e63202bb" + "FFffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" +
+		"05f6c6d1" + "FFffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" +
 			"FFffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 		compareOK,
 		issueOK,
@@ -212,7 +212,7 @@ func TestValidateCallDataRequiresABIWordAlignment(t *testing.T) {
 	}{
 		{
 			name: "32 byte tail is not aligned",
-			data: common.Hex2Bytes("e63202bb" + strings.Repeat("00", 32)),
+			data: common.Hex2Bytes("05f6c6d1" + strings.Repeat("00", 32)),
 			warn: true,
 		},
 		{

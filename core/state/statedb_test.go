@@ -1085,11 +1085,11 @@ func TestResetObject(t *testing.T) {
 
 	// Ensure the original account is wiped properly
 	snap := snaps.Snapshot(root)
-	slot, _ := snap.Storage(crypto.Keccak512Hash(addr.Bytes()), crypto.Keccak512Hash(slotA.Bytes()))
+	slot, _ := snap.Storage(crypto.SHA3_512Hash(addr.Bytes()), crypto.SHA3_512Hash(slotA.Bytes()))
 	if len(slot) != 0 {
 		t.Fatalf("Unexpected storage slot")
 	}
-	slot, _ = snap.Storage(crypto.Keccak512Hash(addr.Bytes()), crypto.Keccak512Hash(slotB.Bytes()))
+	slot, _ = snap.Storage(crypto.SHA3_512Hash(addr.Bytes()), crypto.SHA3_512Hash(slotB.Bytes()))
 	if !bytes.Equal(slot, []byte{0x2}) {
 		t.Fatalf("Unexpected storage slot value %v", slot)
 	}
@@ -1121,12 +1121,12 @@ func TestDeleteStorage(t *testing.T) {
 	obj := fastState.GetOrNewStateObject(addr)
 	storageRoot := obj.data.Root
 
-	_, fastNodes, err := fastState.deleteStorage(addr, crypto.Keccak512Hash(addr[:]), storageRoot)
+	_, fastNodes, err := fastState.deleteStorage(addr, crypto.SHA3_512Hash(addr[:]), storageRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, slowNodes, err := slowState.deleteStorage(addr, crypto.Keccak512Hash(addr[:]), storageRoot)
+	_, slowNodes, err := slowState.deleteStorage(addr, crypto.SHA3_512Hash(addr[:]), storageRoot)
 	if err != nil {
 		t.Fatal(err)
 	}

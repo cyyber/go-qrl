@@ -174,7 +174,7 @@ func (s *streamedGenesis) buildState(preimages bool) (common.Hash512, error) {
 		if err != nil {
 			return common.Hash512{}, err
 		}
-		codeHash := crypto.Keccak512Hash(account.Code)
+		codeHash := crypto.SHA3_512Hash(account.Code)
 		if len(account.Code) > 0 {
 			rawdb.WriteCode(batch, codeHash, account.Code)
 		}

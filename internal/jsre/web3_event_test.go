@@ -49,16 +49,16 @@ func TestEmbeddedWeb3EventsUseVM64Topics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The event is identified by the Keccak-512 hash of its signature, and an
-	// indexed string or bytes value is logged as the Keccak-512 hash of its
+	// The event is identified by the SHA3-512 hash of its signature, and an
+	// indexed string or bytes value is logged as the SHA3-512 hash of its
 	// content. Both fill the 64-byte topic.
-	eventID := crypto.Keccak512Hash([]byte("Transfer(address,string,bytes,uint512)"))
+	eventID := crypto.SHA3_512Hash([]byte("Transfer(address,string,bytes,uint512)"))
 	signatureTopic := common.Hash512ToLogTopic(eventID).Hex()
 	addressTopic := "0x" + strings.Repeat("a", common.LogTopicLength*2)
-	labelTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("hello"))).Hex()
-	worldTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("world"))).Hex()
-	payloadTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte{0xab, 0xcd})).Hex()
-	emptyPayloadTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash(nil)).Hex()
+	labelTopic := common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte("hello"))).Hex()
+	worldTopic := common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte("world"))).Hex()
+	payloadTopic := common.Hash512ToLogTopic(crypto.SHA3_512Hash([]byte{0xab, 0xcd})).Hex()
+	emptyPayloadTopic := common.Hash512ToLogTopic(crypto.SHA3_512Hash(nil)).Hex()
 	amountWord := abiWordHex(2)
 
 	script := fmt.Sprintf(`

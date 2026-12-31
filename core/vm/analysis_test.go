@@ -84,7 +84,7 @@ func BenchmarkJumpdestHashing_1200k(bench *testing.B) {
 	bench.SetBytes(analysisCodeSize)
 
 	for bench.Loop() {
-		crypto.Keccak512Hash(code)
+		crypto.SHA3_512Hash(code)
 	}
 }
 

@@ -25,8 +25,10 @@ import (
 	"github.com/davecgh/go-spew/spew"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/triedb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
@@ -39,16 +41,17 @@ func TestSetupGenesis(t *testing.T) {
 func TestRejectOldStateFormat(t *testing.T) {
 	db := rawdb.NewMemoryDatabase()
 	defer db.Close()
-	// Version 9 was the last database version before the numbering restarted
-	// at 1 for the 512-bit format.
-	rawdb.WriteDatabaseVersion(db, 9)
 	tdb := triedb.NewDatabase(db, nil)
 	defer tdb.Close()
-	if _, _, err := SetupGenesisBlock(db, tdb, DefaultGenesisBlock()); err == nil {
-		t.Fatal("accepted a database from before 512-bit block hashes")
-	}
-	if rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) || *rawdb.ReadDatabaseVersion(db) != 9 {
-		t.Fatal("changed an incompatible database")
+	// Version 9 predates wide hashes. Version 1 used 64-byte legacy Keccak.
+	for _, version := range []uint64{9, 1} {
+		rawdb.WriteDatabaseVersion(db, version)
+		if _, _, err := SetupGenesisBlock(db, tdb, DefaultGenesisBlock()); err == nil {
+			t.Fatalf("accepted database version %d", version)
+		}
+		if rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) || *rawdb.ReadDatabaseVersion(db) != version {
+			t.Fatal("changed an incompatible database")
+		}
 	}
 	rawdb.WriteDatabaseVersion(db, BlockChainVersion)
 	rawdb.WriteCanonicalHash(db, common.Hash512{1}, 0)
@@ -57,9 +60,37 @@ func TestRejectOldStateFormat(t *testing.T) {
 	}
 }
 
+func TestRejectLegacyGenesisCommitment(t *testing.T) {
+	db := rawdb.NewMemoryDatabase()
+	defer db.Close()
+	header := (&Genesis{Config: params.TestChainConfig}).ToBlock().Header()
+	encoded, err := rlp.EncodeToBytes(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := crypto.Keccak512Hash(encoded)
+	// Emulate an old database, where the key is 'h' || uint64(0) || legacy.
+	// WriteHeader would recompute the key with the current hash function.
+	key := append(append([]byte{'h'}, make([]byte, 8)...), legacy[:]...)
+	if err := db.Put(key, encoded); err != nil {
+		t.Fatal(err)
+	}
+	rawdb.WriteCanonicalHash(db, legacy, 0)
+	if rawdb.ReadHeader(db, legacy, 0) == nil {
+		t.Fatal("fixture must contain a decodable header")
+	}
+	if err := CheckStateFormat(db); err == nil {
+		t.Fatal("accepted unversioned legacy chain")
+	}
+	rawdb.WriteDatabaseVersion(db, BlockChainVersion)
+	if err := CheckStateFormat(db); err == nil {
+		t.Fatal("relabeling a legacy database must not bypass genesis verification")
+	}
+}
+
 func testSetupGenesis(t *testing.T, scheme string) {
 	var (
-		customghash = common.HexToHash512("0xd29ed8dc8e9821539387de02eb97d988e2245a9da3f7077535e50ab369eb044b44e0203359248d8a66173da644d5b4f359dba7143b582d6c9f8ceaa80f98e08f")
+		customghash = common.HexToHash512("0xb784f087af287ad0a9363cbdafee5e9492bf02ce3eada39ed8e4ffc03fe642ac9a047da54a11c807c91a9f30330dbf85ed7b55415c0becea19375979cf9a8d87")
 		customg     = Genesis{
 			Config: &params.ChainConfig{},
 			Alloc: GenesisAlloc{

@@ -24,19 +24,19 @@ import (
 
 var (
 	// EmptyRootHash is the known root hash of an empty trie.
-	EmptyRootHash = crypto.Keccak512Hash([]byte{0x80})
+	EmptyRootHash = crypto.SHA3_512Hash([]byte{0x80})
 
 	// EmptyCodeHash is the known hash of the empty QRVM bytecode.
-	EmptyCodeHash = crypto.Keccak512Hash(nil)
+	EmptyCodeHash = crypto.SHA3_512Hash(nil)
 
 	// EmptyTxsHash is the known hash of the empty transaction set.
-	EmptyTxsHash = crypto.Keccak512Hash([]byte{0x80})
+	EmptyTxsHash = crypto.SHA3_512Hash([]byte{0x80})
 
 	// EmptyReceiptsHash is the known hash of the empty receipt set.
-	EmptyReceiptsHash = crypto.Keccak512Hash([]byte{0x80})
+	EmptyReceiptsHash = crypto.SHA3_512Hash([]byte{0x80})
 
 	// EmptyWithdrawalsHash is the known hash of the empty withdrawal set.
-	EmptyWithdrawalsHash = crypto.Keccak512Hash([]byte{0x80})
+	EmptyWithdrawalsHash = crypto.SHA3_512Hash([]byte{0x80})
 )
 
 // TrieRootHash returns the hash itself if it's non-empty or the predefined

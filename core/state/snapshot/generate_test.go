@@ -17,6 +17,7 @@
 package snapshot
 
 import (
+	"crypto/sha3"
 	"fmt"
 	"math/big"
 	"os"
@@ -36,11 +37,10 @@ import (
 	"github.com/theQRL/go-qrl/triedb/hashdb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 	"go.uber.org/goleak"
-	"golang.org/x/crypto/sha3"
 )
 
 func hashData(input []byte) common.Hash512 {
-	var hasher = sha3.NewLegacyKeccak512()
+	var hasher = sha3.New512()
 	var hash common.Hash512
 	hasher.Reset()
 	hasher.Write(input)
@@ -69,7 +69,7 @@ func testGeneration(t *testing.T, scheme string) {
 	helper.makeStorageTrie(hashData([]byte("acc-3")), []string{"key-1", "key-2", "key-3"}, []string{"val-1", "val-2", "val-3"}, true)
 
 	root, snap := helper.CommitAndGenerate()
-	if have, want := root, common.HexToHash512("0xad92c3daf150d05ceaf62cfdcbe97b5626360274b34120aaab74eaad0490b605a34a6e3f574b1399561c2941815c86fe34065a0a9dcfdf99b5047bc9f313ca2c"); have != want {
+	if have, want := root, common.HexToHash512("0xc41ad5816a536009bc2fa6ca609da8f79f825cdc7ed669ad6dbeb3cea88f65e9f40d333c3a8d357bbc9913e263b6e637c805f89d4f617b9b315393d7a15c0075"); have != want {
 		t.Fatalf("have %#x want %#x", have, want)
 	}
 	select {

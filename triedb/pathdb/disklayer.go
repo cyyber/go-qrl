@@ -17,6 +17,7 @@
 package pathdb
 
 import (
+	"crypto/sha3"
 	"fmt"
 	"sync"
 
@@ -27,7 +28,6 @@ import (
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/trie/triestate"
-	"golang.org/x/crypto/sha3"
 )
 
 // diskLayer is a low level persistent layer built on top of a key-value store.
@@ -301,11 +301,11 @@ func (dl *diskLayer) resetCache() {
 	}
 }
 
-// hasher computes the Keccak-512 hash of the provided data.
-type hasher struct{ sha crypto.KeccakState }
+// hasher computes the SHA3-512 hash of the provided data.
+type hasher struct{ sha *sha3.SHA3 }
 
 var hasherPool = sync.Pool{
-	New: func() any { return &hasher{sha: sha3.NewLegacyKeccak512().(crypto.KeccakState)} },
+	New: func() any { return &hasher{sha: sha3.New512()} },
 }
 
 func newHasher() *hasher {
@@ -313,7 +313,7 @@ func newHasher() *hasher {
 }
 
 func (h *hasher) hash(data []byte) common.Hash512 {
-	return crypto.HashData512(h.sha, data)
+	return crypto.HashDataSHA3_512(h.sha, data)
 }
 
 func (h *hasher) release() {

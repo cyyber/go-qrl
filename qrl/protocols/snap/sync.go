@@ -18,6 +18,7 @@ package snap
 
 import (
 	"bytes"
+	"crypto/sha3"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,7 +34,6 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/msgrate"
@@ -41,7 +41,6 @@ import (
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
-	"golang.org/x/crypto/sha3"
 )
 
 const (
@@ -157,7 +156,7 @@ type accountResponse struct {
 // actual requests and to validate any security constraints.
 //
 // Concurrency note: bytecode requests and responses are handled concurrently from
-// the main runloop to allow Keccak512 hash verifications on the peer's thread and
+// the main runloop to allow SHA3-512 hash verifications on the peer's thread and
 // to drop on invalid response. The request struct must contain all the data to
 // construct the response without accessing runloop internals (i.e. task). That
 // is only included to allow the runloop to match a response to the task being
@@ -235,7 +234,7 @@ type storageResponse struct {
 // are to actual requests and to validate any security constraints.
 //
 // Concurrency note: trie node requests and responses are handled concurrently from
-// the main runloop to allow Keccak512 hash verifications on the peer's thread and
+// the main runloop to allow SHA3-512 hash verifications on the peer's thread and
 // to drop on invalid response. The request struct must contain all the data to
 // construct the response without accessing runloop internals (i.e. task). That
 // is only included to allow the runloop to match a response to the task being
@@ -270,7 +269,7 @@ type trienodeHealResponse struct {
 // actual requests and to validate any security constraints.
 //
 // Concurrency note: bytecode requests and responses are handled concurrently from
-// the main runloop to allow Keccak512 hash verifications on the peer's thread and
+// the main runloop to allow SHA3-512 hash verifications on the peer's thread and
 // to drop on invalid response. The request struct must contain all the data to
 // construct the response without accessing runloop internals (i.e. task). That
 // is only included to allow the runloop to match a response to the task being
@@ -2594,7 +2593,7 @@ func (s *Syncer) onByteCodes(peer SyncPeer, id uint64, bytecodes [][]byte) error
 
 	// Cross reference the requested bytecodes with the response to find gaps
 	// that the serving node is missing
-	hasher := sha3.NewLegacyKeccak512().(crypto.KeccakState)
+	hasher := sha3.New512()
 	hash := make([]byte, common.Hash512Length)
 
 	codes := make([][]byte, len(req.hashes))
@@ -2602,7 +2601,7 @@ func (s *Syncer) onByteCodes(peer SyncPeer, id uint64, bytecodes [][]byte) error
 		// Find the next hash that we've been served, leaving misses with nils
 		hasher.Reset()
 		hasher.Write(bytecodes[i])
-		hasher.Read(hash)
+		hasher.Sum(hash[:0])
 
 		for j < len(req.hashes) && !bytes.Equal(hash, req.hashes[j][:]) {
 			j++
@@ -2842,7 +2841,7 @@ func (s *Syncer) OnTrieNodes(peer SyncPeer, id uint64, trienodes [][]byte) error
 	// Cross reference the requested trienodes with the response to find gaps
 	// that the serving node is missing
 	var (
-		hasher = sha3.NewLegacyKeccak512().(crypto.KeccakState)
+		hasher = sha3.New512()
 		hash   = make([]byte, common.Hash512Length)
 		nodes  = make([][]byte, len(req.hashes))
 		fills  uint64
@@ -2851,7 +2850,7 @@ func (s *Syncer) OnTrieNodes(peer SyncPeer, id uint64, trienodes [][]byte) error
 		// Find the next hash that we've been served, leaving misses with nils
 		hasher.Reset()
 		hasher.Write(trienodes[i])
-		hasher.Read(hash)
+		hasher.Sum(hash[:0])
 
 		for j < len(req.hashes) && !bytes.Equal(hash, req.hashes[j][:]) {
 			j++
@@ -2948,7 +2947,7 @@ func (s *Syncer) onHealByteCodes(peer SyncPeer, id uint64, bytecodes [][]byte) e
 
 	// Cross reference the requested bytecodes with the response to find gaps
 	// that the serving node is missing
-	hasher := sha3.NewLegacyKeccak512().(crypto.KeccakState)
+	hasher := sha3.New512()
 	hash := make([]byte, common.Hash512Length)
 
 	codes := make([][]byte, len(req.hashes))
@@ -2956,7 +2955,7 @@ func (s *Syncer) onHealByteCodes(peer SyncPeer, id uint64, bytecodes [][]byte) e
 		// Find the next hash that we've been served, leaving misses with nils
 		hasher.Reset()
 		hasher.Write(bytecodes[i])
-		hasher.Read(hash)
+		hasher.Sum(hash[:0])
 
 		for j < len(req.hashes) && !bytes.Equal(hash, req.hashes[j][:]) {
 			j++

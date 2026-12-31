@@ -154,7 +154,7 @@ func BenchmarkDecodeShortNode(b *testing.B) {
 		Val: hashNode(randBytes(common.Hash512Length)),
 	}
 	blob := nodeToBytes(node)
-	hash := crypto.Keccak512(blob)
+	hash := crypto.SHA3_512(blob)
 
 	b.ReportAllocs()
 
@@ -174,7 +174,7 @@ func BenchmarkDecodeShortNodeUnsafe(b *testing.B) {
 		Val: hashNode(randBytes(common.Hash512Length)),
 	}
 	blob := nodeToBytes(node)
-	hash := crypto.Keccak512(blob)
+	hash := crypto.SHA3_512(blob)
 
 	b.ReportAllocs()
 
@@ -194,7 +194,7 @@ func BenchmarkDecodeFullNode(b *testing.B) {
 		node.Children[i] = hashNode(randBytes(common.Hash512Length))
 	}
 	blob := nodeToBytes(node)
-	hash := crypto.Keccak512(blob)
+	hash := crypto.SHA3_512(blob)
 
 	b.ReportAllocs()
 
@@ -214,7 +214,7 @@ func BenchmarkDecodeFullNodeUnsafe(b *testing.B) {
 		node.Children[i] = hashNode(randBytes(common.Hash512Length))
 	}
 	blob := nodeToBytes(node)
-	hash := crypto.Keccak512(blob)
+	hash := crypto.SHA3_512(blob)
 
 	b.ReportAllocs()
 

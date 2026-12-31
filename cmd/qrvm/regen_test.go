@@ -4,17 +4,21 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/reexec"
 	"github.com/theQRL/go-qrl/rlp"
 )
@@ -32,7 +36,7 @@ var signedTxsFixtures = []struct {
 }{
 	{
 		unsigned: "./testdata/1/txs.json",
-		signed:   []string{"./testdata/1/signed_txs.json"},
+		signed:   []string{"./testdata/1/signed_txs.json", "./testdata/20/txs.rlp", "./testdata/27/txs.rlp"},
 	},
 	{
 		unsigned: "./testdata/3/txs.json",
@@ -69,10 +73,8 @@ var signedTxsFixtures = []struct {
 // tool printed as that expected output. It goes over the cases of the tests
 // themselves, so a new case needs nothing here.
 //
-// The inputs that are derived from nothing in the testdata stay as they are:
-// the alloc, env, header and withdrawals files, the transactions with seeds,
-// and the signed transactions of testdata/17, 20 and 27, which have no
-// unsigned form here.
+// The alloc, env, header and withdrawals files and the transactions with
+// seeds stay as they are.
 func TestRegenerateT8nFixtures(t *testing.T) {
 	if os.Getenv("WRITE_FIXTURES") == "" {
 		t.Skip("set WRITE_FIXTURES=1 to regenerate t8n fixtures")
@@ -105,6 +107,7 @@ func TestRegenerateT8nFixtures(t *testing.T) {
 			}
 		}
 	}
+	writeOverflowTransactions(t)
 	// The expected outputs.
 	type expectedOutput struct {
 		file string
@@ -128,6 +131,36 @@ func TestRegenerateT8nFixtures(t *testing.T) {
 	for _, output := range outputs {
 		writeFixture(t, output.file, runQrvm(t, output.args...))
 	}
+}
+
+// The JSON transaction decoder rejects numbers above 256 bits. Build the
+// boundary cases directly so t9n checks their values after signature validation.
+func writeOverflowTransactions(t *testing.T) {
+	t.Helper()
+	// Same test wallet as testdata/13.
+	w, err := wallet.RestoreFromSeedHex("0x01000041f6e321b31e72173f8ff2e292359e1862f24fba42fe6f97efaf641980eff29862f24fba42fe6f97efaf641980eff298")
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := common.BytesToAddress(bytes.Repeat([]byte{0x11}, common.AddressLength))
+	one, overflow := big.NewInt(1), new(big.Int).Lsh(big.NewInt(1), 256)
+	var txs types.Transactions
+	for i, pair := range [][2]*big.Int{{overflow, one}, {one, overflow}, {one, one}} {
+		tx := types.NewTx(&types.DynamicFeeTx{
+			ChainID: one, Nonce: uint64(i + 1), To: &to, Gas: 21000,
+			Value: pair[0], GasFeeCap: pair[1], GasTipCap: one,
+		})
+		signed, err := signTxDeterministic(tx, types.NewZondSigner(one), w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		txs = append(txs, signed)
+	}
+	body, err := rlp.EncodeToBytes(txs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, "./testdata/17/signed_txs.rlp", []byte(fmt.Sprintf("%q", hexutil.Encode(body))))
 }
 
 // runQrvm runs the tool as the tests do, in a re-exec of the test binary, and

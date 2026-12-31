@@ -97,11 +97,11 @@ func isTrieNode(scheme string, key, val []byte) (bool, common.Hash512) {
 	} else {
 		ok := rawdb.IsAccountTrieNode(key)
 		if ok {
-			return true, crypto.Keccak512Hash(val)
+			return true, crypto.SHA3_512Hash(val)
 		}
 		ok = rawdb.IsStorageTrieNode(key)
 		if ok {
-			return true, crypto.Keccak512Hash(val)
+			return true, crypto.SHA3_512Hash(val)
 		}
 	}
 	return false, common.Hash512{}

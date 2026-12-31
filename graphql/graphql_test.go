@@ -444,11 +444,11 @@ func TestWithdrawals(t *testing.T) {
 	}{
 		{
 			body: "{block(number: 0) { withdrawalsRoot withdrawals { index } } }",
-			want: `{"block":{"withdrawalsRoot":"0xa088c353acbb4ba1d73c451acd04ce0c09dc20b5991305555c66d143aa763dc629084179101f69d2fef68731dd99c81a8357595303d53eace341a141df4cb52e","withdrawals":[]}}`,
+			want: `{"block":{"withdrawalsRoot":"0x312bccea364395a9fad7cb5692be7478d4606f2fd87689a353fba23fe4ad4688ad1f79e18dabe7402b03310dc574913e355a2bf5540e760e022981a9ebc72901","withdrawals":[]}}`,
 		},
 		{
 			body: "{block(number: 1) { withdrawalsRoot withdrawals { validator amount } } }",
-			want: `{"block":{"withdrawalsRoot":"0xeb08f4709f41f667172cf188b814779939cf7a3549a56ef569c2a474e48cbedfb8a5999af4014d751a15be5a8b25c7c4891b4965dcb488b5a0f35f61e4176411","withdrawals":[{"validator":"0x5","amount":"0xa"}]}}`,
+			want: `{"block":{"withdrawalsRoot":"0x48a60b5e4e2571568162eb4c8bf69d7bbd8ad2d0c26192b01fe1042695cf85a027dc6c5583e02144f8d3f58b975edd774d8e9e5e3ace48efe623e66f91b91a89","withdrawals":[{"validator":"0x5","amount":"0xa"}]}}`,
 		},
 	} {
 		res := handler.Schema.Exec(t.Context(), tt.body, "", map[string]any{})

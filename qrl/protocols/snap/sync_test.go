@@ -19,6 +19,7 @@ package snap
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha3"
 	"encoding/binary"
 	"fmt"
 	"math/big"
@@ -41,7 +42,6 @@ import (
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/triedb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
-	"golang.org/x/crypto/sha3"
 )
 
 func TestHashing(t *testing.T) {
@@ -55,7 +55,7 @@ func TestHashing(t *testing.T) {
 	}
 	var want, got string
 	var old = func() {
-		hasher := sha3.NewLegacyKeccak512()
+		hasher := sha3.New512()
 		for i := range bytecodes {
 			hasher.Reset()
 			hasher.Write(bytecodes[i])
@@ -64,12 +64,12 @@ func TestHashing(t *testing.T) {
 		}
 	}
 	var new = func() {
-		hasher := crypto.NewKeccak512State()
+		hasher := sha3.New512()
 		var hash = make([]byte, common.Hash512Length)
 		for i := range bytecodes {
 			hasher.Reset()
 			hasher.Write(bytecodes[i])
-			hasher.Read(hash)
+			hasher.Sum(hash[:0])
 			want = fmt.Sprintf("%v\n%v", want, hash)
 		}
 	}
@@ -88,7 +88,7 @@ func BenchmarkHashing(b *testing.B) {
 		bytecodes[i] = buf
 	}
 	var old = func() {
-		hasher := sha3.NewLegacyKeccak512()
+		hasher := sha3.New512()
 		for i := range bytecodes {
 			hasher.Reset()
 			hasher.Write(bytecodes[i])
@@ -96,12 +96,12 @@ func BenchmarkHashing(b *testing.B) {
 		}
 	}
 	var new = func() {
-		hasher := crypto.NewKeccak512State()
+		hasher := sha3.New512()
 		var hash = make([]byte, common.Hash512Length)
 		for i := range bytecodes {
 			hasher.Reset()
 			hasher.Write(bytecodes[i])
-			hasher.Read(hash)
+			hasher.Sum(hash[:0])
 		}
 	}
 	b.Run("old", func(b *testing.B) {
@@ -1595,14 +1595,14 @@ func key32(i uint64) []byte {
 
 var (
 	codehashes = []common.Hash512{
-		crypto.Keccak512Hash([]byte{0}),
-		crypto.Keccak512Hash([]byte{1}),
-		crypto.Keccak512Hash([]byte{2}),
-		crypto.Keccak512Hash([]byte{3}),
-		crypto.Keccak512Hash([]byte{4}),
-		crypto.Keccak512Hash([]byte{5}),
-		crypto.Keccak512Hash([]byte{6}),
-		crypto.Keccak512Hash([]byte{7}),
+		crypto.SHA3_512Hash([]byte{0}),
+		crypto.SHA3_512Hash([]byte{1}),
+		crypto.SHA3_512Hash([]byte{2}),
+		crypto.SHA3_512Hash([]byte{3}),
+		crypto.SHA3_512Hash([]byte{4}),
+		crypto.SHA3_512Hash([]byte{5}),
+		crypto.SHA3_512Hash([]byte{6}),
+		crypto.SHA3_512Hash([]byte{7}),
 	}
 )
 
@@ -1858,7 +1858,7 @@ func makeStorageTrieWithSeed(owner common.Hash512, n, seed uint64, db *triedb.Da
 		rlpSlotValue, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(slotValue[:]))
 
 		slotKey := key32(i)
-		key := crypto.Keccak512Hash(slotKey[:])
+		key := crypto.SHA3_512Hash(slotKey[:])
 
 		elem := &kv{key[:], rlpSlotValue}
 		trie.MustUpdate(elem.k, elem.v)
@@ -1906,7 +1906,7 @@ func makeBoundaryStorageTrie(owner common.Hash512, n int, db *triedb.Database) (
 	// Fill other slots if required
 	for i := uint64(1); i <= uint64(n); i++ {
 		slotKey := key32(i)
-		key := crypto.Keccak512Hash(slotKey[:])
+		key := crypto.SHA3_512Hash(slotKey[:])
 
 		slotValue := key32(i)
 		rlpSlotValue, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(slotValue[:]))

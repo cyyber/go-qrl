@@ -29,7 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/rpc"
 )
 
-func TestWeb3Sha3Keccak512(t *testing.T) {
+func TestWeb3SHA3_512(t *testing.T) {
 	server := rpc.NewServer()
 	defer server.Stop()
 	if err := server.RegisterName("web3", new(web3API)); err != nil {
@@ -42,7 +42,7 @@ func TestWeb3Sha3Keccak512(t *testing.T) {
 	if err := client.Call(&got, "web3_sha3", "0x616263"); err != nil {
 		t.Fatal(err)
 	}
-	const want = "0x18587dc2ea106b9a1563e32b3312421ca164c7f1f07bc922a9c83d77cea3a1e5d0c69910739025372dc14ac9642629379540c17e2a65b19d77aa511a9d00bb96"
+	const want = "0xb751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"
 	assert.Equal(t, want, got)
 }
 
