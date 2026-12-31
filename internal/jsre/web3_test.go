@@ -119,13 +119,18 @@ JSON.stringify([
   web3.sha3("abc"),
   web3.sha3("0x616263", {encoding: "hex"}),
   web3.sha3("0x", {encoding: "hex"}),
+  web3.sha3("Qπ"),
+  web3.sha3("0x00ff80", {encoding: "hex"}),
   web3.sha3("a".repeat(71)),
   web3.sha3("a".repeat(72)),
   web3.sha3("a".repeat(73))
 ]);`, &got)
 
-	// Exercise the bundled JS padding across the SHA3-512 block boundary.
-	inputs := []string{"abc", "abc", "", strings.Repeat("a", 71), strings.Repeat("a", 72), strings.Repeat("a", 73)}
+	// Check the console's UTF-8 and hex codecs and SHA3-512 block boundary.
+	inputs := []string{
+		"abc", "abc", "", "Qπ", "\x00\xff\x80",
+		strings.Repeat("a", 71), strings.Repeat("a", 72), strings.Repeat("a", 73),
+	}
 	if len(got) != len(inputs) {
 		t.Fatalf("web3.sha3 returned %d digests, want %d", len(got), len(inputs))
 	}

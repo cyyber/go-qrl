@@ -19,6 +19,7 @@ package storage
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 
@@ -61,25 +62,51 @@ func (s *AESEncryptedStorage) Put(key, value string) {
 		return
 	}
 
-	iv := make([]byte, cipher.GCMNonceSize)
-	if _, err := io.ReadFull(rand.Reader, iv); err != nil {
-		log.Warn("Failed to generate secure random number", "err", err, "file", s.filename)
-		return
-	}
-
-	// The 'additionalData' is used to place the (plaintext) KV-store key into the V,
-	// to prevent the possibility to alter a K, or swap two entries in the KV store with each other.
-	// The resulting ciphertext is 16 bytes longer than plaintext because it contains an authentication tag.
-	ciphertext, err := cipher.EncryptGCM(nil, s.key, iv, []byte(value), []byte(key))
+	data[key], err = encryptCredential(s.key, key, []byte(value))
 	if err != nil {
 		log.Warn("Failed to encrypt entry", "err", err)
 		return
 	}
-	encrypted := storedCredential{Iv: iv, CipherText: ciphertext}
-	data[key] = encrypted
 	if err = s.writeEncryptedStorage(data); err != nil {
 		log.Warn("Failed to write entry", "err", err)
 	}
+}
+
+func encryptCredential(storeKey []byte, key string, value []byte) (storedCredential, error) {
+	iv := make([]byte, cipher.GCMNonceSize)
+	if _, err := io.ReadFull(rand.Reader, iv); err != nil {
+		return storedCredential{}, err
+	}
+	// Bind the value to its plaintext entry name so entries cannot be swapped.
+	ciphertext, err := cipher.EncryptGCM(nil, storeKey, iv, value, []byte(key))
+	return storedCredential{Iv: iv, CipherText: ciphertext}, err
+}
+
+// ReencryptAESStorage authenticates every entry in a serialized Clef store and
+// returns a copy encrypted with fresh nonces under the new AES-256 key.
+func ReencryptAESStorage(raw []byte, oldKey, newKey [32]byte) ([]byte, error) {
+	var data map[string]storedCredential
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil, err
+	}
+	if data == nil {
+		return nil, errors.New("expected an encrypted storage object")
+	}
+	for key, entry := range data {
+		if key == "" {
+			return nil, ErrZeroKey
+		}
+		value, err := cipher.DecryptGCM(oldKey[:], entry.Iv, entry.CipherText, []byte(key))
+		if err != nil {
+			return nil, err
+		}
+		data[key], err = encryptCredential(newKey[:], key, value)
+		clear(value)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(data)
 }
 
 // Get returns the previously stored value, or an error if it does not exist or

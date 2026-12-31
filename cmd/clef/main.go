@@ -43,7 +43,6 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
@@ -149,6 +148,16 @@ var (
 		Description: `
 The init command generates a master seed which Clef can use to store credentials and data needed for
 the rule-engine to work.`,
+	}
+	migrateVaultCommand = &cli.Command{
+		Action: migrateVault,
+		Name:   "migrate-vault",
+		Usage:  "Copy a Keccak-512 vault to SHA3-512 storage",
+		Flags:  []cli.Flag{logLevelFlag, configdirFlag, signerSecretFlag},
+		Description: `
+Stop Clef before migrating. This command re-encrypts credentials, configuration and
+JavaScript rule state. It preserves the original vault and refuses to overwrite
+an existing SHA3-512 vault.`,
 	}
 	attestCommand = &cli.Command{
 		Action:    attestFile,
@@ -288,6 +297,7 @@ func init() {
 	}
 	app.Action = signer
 	app.Commands = []*cli.Command{initCommand,
+		migrateVaultCommand,
 		attestCommand,
 		setCredentialCommand,
 		delCredentialCommand,
@@ -385,9 +395,9 @@ func attestFile(ctx *cli.Context) error {
 		return err
 	}
 
-	stretchedKey, err := readMasterKey(ctx, nil)
+	stretchedKey, err := openVault(ctx, nil)
 	if err != nil {
-		utils.Fatalf(err.Error())
+		return err
 	}
 	configDir := ctx.String(configdirFlag.Name)
 	configStorage := vaultStorage(configDir, stretchedKey, "config")
@@ -444,9 +454,9 @@ func setCredential(ctx *cli.Context) error {
 	password := utils.GetPassPhrase("Please enter a password to store for this address:", true)
 	fmt.Println()
 
-	stretchedKey, err := readMasterKey(ctx, nil)
+	stretchedKey, err := openVault(ctx, nil)
 	if err != nil {
-		utils.Fatalf(err.Error())
+		return err
 	}
 	configDir := ctx.String(configdirFlag.Name)
 	pwStorage := vaultStorage(configDir, stretchedKey, "credentials")
@@ -469,9 +479,9 @@ func removeCredential(ctx *cli.Context) error {
 		utils.Fatalf("Invalid address specified: %s", addressStr)
 	}
 
-	stretchedKey, err := readMasterKey(ctx, nil)
+	stretchedKey, err := openVault(ctx, nil)
 	if err != nil {
-		utils.Fatalf(err.Error())
+		return err
 	}
 	configDir := ctx.String(configdirFlag.Name)
 	pwStorage := vaultStorage(configDir, stretchedKey, "credentials")
@@ -673,7 +683,9 @@ func signer(c *cli.Context) error {
 		pwStorage storage.Storage = &storage.NoStorage{}
 	)
 	configDir := c.String(configdirFlag.Name)
-	if stretchedKey, err := readMasterKey(c, ui); err != nil {
+	if stretchedKey, err := openVault(c, ui); errors.Is(err, errVaultMigrationRequired) {
+		return err
+	} else if err != nil {
 		log.Warn("Failed to open master, rules disabled", "err", err)
 	} else {
 		pwStorage = vaultStorage(configDir, stretchedKey, "credentials")
@@ -823,16 +835,6 @@ func DefaultConfigDir() string {
 	return ""
 }
 
-func vaultPath(configDir string, masterSeed []byte) string {
-	return filepath.Join(configDir, hex.EncodeToString(crypto.Keccak512([]byte("vault"), masterSeed)))
-}
-
-func vaultStorage(configDir string, masterSeed []byte, name string) *storage.AESEncryptedStorage {
-	// Each store uses the first 32 bytes of its own Keccak-512 digest for AES-256.
-	key := crypto.Keccak512([]byte(name), masterSeed)[:32]
-	return storage.NewAESEncryptedStorage(filepath.Join(vaultPath(configDir, masterSeed), name+".json"), key)
-}
-
 func readMasterKey(ctx *cli.Context, ui core.UIClientAPI) ([]byte, error) {
 	var (
 		file      string
@@ -870,11 +872,6 @@ func readMasterKey(ctx *cli.Context, ui core.UIClientAPI) ([]byte, error) {
 	}
 	if len(masterSeed) < 256 {
 		return nil, fmt.Errorf("master seed of insufficient length, expected >255 bytes, got %d", len(masterSeed))
-	}
-	// Create vault location
-	err = os.Mkdir(vaultPath(configDir, masterSeed), 0700)
-	if err != nil && !os.IsExist(err) {
-		return nil, err
 	}
 	return masterSeed, nil
 }

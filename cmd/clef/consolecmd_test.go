@@ -20,9 +20,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"github.com/theQRL/go-qrl/accounts/keystore"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/signer/storage"
@@ -33,8 +35,8 @@ const testAddress = "QBb81a0496aa34a64f96c2bCd28793165e1e6C08af0605b119cc7687649
 func TestVaultStorage(t *testing.T) {
 	seed := make([]byte, 256)
 	dir := t.TempDir()
-	// Independently computed Keccak-512 vectors for a zero master seed.
-	const id = "43abeba1184b57b4fdfa8d26fbcf831c63b0fbc4f3616c529fb44e3f92e71111974b9d9e3936da98d640bde652d3c1025b885a1f346c7629db939bb06dd7a351"
+	// Independently computed SHA3-512 vectors for a zero master seed.
+	const id = "5c58a392f1ffe2a4d93a1a288124bc9021e35252b52ab0601dea6985d870000c98c21b605bda45a3d27efcc0861633ff5967a37e5b1b2f28194d6ee3ac965ddf"
 	path := filepath.Join(dir, id)
 	if got := vaultPath(dir, seed); got != path {
 		t.Fatalf("vault path = %q, want %q", got, path)
@@ -43,9 +45,9 @@ func TestVaultStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, key := range map[string]string{
-		"config":      "e94ab1d717494a2046fd01c848a7beb5c94e04ffd9b131c6e5c91c9d926bb19e",
-		"credentials": "5739b76b15314cdcfbdc9edeadacaedb82a4e9ded26a1a62fc61aafdd55e3759",
-		"jsstorage":   "3a1aa5b7dfb3de4c28fdd831e64b2f3ab6e22078649b1c1162c4cbaf95c2b33a",
+		"config":      "f3259c919ec3c524aa9ce38169c5afc8de04c78c28963d9a00ec43575f85e390",
+		"credentials": "48639bfe04f45c8fc9a8e32ef15ad686953f251dc7c1e132fcfd41e22545cc8f",
+		"jsstorage":   "24acf0c250e8121510cae8eaeeb73a4221b28e524c90acbb00a0b93a6050ae64",
 	} {
 		vaultStorage(dir, seed, name).Put("test", name)
 		store := storage.NewAESEncryptedStorage(filepath.Join(path, name+".json"), common.FromHex(key))
@@ -53,6 +55,101 @@ func TestVaultStorage(t *testing.T) {
 			t.Errorf("reading %s with its expected AES-256 key returned %q, %v", name, got, err)
 		}
 	}
+}
+
+func TestMigrateVault(t *testing.T) {
+	// Independent Keccak-512 vectors from the previous Clef format.
+	const oldID = "43abeba1184b57b4fdfa8d26fbcf831c63b0fbc4f3616c529fb44e3f92e71111974b9d9e3936da98d640bde652d3c1025b885a1f346c7629db939bb06dd7a351"
+	const password = "test master password"
+	dir := t.TempDir()
+	seed := make([]byte, 256)
+	secret := filepath.Join(t.TempDir(), "custom-seed.json")
+	cipherSeed, err := encryptSeed(seed, []byte(password), keystore.LightArgon2idT, keystore.LightArgon2idM, keystore.LightArgon2idP)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(secret, cipherSeed, 0400))
+	legacy := filepath.Join(dir, oldID)
+	require.NoError(t, os.Mkdir(legacy, 0700))
+	originals := make(map[string][]byte)
+	for name, key := range map[string]string{
+		"config":      "e94ab1d717494a2046fd01c848a7beb5c94e04ffd9b131c6e5c91c9d926bb19e",
+		"credentials": "5739b76b15314cdcfbdc9edeadacaedb82a4e9ded26a1a62fc61aafdd55e3759",
+		"jsstorage":   "3a1aa5b7dfb3de4c28fdd831e64b2f3ab6e22078649b1c1162c4cbaf95c2b33a",
+	} {
+		path := filepath.Join(legacy, name+".json")
+		store := storage.NewAESEncryptedStorage(path, common.FromHex(key))
+		store.Put("first", name)
+		store.Put("second", "saved value")
+		originals[name], err = os.ReadFile(path)
+		require.NoError(t, err)
+	}
+	run := func(command string, args ...string) *testproc {
+		t.Helper()
+		flags := []string{"--suppress-bootwarn", command, "--configdir", dir, "--signersecret", secret}
+		clef := runClef(t, append(flags, args...)...)
+		clef.input(password).WaitExit()
+		return clef
+	}
+	// Opening the vault for a normal operation must not start with empty state.
+	blocked := run("delpw", testAddress)
+	require.Error(t, blocked.Err)
+	require.Contains(t, blocked.StderrText(), "clef migrate-vault")
+	require.NoDirExists(t, vaultPath(dir, seed))
+
+	clef := run("migrate-vault")
+	require.NoError(t, clef.Err, clef.StderrText())
+	for name, original := range originals {
+		raw, err := os.ReadFile(filepath.Join(legacy, name+".json"))
+		require.NoError(t, err)
+		require.Equal(t, original, raw)
+		store := vaultStorage(dir, seed, name)
+		for key, want := range map[string]string{"first": name, "second": "saved value"} {
+			got, err := store.Get(key)
+			require.NoError(t, err)
+			require.Equal(t, want, got)
+		}
+		if runtime.GOOS != "windows" {
+			info, err := os.Stat(filepath.Join(vaultPath(dir, seed), name+".json"))
+			require.NoError(t, err)
+			require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+		}
+	}
+	// Ordinary writes now use the new vault. Repeating migration cannot roll them back.
+	digest := strings.Repeat("a", 128)
+	attest := run("attest", digest)
+	require.NoError(t, attest.Err, attest.StderrText())
+	again := run("migrate-vault")
+	require.Error(t, again.Err)
+	require.Contains(t, again.StderrText(), "already exists")
+	got, err := vaultStorage(dir, seed, "config").Get(rulesetHashKey)
+	require.NoError(t, err)
+	require.Equal(t, digest, got)
+}
+
+func TestMigrateVaultFailure(t *testing.T) {
+	seed := make([]byte, 256)
+	dir := t.TempDir()
+	src, dst := legacyVaultPath(dir, seed), vaultPath(dir, seed)
+	require.ErrorIs(t, migrateVaultFiles(dir, seed), os.ErrNotExist)
+	require.NoDirExists(t, dst)
+	require.NoError(t, os.Mkdir(src, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "credentials.json"), []byte("{}"), 0600))
+	// Reject a bad final store even after another store was successfully staged.
+	bad := filepath.Join(src, "config.json")
+	storage.NewAESEncryptedStorage(bad, make([]byte, 32)).Put("wrong-key", "value")
+	require.ErrorContains(t, migrateVaultFiles(dir, seed), "config.json")
+	for _, invalid := range []string{"null", "{"} {
+		require.NoError(t, os.WriteFile(bad, []byte(invalid), 0600))
+		require.ErrorContains(t, migrateVaultFiles(dir, seed), "config.json")
+	}
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, filepath.Base(src), entries[0].Name())
+	require.NoError(t, os.Remove(bad))
+	require.NoError(t, migrateVaultFiles(dir, seed))
+	require.FileExists(t, filepath.Join(dst, "credentials.json"))
+	require.NoFileExists(t, filepath.Join(dst, "config.json"))
+	require.NoFileExists(t, filepath.Join(dst, "jsstorage.json"))
 }
 
 func TestAttestRuleset(t *testing.T) {

@@ -153,15 +153,37 @@ $ echo '{"id": 1, "jsonrpc": "2.0", "method": "account_list"}' | nc -U ~/.clef/c
 {"jsonrpc":"2.0","id":1,"result":["Q00000000000000000000000000000000000000000000000000000000d9c9cd5f6779558b6e0ed4e6acf6b1947e7fa1f3","Q00000000000000000000000000000000000000000000000000000000086278a6c067775f71d6b2bb1856db6e28c30418"]}
 ```
 
-## Under the hood
+## Migrating an existing vault
 
-Clef derives a 128-character hexadecimal vault ID from the master seed using Keccak-512.
-The examples below abbreviate it as `<vault-id>`.
+New vaults use SHA3-512 automatically. If Clef detects a Keccak-512 vault for
+your master seed and no SHA3-512 vault yet, it asks you to migrate. Stop all
+Clef processes that use this vault and back up the configuration directory
+and master seed. Run the following command and enter your master password.
+
+```sh
+clef migrate-vault
+```
+
+If you use custom paths, pass the same `--configdir` and `--signersecret`
+options after `migrate-vault`. Repeat for each master seed.
+
+Clef re-encrypts stored credentials, rule attestations and JavaScript state,
+including any saved limits. It activates the new vault only after all existing
+stores migrate successfully. If a store fails, correct the reported problem
+and retry. The original vault, master seed and account keystore stay unchanged.
+Clef uses the new vault on subsequent starts and refuses to overwrite it on
+a second migration. Older versions still see the original data, which can
+become stale.
 
 If you used a version of Clef with a 20-character vault ID, keep your master seed and account keystore.
 Clef leaves the old vault on disk and starts with empty storage. Re-enter stored
 passwords with `clef setpw` and review your rules and their saved state before
 attesting them again. Any limits tracked in JavaScript storage start over.
+
+## Under the hood
+
+Clef derives a 128-character hexadecimal vault ID using SHA3-512 over the
+text `vault` followed by the master seed. The examples abbreviate it as `<vault-id>`.
 
 ```text
 $ ls -laR ~/.clef/
@@ -184,7 +206,7 @@ Clef stores the encrypted master seed in `$HOME/.clef/masterseed.json`. Using an
 seed with `clef --signersecret /path/to/file` selects a separate vault, so mainnet
 and testnet can have independent rules.
 
-For each store, Clef takes the first 32 bytes of Keccak-512 over the store name
+For each store, Clef takes the first 32 bytes of SHA3-512 over the store name
 followed by the master seed as its AES-256 key. The `config.json` store holds
 `ruleset_sha512`, the attested SHA-512 digest of the automatic rules.
 
