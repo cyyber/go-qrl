@@ -14,18 +14,20 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
 
-package qrlclient
+package qrlclient_test
 
 import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"reflect"
 	"testing"
 	"time"
 
 	qrl "github.com/theQRL/go-qrl"
+	"github.com/theQRL/go-qrl/accounts/abi"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
@@ -35,172 +37,39 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	qrlsvc "github.com/theQRL/go-qrl/qrl"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
+	"github.com/theQRL/go-qrl/qrlclient"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
 // Verify that Client implements the qrl interfaces.
 var (
-	_ = qrl.ChainReader(&Client{})
-	_ = qrl.TransactionReader(&Client{})
-	_ = qrl.ChainStateReader(&Client{})
-	_ = qrl.ChainSyncReader(&Client{})
-	_ = qrl.ContractCaller(&Client{})
-	_ = qrl.GasEstimator(&Client{})
-	_ = qrl.GasPricer(&Client{})
-	_ = qrl.LogFilterer(&Client{})
-	_ = qrl.PendingStateReader(&Client{})
-	// _ = qrl.PendingStateEventer(&Client{})
-	_ = qrl.PendingContractCaller(&Client{})
+	_ = qrl.ChainReader(&qrlclient.Client{})
+	_ = qrl.TransactionReader(&qrlclient.Client{})
+	_ = qrl.ChainStateReader(&qrlclient.Client{})
+	_ = qrl.ChainSyncReader(&qrlclient.Client{})
+	_ = qrl.ContractCaller(&qrlclient.Client{})
+	_ = qrl.GasEstimator(&qrlclient.Client{})
+	_ = qrl.GasPricer(&qrlclient.Client{})
+	_ = qrl.LogFilterer(&qrlclient.Client{})
+	_ = qrl.PendingStateReader(&qrlclient.Client{})
+	// _ = qrl.PendingStateEventer(&qrlclient.Client{})
+	_ = qrl.PendingContractCaller(&qrlclient.Client{})
 )
 
-func TestToFilterArg(t *testing.T) {
-	blockHashErr := errors.New("cannot specify both BlockHash and FromBlock/ToBlock")
-	address := common.MustParseAddress("Q0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000D36722ADeC3EdCB29c8e7b5a47f352D701393462")
-	addresses := []common.Address{
-		address,
-	}
-	blockHash := common.HexToHash512(
-		"0xeb94bb7d78b73657a9d7a99792413f50c0a45c51fc62bdcb08a53f18e9a2b4eb",
-	)
-
-	for _, testCase := range []struct {
-		name   string
-		input  qrl.FilterQuery
-		output any
-		err    error
-	}{
-		{
-			"without addresses",
-			qrl.FilterQuery{
-				FromBlock: big.NewInt(1),
-				ToBlock:   big.NewInt(2),
-			},
-			map[string]any{
-				"fromBlock": "0x1",
-				"toBlock":   "0x2",
-			},
-			nil,
-		},
-		{
-			"without BlockHash",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				FromBlock: big.NewInt(1),
-				ToBlock:   big.NewInt(2),
-				Topics:    [][]common.LogTopic{},
-			},
-			map[string]any{
-				"address":   addresses,
-				"fromBlock": "0x1",
-				"toBlock":   "0x2",
-				"topics":    [][]common.LogTopic{},
-			},
-			nil,
-		},
-		{
-			"with nil fromBlock and nil toBlock",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				Topics:    [][]common.LogTopic{},
-			},
-			map[string]any{
-				"address":   addresses,
-				"fromBlock": "0x0",
-				"toBlock":   "latest",
-				"topics":    [][]common.LogTopic{},
-			},
-			nil,
-		},
-		{
-			"with negative fromBlock and negative toBlock",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				FromBlock: big.NewInt(-1),
-				ToBlock:   big.NewInt(-1),
-				Topics:    [][]common.LogTopic{},
-			},
-			map[string]any{
-				"address":   addresses,
-				"fromBlock": "pending",
-				"toBlock":   "pending",
-				"topics":    [][]common.LogTopic{},
-			},
-			nil,
-		},
-		{
-			"with blockhash",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				BlockHash: &blockHash,
-				Topics:    [][]common.LogTopic{},
-			},
-			map[string]any{
-				"address":   addresses,
-				"blockHash": blockHash,
-				"topics":    [][]common.LogTopic{},
-			},
-			nil,
-		},
-		{
-			"with blockhash and from block",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				BlockHash: &blockHash,
-				FromBlock: big.NewInt(1),
-				Topics:    [][]common.LogTopic{},
-			},
-			nil,
-			blockHashErr,
-		},
-		{
-			"with blockhash and to block",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				BlockHash: &blockHash,
-				ToBlock:   big.NewInt(1),
-				Topics:    [][]common.LogTopic{},
-			},
-			nil,
-			blockHashErr,
-		},
-		{
-			"with blockhash and both from / to block",
-			qrl.FilterQuery{
-				Addresses: addresses,
-				BlockHash: &blockHash,
-				FromBlock: big.NewInt(1),
-				ToBlock:   big.NewInt(2),
-				Topics:    [][]common.LogTopic{},
-			},
-			nil,
-			blockHashErr,
-		},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			output, err := toFilterArg(testCase.input)
-			if (testCase.err == nil) != (err == nil) {
-				t.Fatalf("expected error %v but got %v", testCase.err, err)
-			}
-			if testCase.err != nil {
-				if testCase.err.Error() != err.Error() {
-					t.Fatalf("expected error %v but got %v", testCase.err, err)
-				}
-			} else if !reflect.DeepEqual(testCase.output, output) {
-				t.Fatalf("expected filter arg %v but got %v", testCase.output, output)
-			}
-		})
-	}
-}
-
 var (
-	testWallet  = testutil.MustLoadAccount("alice").MustWallet()
-	testAddr    = testWallet.GetAddress()
-	testBalance = big.NewInt(2e18)
+	testWallet         = testutil.MustLoadAccount("alice").MustWallet()
+	testAddr           = testWallet.GetAddress()
+	testBalance        = big.NewInt(2e18)
+	revertContractAddr = common.BytesToAddress(common.FromHex("290f1b36649a61e369c6276f6d29463335b4400c"))
+	revertCode         = common.FromHex("9f2b24bd420000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006000526040600452600a6044529f75736572206572726f72000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000608452608e6000fd")
 )
 
 var genesis = &core.Genesis{
-	Config:    params.AllBeaconProtocolChanges,
-	Alloc:     core.GenesisAlloc{testAddr: {Balance: testBalance}},
+	Config: params.AllBeaconProtocolChanges,
+	Alloc: types.GenesisAlloc{
+		testAddr:           {Balance: testBalance},
+		revertContractAddr: {Code: revertCode},
+	},
 	ExtraData: []byte("test genesis"),
 	Timestamp: 9000,
 	BaseFee:   big.NewInt(params.InitialBaseFee),
@@ -224,33 +93,36 @@ var testTx2 = types.MustSignNewTx(testWallet, types.NewZondSigner(genesis.Config
 	To:        &common.Address{2},
 })
 
-func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
+func newTestBackend(config *node.Config) (*node.Node, []*types.Block, error) {
 	// Generate test chain.
 	blocks := generateTestChain()
 
 	// Create node
-	n, err := node.New(&node.Config{})
+	if config == nil {
+		config = new(node.Config)
+	}
+	n, err := node.New(config)
 	if err != nil {
-		t.Fatalf("can't create new node: %v", err)
+		return nil, nil, fmt.Errorf("can't create new node: %v", err)
 	}
 	// Create QRL Service
-	config := &qrlconfig.Config{Genesis: genesis}
-	qrlservice, err := qrlsvc.New(n, config)
+	ecfg := &qrlconfig.Config{Genesis: genesis}
+	qrlservice, err := qrlsvc.New(n, ecfg)
 	if err != nil {
-		t.Fatalf("can't create new qrl service: %v", err)
+		return nil, nil, fmt.Errorf("can't create new qrl service: %v", err)
 	}
 	// Ensure tx pool starts the background operation
 	txPool := qrlservice.TxPool()
 	if err = txPool.Sync(); err != nil {
-		t.Fatalf("can't sync transaction pool: %v", err)
+		return nil, nil, fmt.Errorf("can't sync transaction pool: %v", err)
 	}
 
 	// Import the test chain.
 	if err := n.Start(); err != nil {
-		t.Fatalf("can't start test node: %v", err)
+		return nil, nil, fmt.Errorf("can't start test node: %v", err)
 	}
 	if _, err := qrlservice.BlockChain().InsertChain(blocks[1:]); err != nil {
-		t.Fatalf("can't import test blocks: %v", err)
+		return nil, nil, fmt.Errorf("can't import test blocks: %v", err)
 	}
 	// Ensure the tx indexing is fully generated
 	for ; ; time.Sleep(time.Millisecond * 100) {
@@ -259,7 +131,7 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 			break
 		}
 	}
-	return n, blocks
+	return n, blocks, nil
 }
 
 func generateTestChain() []*types.Block {
@@ -277,7 +149,10 @@ func generateTestChain() []*types.Block {
 }
 
 func TestQRLClient(t *testing.T) {
-	backend, chain := newTestBackend(t)
+	backend, chain, err := newTestBackend(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	client := backend.Attach()
 	defer backend.Close()
 	defer client.Close()
@@ -345,7 +220,7 @@ func testHeader(t *testing.T, chain []*types.Block, client *rpc.Client) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			zc := NewClient(client)
+			zc := qrlclient.NewClient(client)
 			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 			defer cancel()
 
@@ -394,7 +269,7 @@ func testBalanceAt(t *testing.T, client *rpc.Client) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			zc := NewClient(client)
+			zc := qrlclient.NewClient(client)
 			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 			defer cancel()
 
@@ -410,7 +285,7 @@ func testBalanceAt(t *testing.T, client *rpc.Client) {
 }
 
 func testTransactionInBlock(t *testing.T, client *rpc.Client) {
-	ec := NewClient(client)
+	ec := qrlclient.NewClient(client)
 
 	// Get current block by number.
 	block, err := ec.BlockByNumber(t.Context(), nil)
@@ -448,7 +323,7 @@ func testTransactionInBlock(t *testing.T, client *rpc.Client) {
 }
 
 func testChainID(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 	id, err := zc.ChainID(t.Context())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -459,7 +334,7 @@ func testChainID(t *testing.T, client *rpc.Client) {
 }
 
 func testGetBlock(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 
 	// Get current block number
 	blockNumber, err := zc.BlockNumber(t.Context())
@@ -504,7 +379,7 @@ func testGetBlock(t *testing.T, client *rpc.Client) {
 }
 
 func testStatusFunctions(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 
 	// Sync progress
 	progress, err := zc.SyncProgress(t.Context())
@@ -576,7 +451,7 @@ func testStatusFunctions(t *testing.T, client *rpc.Client) {
 }
 
 func testCallContractAtHash(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 
 	// EstimateGas
 	msg := qrl.CallMsg{
@@ -603,7 +478,7 @@ func testCallContractAtHash(t *testing.T, client *rpc.Client) {
 }
 
 func testCallContract(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 
 	// EstimateGas
 	msg := qrl.CallMsg{
@@ -630,7 +505,7 @@ func testCallContract(t *testing.T, client *rpc.Client) {
 }
 
 func testAtFunctions(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 
 	// send a transaction for some interesting pending status
 	// and wait for the transaction to be included in the pending block
@@ -717,7 +592,7 @@ func testAtFunctions(t *testing.T, client *rpc.Client) {
 }
 
 func testTransactionSender(t *testing.T, client *rpc.Client) {
-	zc := NewClient(client)
+	zc := qrlclient.NewClient(client)
 
 	// Retrieve testTx1 via RPC.
 	block2, err := zc.HeaderByNumber(t.Context(), big.NewInt(2))
@@ -764,7 +639,7 @@ func TestBlockReceiptsPreservesCanonicalFlag(t *testing.T) {
 	client := rpc.DialInProc(srv)
 	defer client.Close()
 
-	qc := NewClient(client)
+	qc := qrlclient.NewClient(client)
 	defer qc.Close()
 
 	hash := common.Hash512{0x01}
@@ -803,7 +678,7 @@ func newCanceledContext() context.Context {
 	return ctx
 }
 
-func sendTransaction(zc *Client) error {
+func sendTransaction(zc *qrlclient.Client) error {
 	chainID, err := zc.ChainID(context.Background())
 	if err != nil {
 		return err
@@ -826,4 +701,41 @@ func sendTransaction(zc *Client) error {
 		return err
 	}
 	return zc.SendTransaction(context.Background(), tx)
+}
+
+// Here we show how to get the error message of reverted contract call.
+func ExampleRevertErrorData() {
+	// First create a qrlclient.Client instance.
+	ctx := context.Background()
+	ec, _ := qrlclient.DialContext(ctx, exampleNode.HTTPEndpoint())
+
+	// Call the contract.
+	// Note we expect the call to return an error.
+	contract := common.BytesToAddress(common.FromHex("290f1b36649a61e369c6276f6d29463335b4400c"))
+	call := qrl.CallMsg{To: &contract, Gas: 30000}
+	result, err := ec.CallContract(ctx, call, nil)
+	if len(result) > 0 {
+		panic("got result")
+	}
+	if err == nil {
+		panic("call did not return error")
+	}
+
+	// Extract the low-level revert data from the error.
+	revertData, ok := qrlclient.RevertErrorData(err)
+	if !ok {
+		panic("unpacking revert failed")
+	}
+	fmt.Printf("revert: %x\n", revertData)
+
+	// Parse the revert data to obtain the error message.
+	message, err := abi.UnpackRevert(revertData)
+	if err != nil {
+		panic("parsing ABI error failed: " + err.Error())
+	}
+	fmt.Println("message:", message)
+
+	// Output:
+	// revert: 2b24bd42000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a75736572206572726f72
+	// message: user error
 }
