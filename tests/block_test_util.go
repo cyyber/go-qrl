@@ -130,14 +130,19 @@ func (t *BlockTest) Run(snapshotter bool, scheme string, tracer vm.QRVMLogger) e
 	// Wrap the original engine within the beacon-engine
 	engine := beacon.New()
 
-	cache := &core.CacheConfig{TrieCleanLimit: 0, StateScheme: scheme}
-	if snapshotter {
-		cache.SnapshotLimit = 1
-		cache.SnapshotWait = true
+	options := &core.BlockChainConfig{
+		TrieCleanLimit: 0,
+		StateScheme:    scheme,
+		TxLookupLimit:  -1, // disable tx indexing
+		VmConfig: vm.Config{
+			Tracer: tracer,
+		},
 	}
-	chain, err := core.NewBlockChain(db, cache, gspec, engine, vm.Config{
-		Tracer: tracer,
-	}, nil)
+	if snapshotter {
+		options.SnapshotLimit = 1
+		options.SnapshotWait = true
+	}
+	chain, err := core.NewBlockChain(db, gspec, engine, options)
 	if err != nil {
 		return err
 	}

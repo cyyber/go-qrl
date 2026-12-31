@@ -70,9 +70,9 @@ func TestRegenerateChain(t *testing.T) {
 
 	// The dump of the head state gives each account by address, which takes the
 	// preimages of the trie keys.
-	cacheConfig := core.DefaultCacheConfigWithScheme(rawdb.HashScheme)
-	cacheConfig.Preimages = true
-	bc, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), cacheConfig, &gen, qrlconfig.CreateConsensusEngine(), vm.Config{}, nil)
+	options := core.DefaultConfig().WithStateScheme(rawdb.HashScheme)
+	options.Preimages = true
+	bc, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), &gen, qrlconfig.CreateConsensusEngine(), options)
 	if err != nil {
 		t.Fatal(err)
 	}
