@@ -75,8 +75,8 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 		// test values derived from chain/ account dump
 		root        = s.chain.Head().Root()
 		headstate   = s.chain.AccountsInHashOrder()
-		firstKey    = common.BytesToHash512(headstate[0].SecureKey)
-		secondKey   = common.BytesToHash512(headstate[1].SecureKey)
+		firstKey    = common.BytesToHash512(headstate[0].AddressHash)
+		secondKey   = common.BytesToHash512(headstate[1].AddressHash)
 		storageRoot = findNonEmptyStorageRoot(headstate)
 	)
 
@@ -332,7 +332,7 @@ type stRangesTest struct {
 func (s *Suite) TestSnapGetStorageRanges(t *utesting.T) {
 	var (
 		acct      = common.BytesToAddress(common.FromHex("0x8bebc8ba651aee624937e7d897853ac30c95a067"))
-		acctHash  = common.BytesToHash512(s.chain.state[acct].SecureKey)
+		acctHash  = common.BytesToHash512(s.chain.state[acct].AddressHash)
 		ffHash    = common.MaxHash512
 		zero      = common.Hash512{}
 		blockroot = s.chain.Head().Root()
@@ -578,9 +578,9 @@ func (s *Suite) TestSnapTrieNodes(t *utesting.T) {
 	var (
 		// This is the known address of the snap storage testing contract.
 		storageAcct     = common.BytesToAddress(common.FromHex("0x8bebc8ba651aee624937e7d897853ac30c95a067"))
-		storageAcctHash = common.BytesToHash512(s.chain.state[storageAcct].SecureKey)
+		storageAcctHash = common.BytesToHash512(s.chain.state[storageAcct].AddressHash)
 		// Use the first account in hash order as a known state-trie path.
-		key      = s.chain.AccountsInHashOrder()[0].SecureKey
+		key      = s.chain.AccountsInHashOrder()[0].AddressHash
 		empty    = types.EmptyCodeHash
 		accPaths []snap.TrieNodePathSet
 	)
