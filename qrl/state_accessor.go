@@ -151,7 +151,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		if current = qrl.blockchain.GetBlock(hashes[origin-next], next); current == nil {
 			return nil, nil, fmt.Errorf("block #%d not found", next)
 		}
-		_, _, _, err := qrl.blockchain.Processor().Process(current, statedb, vm.Config{})
+		_, _, _, err := qrl.blockchain.Processor().Process(current, statedb, nil, nil, vm.Config{})
 		if err != nil {
 			return nil, nil, fmt.Errorf("processing block %d failed: %v", current.NumberU64(), err)
 		}
@@ -227,7 +227,7 @@ func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, reexec uin
 // Note: when a block is empty and the state for tx index 0 is requested, this
 // function will return the state of the parent block together with the block
 // context of the requested block.
-func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (_ *core.Message, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
+func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (_ *types.Transaction, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
 	// Short circuit if it's genesis block.
 	if block.NumberU64() == 0 {
 		return nil, vm.BlockContext{}, nil, nil, errors.New("no transaction in genesis")
@@ -248,30 +248,31 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 			release()
 		}
 	}()
+	vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
+	qrvm := vm.NewQRVM(vmctx, statedb, qrl.blockchain.Config(), vm.Config{})
+
+	// Abort the replay when the request is cancelled.
+	stop := context.AfterFunc(ctx, qrvm.Cancel)
+	defer stop()
+
 	if txIndex == 0 && len(block.Transactions()) == 0 {
-		return nil, core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil), statedb, release, nil
+		return nil, vmctx, statedb, release, nil
 	}
 	// Recompute transactions up to the target index.
 	signer := types.NewZondSigner(qrl.blockchain.Config().ChainID)
 	for idx, tx := range block.Transactions() {
+		if idx == txIndex {
+			return tx, vmctx, statedb, release, nil
+		}
 		// Assemble the transaction call message and return if the requested offset
 		msg, err := core.TransactionToMessage(tx, signer, block.BaseFee())
 		if err != nil {
 			return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("transaction %#x: %w", tx.Hash(), err)
 		}
-		txContext := core.NewQRVMTxContext(msg)
-		vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
-		if idx == txIndex {
-			return msg, vmctx, statedb, release, nil
-		}
-		// Not yet the searched for transaction, execute on top of the current state
-		vmenv := vm.NewQRVM(vmctx, txContext, statedb, qrl.blockchain.Config(), vm.Config{})
-		statedb.SetTxContext(tx.Hash(), idx)
 
-		// Abort the replay when the request is cancelled.
-		stop := context.AfterFunc(ctx, vmenv.Cancel)
-		_, err = core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(tx.Gas()))
-		stop()
+		// Not yet the searched for transaction, execute on top of the current state
+		statedb.SetTxContext(tx.Hash(), idx)
+		_, err = core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, vm.BlockContext{}, nil, nil, ctxErr
 		}
