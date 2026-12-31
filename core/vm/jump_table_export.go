@@ -16,6 +16,11 @@
 
 package vm
 
+// LookupInstructionSet returns the active instruction set.
+func LookupInstructionSet() JumpTable {
+	return newZondInstructionSet()
+}
+
 // Stack returns the minimum and maximum stack requirements.
 func (op *operation) Stack() (int, int) {
 	return op.minStack, op.maxStack
