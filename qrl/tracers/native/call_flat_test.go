@@ -23,28 +23,29 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/tracing"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/tracers"
 )
 
 func TestCallFlatStop(t *testing.T) {
-	tracer, err := tracers.DefaultDirectory.New("flatCallTracer", &tracers.Context{}, nil)
+	tracer, err := tracers.DefaultDirectory.New("flatCallTracer", &tracers.Context{}, nil, params.MainnetChainConfig)
 	require.NoError(t, err)
 
-	env := vm.NewQRVM(
-		vm.BlockContext{BlockNumber: big.NewInt(0)},
-		vm.TxContext{},
-		nil,
-		params.MainnetChainConfig,
-		vm.Config{},
-	)
-	tracer.CaptureTxStart(0)
-	tracer.CaptureStart(env, common.Address{}, common.Address{}, false, nil, 0, big.NewInt(0))
+	tx := types.NewTx(&types.DynamicFeeTx{
+		To:    &common.Address{},
+		Value: big.NewInt(0),
+	})
+
+	tracer.OnTxStart(&tracing.VMContext{}, tx, common.Address{})
+
+	tracer.OnEnter(0, byte(vm.CALL), common.Address{}, common.Address{}, nil, 0, big.NewInt(0))
 
 	stopError := errors.New("stop error")
 	tracer.Stop(stopError)
-	tracer.CaptureTxEnd(0)
+	tracer.OnTxEnd(&types.Receipt{GasUsed: 0}, nil)
 
 	_, tracerError := tracer.GetResult()
 	require.Equal(t, stopError, tracerError)
