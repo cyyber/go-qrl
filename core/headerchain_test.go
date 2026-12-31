@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
@@ -92,6 +93,9 @@ func TestHeaderInsertion(t *testing.T) {
 
 	// Inserting headers from chain B, overtaking the canon chain blindly
 	testInsert(t, hc, chainB[0:32], CanonStatTy, nil)
+
+	// Inserting more headers on chain B, but we don't have the parent
+	testInsert(t, hc, chainB[34:36], NonStatTy, consensus.ErrUnknownAncestor)
 
 	// Inserting more headers on chain B, extend the canon chain
 	testInsert(t, hc, chainB[32:97], CanonStatTy, nil)

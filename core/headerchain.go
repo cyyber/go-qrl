@@ -193,6 +193,9 @@ func (hc *HeaderChain) WriteHeaders(headers []*types.Header) (int, error) {
 	if len(headers) == 0 {
 		return 0, nil
 	}
+	if !hc.HasHeader(headers[0].ParentHash, headers[0].Number.Uint64()-1) {
+		return 0, consensus.ErrUnknownAncestor
+	}
 	var (
 		inserted    []rawdb.NumberHash // Ephemeral lookup of number/hash for the chain
 		parentKnown = true             // Set to true to force hc.HasHeader check the first iteration
