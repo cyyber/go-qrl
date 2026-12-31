@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 )
@@ -15,7 +14,7 @@ import (
 // addition of new transactions
 func TestTransactionRollbackBehavior(t *testing.T) {
 	sim := NewBackend(
-		core.GenesisAlloc{
+		types.GenesisAlloc{
 			testAddr:  {Balance: big.NewInt(10000000000000000)},
 			testAddr2: {Balance: big.NewInt(10000000000000000)},
 		},
