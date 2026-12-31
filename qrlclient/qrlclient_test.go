@@ -200,7 +200,7 @@ var (
 
 var genesis = &core.Genesis{
 	Config:    params.AllBeaconProtocolChanges,
-	Alloc:     core.GenesisAlloc{testAddr: {Balance: testBalance}},
+	Alloc:     types.GenesisAlloc{testAddr: {Balance: testBalance}},
 	ExtraData: []byte("test genesis"),
 	Timestamp: 9000,
 	BaseFee:   big.NewInt(params.InitialBaseFee),
@@ -234,7 +234,7 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 		t.Fatalf("can't create new node: %v", err)
 	}
 	// Create QRL Service
-	config := &qrlconfig.Config{Genesis: genesis}
+	config := &qrlconfig.Config{Genesis: genesis, RPCGasCap: 1000000}
 	qrlservice, err := qrlsvc.New(n, config)
 	if err != nil {
 		t.Fatalf("can't create new qrl service: %v", err)
