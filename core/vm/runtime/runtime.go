@@ -20,6 +20,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
@@ -101,6 +102,9 @@ func Execute(code, input []byte, cfg *Config) ([]byte, *state.StateDB, error) {
 		vmenv   = NewEnv(cfg)
 		sender  = vm.AccountRef(cfg.Origin)
 	)
+	if cfg.QRVMConfig.Tracer != nil && cfg.QRVMConfig.Tracer.OnTxStart != nil {
+		cfg.QRVMConfig.Tracer.OnTxStart(vmenv.GetVMContext(), types.NewTx(&types.DynamicFeeTx{To: &address, Data: input, Value: cfg.Value, Gas: cfg.GasLimit}), cfg.Origin)
+	}
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
 	// - reset transient storage(eip 1153)
@@ -109,13 +113,16 @@ func Execute(code, input []byte, cfg *Config) ([]byte, *state.StateDB, error) {
 	// set the receiver's (the executing contract) code for execution.
 	cfg.State.SetCode(address, code)
 	// Call the code with the given configuration.
-	ret, _, err := vmenv.Call(
+	ret, leftOverGas, err := vmenv.Call(
 		sender,
 		common.BytesToAddress([]byte("contract")),
 		input,
 		cfg.GasLimit,
-		cfg.Value,
+		uint256.MustFromBig(cfg.Value),
 	)
+	if cfg.QRVMConfig.Tracer != nil && cfg.QRVMConfig.Tracer.OnTxEnd != nil {
+		cfg.QRVMConfig.Tracer.OnTxEnd(&types.Receipt{GasUsed: cfg.GasLimit - leftOverGas}, err)
+	}
 	return ret, cfg.State, err
 }
 
@@ -133,6 +140,9 @@ func Create(input []byte, cfg *Config) ([]byte, common.Address, uint64, error) {
 		vmenv  = NewEnv(cfg)
 		sender = vm.AccountRef(cfg.Origin)
 	)
+	if cfg.QRVMConfig.Tracer != nil && cfg.QRVMConfig.Tracer.OnTxStart != nil {
+		cfg.QRVMConfig.Tracer.OnTxStart(vmenv.GetVMContext(), types.NewTx(&types.DynamicFeeTx{Data: input, Value: cfg.Value, Gas: cfg.GasLimit}), cfg.Origin)
+	}
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
 	// - reset transient storage(eip 1153)
@@ -142,8 +152,11 @@ func Create(input []byte, cfg *Config) ([]byte, common.Address, uint64, error) {
 		sender,
 		input,
 		cfg.GasLimit,
-		cfg.Value,
+		uint256.MustFromBig(cfg.Value),
 	)
+	if cfg.QRVMConfig.Tracer != nil && cfg.QRVMConfig.Tracer.OnTxEnd != nil {
+		cfg.QRVMConfig.Tracer.OnTxEnd(&types.Receipt{GasUsed: cfg.GasLimit - leftOverGas}, err)
+	}
 	return code, address, leftOverGas, err
 }
 
@@ -160,6 +173,9 @@ func Call(address common.Address, input []byte, cfg *Config) ([]byte, uint64, er
 		sender  = cfg.State.GetOrNewStateObject(cfg.Origin)
 		statedb = cfg.State
 	)
+	if cfg.QRVMConfig.Tracer != nil && cfg.QRVMConfig.Tracer.OnTxStart != nil {
+		cfg.QRVMConfig.Tracer.OnTxStart(vmenv.GetVMContext(), types.NewTx(&types.DynamicFeeTx{To: &address, Data: input, Value: cfg.Value, Gas: cfg.GasLimit}), cfg.Origin)
+	}
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
 	// - reset transient storage(eip 1153)
@@ -171,7 +187,10 @@ func Call(address common.Address, input []byte, cfg *Config) ([]byte, uint64, er
 		address,
 		input,
 		cfg.GasLimit,
-		cfg.Value,
+		uint256.MustFromBig(cfg.Value),
 	)
+	if cfg.QRVMConfig.Tracer != nil && cfg.QRVMConfig.Tracer.OnTxEnd != nil {
+		cfg.QRVMConfig.Tracer.OnTxEnd(&types.Receipt{GasUsed: cfg.GasLimit - leftOverGas}, err)
+	}
 	return ret, leftOverGas, err
 }
