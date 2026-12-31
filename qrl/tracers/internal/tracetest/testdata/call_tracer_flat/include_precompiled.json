@@ -65,7 +65,7 @@
       "blockNumber": 0,
       "result": {
         "gasUsed": "0x4650",
-        "output": "0x908c3d60c431c907f447acec171f1f5a020fc91161de8f4b6f28a8a42b25abeb1f7ca1d8a9775eb1a85d4efebb7d458d1d1358460a8c71af2c93566ce4dda443"
+        "output": "0x4bfb66f1f67fac8faf3076ff5fee7f06e894d1c4d5b9cc2fc945536cba0f4f82626ce86e0944b996d20ab25483d9c6f8ced98142981ce98bf841eb07c4aca991"
       },
       "subtraces": 0,
       "traceAddress": [
@@ -272,7 +272,7 @@
       "blockNumber": 0,
       "result": {
         "gasUsed": "0x4650",
-        "output": "0x908c3d60c431c907f447acec171f1f5a020fc91161de8f4b6f28a8a42b25abeb1f7ca1d8a9775eb1a85d4efebb7d458d1d1358460a8c71af2c93566ce4dda443"
+        "output": "0x4bfb66f1f67fac8faf3076ff5fee7f06e894d1c4d5b9cc2fc945536cba0f4f82626ce86e0944b996d20ab25483d9c6f8ced98142981ce98bf841eb07c4aca991"
       },
       "subtraces": 0,
       "traceAddress": [

@@ -99,16 +99,16 @@ type depositroot struct{}
 //	randao_commitment(64) || signature(4627)
 //
 // randao_commitment is the top layer of the validator's RANDAO hash onion
-// (SHA-512 chain); the beacon chain stores it in the validator record and
+// (SHA3-512 chain). The beacon chain stores it in the validator record and
 // checks each RANDAO reveal against it.
 //
 // The output is the 64-byte SSZ hash tree root of the container, as the beacon
-// chain computes it: SHA-512 over 64-byte chunks.
+// chain computes it: SHA3-512 over 64-byte chunks.
 const (
 	depositPublicKeyLength           = pqcrypto.MLDSA87PublicKeyLength
 	depositWithdrawalRecipientLength = common.AddressLength
 	depositAmountLength              = 8
-	depositRandaoCommitmentLength    = sha512.Size
+	depositRandaoCommitmentLength    = sszChunkSize
 	depositSignatureLength           = pqcrypto.MLDSA87SignatureLength
 	depositPublicKeyOffset           = 0
 	depositWithdrawalRecipientOffset = depositPublicKeyOffset + depositPublicKeyLength
@@ -355,8 +355,8 @@ type depositdata struct {
 }
 
 // sszChunkSize is the size of a leaf and of a root of the beacon chain's SSZ
-// hash tree, which is built with SHA-512.
-const sszChunkSize = sha512.Size
+// hash tree, which is built with SHA3-512.
+const sszChunkSize = 64
 
 // HashTreeRoot returns the SSZ hash tree root of the Deposit_Data object.
 func (d *depositdata) HashTreeRoot() ([sszChunkSize]byte, error) {
@@ -419,12 +419,12 @@ func sszMerkleize(chunks [][sszChunkSize]byte) [sszChunkSize]byte {
 		for i := 0; i < len(chunks); i += 2 {
 			copy(pair[:sszChunkSize], chunks[i][:])
 			copy(pair[sszChunkSize:], chunks[i+1][:])
-			chunks[i/2] = sha512.Sum512(pair[:])
+			chunks[i/2] = sha3.Sum512(pair[:])
 		}
 		chunks = chunks[:len(chunks)/2]
 		copy(pair[:sszChunkSize], zero[:])
 		copy(pair[sszChunkSize:], zero[:])
-		zero = sha512.Sum512(pair[:])
+		zero = sha3.Sum512(pair[:])
 	}
 	return chunks[0]
 }
