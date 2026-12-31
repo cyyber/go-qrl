@@ -19,6 +19,7 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
@@ -115,8 +116,8 @@ func execute(code, input []byte, gasLimit uint64) (Result, error) {
 
 	cfg := &params.ChainConfig{ChainID: big.NewInt(1)}
 	vmctx := vm.BlockContext{
-		CanTransfer: func(vm.StateDB, common.Address, *big.Int) bool { return true },
-		Transfer:    func(vm.StateDB, common.Address, common.Address, *big.Int) {},
+		CanTransfer: func(vm.StateDB, common.Address, *uint256.Int) bool { return true },
+		Transfer:    func(vm.StateDB, common.Address, common.Address, *uint256.Int) {},
 		GetHash:     func(uint64) common.Hash512 { return common.Hash512{} },
 		BlockNumber: big.NewInt(0),
 		Time:        0,
@@ -129,18 +130,19 @@ func execute(code, input []byte, gasLimit uint64) (Result, error) {
 		GasPrice: big.NewInt(0),
 	}
 
-	vmenv := vm.NewQRVM(vmctx, txctx, statedb, cfg, vm.Config{})
+	qrvm := vm.NewQRVM(vmctx, statedb, cfg, vm.Config{})
+	qrvm.SetTxContext(txctx)
 
 	statedb.Prepare(origin, vmctx.Coinbase, &contract, vm.ActivePrecompiles(), nil)
 	statedb.CreateAccount(contract)
 	statedb.SetCode(contract, code)
 
-	ret, leftOverGas, err := vmenv.Call(
+	ret, leftOverGas, err := qrvm.Call(
 		vm.AccountRef(origin),
 		contract,
 		input,
 		gasLimit,
-		new(big.Int),
+		new(uint256.Int),
 	)
 
 	return Result{
