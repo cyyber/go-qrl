@@ -164,13 +164,13 @@ func TestSetFeeDefaults(t *testing.T) {
 	}
 }
 
-func TestTransactionArgsToMessageNilBaseFee(t *testing.T) {
+func TestTransactionArgsCallDefaultsNilBaseFee(t *testing.T) {
 	args := &TransactionArgs{
 		MaxFeePerGas:         (*hexutil.Big)(big.NewInt(100)),
 		MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(7)),
 	}
 	// go-qrl is post-London only, nil BaseFee must return an error.
-	_, err := args.ToMessage(0, nil)
+	err := args.CallDefaults(0, nil, big.NewInt(1))
 	if err == nil {
 		t.Fatal("expected error for nil BaseFee, got nil")
 	}
@@ -250,7 +250,7 @@ func (b *backendMock) GetReceipts(ctx context.Context, hash common.Hash512) (typ
 func (b *backendMock) GetLogs(ctx context.Context, blockHash common.Hash512, number uint64) ([][]*types.Log, error) {
 	return nil, nil
 }
-func (b *backendMock) GetQRVM(ctx context.Context, msg *core.Message, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockCtx *vm.BlockContext) *vm.QRVM {
+func (b *backendMock) GetQRVM(ctx context.Context, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockCtx *vm.BlockContext) *vm.QRVM {
 	return nil
 }
 func (b *backendMock) SubscribeChainEvent(ch chan<- core.ChainEvent) event.Subscription { return nil }

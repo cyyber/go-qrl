@@ -21,72 +21,73 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/uint512"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/params"
 )
 
-func opAdd(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opAdd(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Add(&x, y)
 	return nil, nil
 }
 
-func opSub(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSub(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Sub(&x, y)
 	return nil, nil
 }
 
-func opMul(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMul(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Mul(&x, y)
 	return nil, nil
 }
 
-func opDiv(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opDiv(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Div(&x, y)
 	return nil, nil
 }
 
-func opSdiv(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSdiv(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.SDiv(&x, y)
 	return nil, nil
 }
 
-func opMod(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMod(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Mod(&x, y)
 	return nil, nil
 }
 
-func opSmod(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSmod(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.SMod(&x, y)
 	return nil, nil
 }
 
-func opExp(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opExp(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	base, exponent := scope.Stack.pop(), scope.Stack.peek()
 	exponent.Exp(&base, exponent)
 	return nil, nil
 }
 
-func opSignExtend(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSignExtend(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	back, num := scope.Stack.pop(), scope.Stack.peek()
 	num.ExtendSign(num, &back)
 	return nil, nil
 }
 
-func opNot(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opNot(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x := scope.Stack.peek()
 	x.Not(x)
 	return nil, nil
 }
 
-func opLt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opLt(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	if x.Lt(y) {
 		y.SetOne()
@@ -96,7 +97,7 @@ func opLt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte
 	return nil, nil
 }
 
-func opGt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opGt(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	if x.Gt(y) {
 		y.SetOne()
@@ -106,7 +107,7 @@ func opGt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte
 	return nil, nil
 }
 
-func opSlt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSlt(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	if x.Slt(y) {
 		y.SetOne()
@@ -116,7 +117,7 @@ func opSlt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byt
 	return nil, nil
 }
 
-func opSgt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSgt(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	if x.Sgt(y) {
 		y.SetOne()
@@ -126,7 +127,7 @@ func opSgt(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byt
 	return nil, nil
 }
 
-func opEq(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opEq(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	if x.Eq(y) {
 		y.SetOne()
@@ -136,7 +137,7 @@ func opEq(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte
 	return nil, nil
 }
 
-func opIszero(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opIszero(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x := scope.Stack.peek()
 	if x.IsZero() {
 		x.SetOne()
@@ -146,37 +147,37 @@ func opIszero(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 	return nil, nil
 }
 
-func opAnd(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opAnd(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.And(&x, y)
 	return nil, nil
 }
 
-func opOr(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opOr(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Or(&x, y)
 	return nil, nil
 }
 
-func opXor(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opXor(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y := scope.Stack.pop(), scope.Stack.peek()
 	y.Xor(&x, y)
 	return nil, nil
 }
 
-func opByte(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opByte(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	th, val := scope.Stack.pop(), scope.Stack.peek()
 	val.Byte(&th)
 	return nil, nil
 }
 
-func opAddmod(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opAddmod(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y, z := scope.Stack.pop(), scope.Stack.pop(), scope.Stack.peek()
 	z.AddMod(&x, &y, z)
 	return nil, nil
 }
 
-func opMulmod(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMulmod(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x, y, z := scope.Stack.pop(), scope.Stack.pop(), scope.Stack.peek()
 	z.MulMod(&x, &y, z)
 	return nil, nil
@@ -185,7 +186,7 @@ func opMulmod(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 // opSHL implements Shift Left
 // The SHL instruction (shift left) pops 2 values from the stack, first arg1 and then arg2,
 // and pushes on the stack arg2 shifted to the left by arg1 number of bits.
-func opSHL(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSHL(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	// Note, second operand is left in the stack; accumulate result into it, and no need to push it afterwards
 	shift, value := scope.Stack.pop(), scope.Stack.peek()
 	if shift.LtUint64(WordBits) {
@@ -199,7 +200,7 @@ func opSHL(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byt
 // opSHR implements Logical Shift Right
 // The SHR instruction (logical shift right) pops 2 values from the stack, first arg1 and then arg2,
 // and pushes on the stack arg2 shifted to the right by arg1 number of bits with zero fill.
-func opSHR(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSHR(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	// Note, second operand is left in the stack; accumulate result into it, and no need to push it afterwards
 	shift, value := scope.Stack.pop(), scope.Stack.peek()
 	if shift.LtUint64(WordBits) {
@@ -213,7 +214,7 @@ func opSHR(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byt
 // opSAR implements Arithmetic Shift Right
 // The SAR instruction (arithmetic shift right) pops 2 values from the stack, first arg1 and then arg2,
 // and pushes on the stack arg2 shifted to the right by arg1 number of bits with sign extension.
-func opSAR(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSAR(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	shift, value := scope.Stack.pop(), scope.Stack.peek()
 	if shift.GtUint64(WordBits) {
 		if value.Sign() >= 0 {
@@ -231,77 +232,74 @@ func opSAR(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byt
 
 // opCLZ implements the CLZ opcode (https://eips.ethereum.org/EIPS/eip-7939).
 // It counts the leading zero bits of the 512-bit VM word, so zero yields 512.
-func opCLZ(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCLZ(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x := scope.Stack.peek()
 	x.SetUint64(uint64(WordBits - x.BitLen()))
 	return nil, nil
 }
 
-func opKeccak256(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opKeccak256(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	offset, size := scope.Stack.pop(), scope.Stack.peek()
 	data := scope.Memory.GetPtr(int64(offset.Uint64()), int64(size.Uint64()))
 
-	if interpreter.hasher == nil {
-		interpreter.hasher = crypto.NewKeccakState()
+	if qrvm.hasher == nil {
+		qrvm.hasher = crypto.NewKeccakState()
 	} else {
-		interpreter.hasher.Reset()
+		qrvm.hasher.Reset()
 	}
-	interpreter.hasher.Write(data)
-	interpreter.hasher.Read(interpreter.hasherBuf[:])
+	qrvm.hasher.Write(data)
+	qrvm.hasher.Read(qrvm.hasherBuf[:])
 
-	qrvm := interpreter.qrvm
 	if qrvm.Config.EnablePreimageRecording {
-		qrvm.StateDB.AddPreimage(common.BytesToHash512(interpreter.hasherBuf[:]), data)
+		qrvm.StateDB.AddPreimage(common.BytesToHash512(qrvm.hasherBuf[:]), data)
 	}
-
-	size.SetBytes(interpreter.hasherBuf[:])
+	size.SetBytes(qrvm.hasherBuf[:])
 	return nil, nil
 }
 
 // opKeccak512 derives full-width hashes for mapping slots and other VM data.
-func opKeccak512(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opKeccak512(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	offset, size := scope.Stack.pop(), scope.Stack.peek()
 	data := scope.Memory.GetPtr(int64(offset.Uint64()), int64(size.Uint64()))
-	if interpreter.hasher512 == nil {
-		interpreter.hasher512 = crypto.NewKeccak512State()
+	if qrvm.hasher512 == nil {
+		qrvm.hasher512 = crypto.NewKeccak512State()
 	}
-	interpreter.hasherBuf512 = crypto.HashData512(interpreter.hasher512, data)
-	if interpreter.qrvm.Config.EnablePreimageRecording {
-		interpreter.qrvm.StateDB.AddPreimage(interpreter.hasherBuf512, data)
+	qrvm.hasherBuf512 = crypto.HashData512(qrvm.hasher512, data)
+	if qrvm.Config.EnablePreimageRecording {
+		qrvm.StateDB.AddPreimage(qrvm.hasherBuf512, data)
 	}
-	size.SetBytes(interpreter.hasherBuf512[:])
+	size.SetBytes(qrvm.hasherBuf512[:])
 	return nil, nil
 }
 
-func opAddress(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opAddress(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetBytes(scope.Contract.Address().Bytes()))
 	return nil, nil
 }
 
-func opBalance(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opBalance(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	slot := scope.Stack.peek()
 	address := stackToAddress(slot)
-	slot.SetFromBig(interpreter.qrvm.StateDB.GetBalance(address))
+	slot.Set(uint256ToStack(qrvm.StateDB.GetBalance(address)))
 	return nil, nil
 }
 
-func opOrigin(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	scope.Stack.push(new(uint512.Int).SetBytes(interpreter.qrvm.Origin.Bytes()))
+func opOrigin(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.push(new(uint512.Int).SetBytes(qrvm.Origin.Bytes()))
 	return nil, nil
 }
 
-func opCaller(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCaller(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetBytes(scope.Contract.Caller().Bytes()))
 	return nil, nil
 }
 
-func opCallValue(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	v, _ := uint512.FromBig(scope.Contract.value)
-	scope.Stack.push(v)
+func opCallValue(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.push(uint256ToStack(scope.Contract.value))
 	return nil, nil
 }
 
-func opCallDataLoad(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCallDataLoad(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	x := scope.Stack.peek()
 	if offset, overflow := x.Uint64WithOverflow(); !overflow {
 		data := getData(scope.Contract.Input, offset, WordBytes)
@@ -312,12 +310,12 @@ func opCallDataLoad(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContex
 	return nil, nil
 }
 
-func opCallDataSize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCallDataSize(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetUint64(uint64(len(scope.Contract.Input))))
 	return nil, nil
 }
 
-func opCallDataCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCallDataCopy(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	var (
 		memOffset  = scope.Stack.pop()
 		dataOffset = scope.Stack.pop()
@@ -335,12 +333,12 @@ func opCallDataCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContex
 	return nil, nil
 }
 
-func opReturnDataSize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	scope.Stack.push(new(uint512.Int).SetUint64(uint64(len(interpreter.returnData))))
+func opReturnDataSize(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.push(new(uint512.Int).SetUint64(uint64(len(qrvm.returnData))))
 	return nil, nil
 }
 
-func opReturnDataCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opReturnDataCopy(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	var (
 		memOffset  = scope.Stack.pop()
 		dataOffset = scope.Stack.pop()
@@ -355,25 +353,25 @@ func opReturnDataCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeCont
 	var end = dataOffset
 	end.Add(&dataOffset, &length)
 	end64, overflow := end.Uint64WithOverflow()
-	if overflow || uint64(len(interpreter.returnData)) < end64 {
+	if overflow || uint64(len(qrvm.returnData)) < end64 {
 		return nil, ErrReturnDataOutOfBounds
 	}
-	scope.Memory.Set(memOffset.Uint64(), length.Uint64(), interpreter.returnData[offset64:end64])
+	scope.Memory.Set(memOffset.Uint64(), length.Uint64(), qrvm.returnData[offset64:end64])
 	return nil, nil
 }
 
-func opExtCodeSize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opExtCodeSize(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	slot := scope.Stack.peek()
-	slot.SetUint64(uint64(interpreter.qrvm.StateDB.GetCodeSize(stackToAddress(slot))))
+	slot.SetUint64(uint64(qrvm.StateDB.GetCodeSize(stackToAddress(slot))))
 	return nil, nil
 }
 
-func opCodeSize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCodeSize(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetUint64(uint64(len(scope.Contract.Code))))
 	return nil, nil
 }
 
-func opCodeCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCodeCopy(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	var (
 		memOffset  = scope.Stack.pop()
 		codeOffset = scope.Stack.pop()
@@ -389,7 +387,7 @@ func opCodeCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) (
 	return nil, nil
 }
 
-func opExtCodeCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opExtCodeCopy(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	var (
 		stack      = scope.Stack
 		a          = stack.pop()
@@ -402,7 +400,7 @@ func opExtCodeCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext
 		uint64CodeOffset = math.MaxUint64
 	}
 	addr := stackToAddress(&a)
-	codeCopy := getData(interpreter.qrvm.StateDB.GetCode(addr), uint64CodeOffset, length.Uint64())
+	codeCopy := getData(qrvm.StateDB.GetCode(addr), uint64CodeOffset, length.Uint64())
 	scope.Memory.Set(memOffset.Uint64(), length.Uint64(), codeCopy)
 
 	return nil, nil
@@ -434,24 +432,24 @@ func opExtCodeCopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext
 //
 //  6. Caller tries to get the code hash for an account which is marked as deleted, this
 //     account should be regarded as a non-existent account and zero should be returned.
-func opExtCodeHash(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opExtCodeHash(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	slot := scope.Stack.peek()
 	address := stackToAddress(slot)
-	if interpreter.qrvm.StateDB.Empty(address) {
+	if qrvm.StateDB.Empty(address) {
 		slot.Clear()
 	} else {
-		slot.SetBytes(interpreter.qrvm.StateDB.GetCodeHash(address).Bytes())
+		slot.SetBytes(qrvm.StateDB.GetCodeHash(address).Bytes())
 	}
 	return nil, nil
 }
 
-func opGasprice(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	v, _ := uint512.FromBig(interpreter.qrvm.GasPrice)
+func opGasprice(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	v, _ := uint512.FromBig(qrvm.GasPrice)
 	scope.Stack.push(v)
 	return nil, nil
 }
 
-func opBlockhash(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opBlockhash(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	num := scope.Stack.peek()
 	num64, overflow := num.Uint64WithOverflow()
 	if overflow {
@@ -459,73 +457,73 @@ func opBlockhash(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) 
 		return nil, nil
 	}
 	var upper, lower uint64
-	upper = interpreter.qrvm.Context.BlockNumber.Uint64()
+	upper = qrvm.Context.BlockNumber.Uint64()
 	if upper < 257 {
 		lower = 0
 	} else {
 		lower = upper - 256
 	}
 	if num64 >= lower && num64 < upper {
-		num.SetBytes(interpreter.qrvm.Context.GetHash(num64).Bytes())
+		num.SetBytes(qrvm.Context.GetHash(num64).Bytes())
 	} else {
 		num.Clear()
 	}
 	return nil, nil
 }
 
-func opCoinbase(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	scope.Stack.push(new(uint512.Int).SetBytes(interpreter.qrvm.Context.Coinbase.Bytes()))
+func opCoinbase(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.push(new(uint512.Int).SetBytes(qrvm.Context.Coinbase.Bytes()))
 	return nil, nil
 }
 
-func opTimestamp(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	scope.Stack.push(new(uint512.Int).SetUint64(interpreter.qrvm.Context.Time))
+func opTimestamp(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.push(new(uint512.Int).SetUint64(qrvm.Context.Time))
 	return nil, nil
 }
 
-func opNumber(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	v, _ := uint512.FromBig(interpreter.qrvm.Context.BlockNumber)
+func opNumber(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	v, _ := uint512.FromBig(qrvm.Context.BlockNumber)
 	scope.Stack.push(v)
 	return nil, nil
 }
 
-func opRandom(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	v := new(uint512.Int).SetBytes(interpreter.qrvm.Context.Random.Bytes())
+func opRandom(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	v := new(uint512.Int).SetBytes(qrvm.Context.Random.Bytes())
 	scope.Stack.push(v)
 	return nil, nil
 }
 
-func opGasLimit(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	scope.Stack.push(new(uint512.Int).SetUint64(interpreter.qrvm.Context.GasLimit))
+func opGasLimit(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	scope.Stack.push(new(uint512.Int).SetUint64(qrvm.Context.GasLimit))
 	return nil, nil
 }
 
-func opPop(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opPop(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.pop()
 	return nil, nil
 }
 
-func opMload(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMload(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	v := scope.Stack.peek()
 	offset := int64(v.Uint64())
 	v.SetBytes(scope.Memory.GetPtr(offset, WordBytes))
 	return nil, nil
 }
 
-func opMstore(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMstore(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	mStart, val := scope.Stack.pop(), scope.Stack.pop()
 	scope.Memory.Set64(mStart.Uint64(), &val)
 	return nil, nil
 }
 
-func opMstore8(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMstore8(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	off, val := scope.Stack.pop(), scope.Stack.pop()
 	scope.Memory.store[off.Uint64()] = byte(val.Uint64())
 	return nil, nil
 }
 
 // opMcopy implements the MCOPY opcode (https://eips.ethereum.org/EIPS/eip-5656)
-func opMcopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMcopy(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	var (
 		dst    = scope.Stack.pop()
 		src    = scope.Stack.pop()
@@ -537,46 +535,46 @@ func opMcopy(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]b
 	return nil, nil
 }
 
-func opSload(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opSload(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	loc := scope.Stack.peek()
 	hash := common.StorageKey(loc.Bytes64())
-	val := interpreter.qrvm.StateDB.GetState(scope.Contract.Address(), hash)
+	val := qrvm.StateDB.GetState(scope.Contract.Address(), hash)
 	loc.SetBytes(val.Bytes())
 	return nil, nil
 }
 
-func opSstore(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	if interpreter.readOnly {
+func opSstore(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	if qrvm.readOnly {
 		return nil, ErrWriteProtection
 	}
 	loc := scope.Stack.pop()
 	val := scope.Stack.pop()
-	interpreter.qrvm.StateDB.SetState(scope.Contract.Address(), loc.Bytes64(), common.StorageValue64(val.Bytes64()))
+	qrvm.StateDB.SetState(scope.Contract.Address(), loc.Bytes64(), common.StorageValue64(val.Bytes64()))
 	return nil, nil
 }
 
 // opTload implements TLOAD opcode
-func opTload(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opTload(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	loc := scope.Stack.peek()
 	hash := common.StorageKey(loc.Bytes64())
-	val := interpreter.qrvm.StateDB.GetTransientState(scope.Contract.Address(), hash)
+	val := qrvm.StateDB.GetTransientState(scope.Contract.Address(), hash)
 	loc.SetBytes(val.Bytes())
 	return nil, nil
 }
 
 // opTstore implements TSTORE opcode
-func opTstore(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	if interpreter.readOnly {
+func opTstore(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	if qrvm.readOnly {
 		return nil, ErrWriteProtection
 	}
 	loc := scope.Stack.pop()
 	val := scope.Stack.pop()
-	interpreter.qrvm.StateDB.SetTransientState(scope.Contract.Address(), loc.Bytes64(), common.StorageValue64(val.Bytes64()))
+	qrvm.StateDB.SetTransientState(scope.Contract.Address(), loc.Bytes64(), common.StorageValue64(val.Bytes64()))
 	return nil, nil
 }
 
-func opJump(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	if interpreter.qrvm.abort.Load() {
+func opJump(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	if qrvm.abort.Load() {
 		return nil, errStopToken
 	}
 	pos := scope.Stack.pop()
@@ -587,8 +585,8 @@ func opJump(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]by
 	return nil, nil
 }
 
-func opJumpi(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	if interpreter.qrvm.abort.Load() {
+func opJumpi(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	if qrvm.abort.Load() {
 		return nil, errStopToken
 	}
 	pos, cond := scope.Stack.pop(), scope.Stack.pop()
@@ -601,27 +599,27 @@ func opJumpi(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]b
 	return nil, nil
 }
 
-func opJumpdest(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opJumpdest(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	return nil, nil
 }
 
-func opPc(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opPc(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetUint64(*pc))
 	return nil, nil
 }
 
-func opMsize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opMsize(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetUint64(uint64(scope.Memory.Len())))
 	return nil, nil
 }
 
-func opGas(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opGas(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	scope.Stack.push(new(uint512.Int).SetUint64(scope.Contract.Gas))
 	return nil, nil
 }
 
-func opCreate(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	if interpreter.readOnly {
+func opCreate(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	if qrvm.readOnly {
 		return nil, ErrWriteProtection
 	}
 	var (
@@ -634,14 +632,18 @@ func opCreate(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 	// reuse size int for stackvalue
 	stackvalue := size
 
-	scope.Contract.UseGas(gas)
-	//TODO: use uint256.Int instead of converting with toBig()
-	var bigVal = big0
-	if !value.IsZero() {
-		bigVal = value.ToBig()
-	}
+	scope.Contract.UseGas(gas, qrvm.Config.Tracer, tracing.GasChangeCallContractCreation)
 
-	res, addr, returnGas, suberr := interpreter.qrvm.Create(scope.Contract, input, gas, bigVal)
+	var (
+		res       []byte
+		addr      common.Address
+		returnGas = gas
+		suberr    = ErrInsufficientBalance
+	)
+	// A value wider than 256 bits exceeds any balance.
+	if v, ok := stackToUint256(&value); ok {
+		res, addr, returnGas, suberr = qrvm.Create(scope.Contract.Address(), input, gas, v)
+	}
 	// Push item on the stack based on the returned error.
 	if suberr != nil {
 		stackvalue.Clear()
@@ -649,18 +651,19 @@ func opCreate(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]
 		stackvalue.SetBytes(addr.Bytes())
 	}
 	scope.Stack.push(&stackvalue)
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	if suberr == ErrExecutionReverted {
-		interpreter.returnData = res // set REVERT data to return data buffer
+		qrvm.returnData = res // set REVERT data to return data buffer
 		return res, nil
 	}
-	interpreter.returnData = nil // clear dirty return data buffer
+	qrvm.returnData = nil // clear dirty return data buffer
 	return nil, nil
 }
 
-func opCreate2(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	if interpreter.readOnly {
+func opCreate2(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	if qrvm.readOnly {
 		return nil, ErrWriteProtection
 	}
 	var (
@@ -672,16 +675,21 @@ func opCreate2(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([
 	)
 	// Apply EIP150
 	gas -= gas / 64
-	scope.Contract.UseGas(gas)
+	scope.Contract.UseGas(gas, qrvm.Config.Tracer, tracing.GasChangeCallContractCreation2)
 	// reuse size int for stackvalue
 	stackvalue := size
-	//TODO: use uint256.Int instead of converting with toBig()
-	bigEndowment := big0
-	if !endowment.IsZero() {
-		bigEndowment = endowment.ToBig()
+
+	var (
+		res       []byte
+		addr      common.Address
+		returnGas = gas
+		suberr    = ErrInsufficientBalance
+	)
+	// A value wider than 256 bits exceeds any balance.
+	if v, ok := stackToUint256(&endowment); ok {
+		res, addr, returnGas, suberr = qrvm.Create2(scope.Contract.Address(), input, gas,
+			v, &salt)
 	}
-	res, addr, returnGas, suberr := interpreter.qrvm.Create2(scope.Contract, input, gas,
-		bigEndowment, &salt)
 	// Push item on the stack based on the returned error.
 	if suberr != nil {
 		stackvalue.Clear()
@@ -689,41 +697,44 @@ func opCreate2(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([
 		stackvalue.SetBytes(addr.Bytes())
 	}
 	scope.Stack.push(&stackvalue)
-	scope.Contract.Gas += returnGas
+
+	scope.Contract.RefundGas(returnGas, qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
 
 	if suberr == ErrExecutionReverted {
-		interpreter.returnData = res // set REVERT data to return data buffer
+		qrvm.returnData = res // set REVERT data to return data buffer
 		return res, nil
 	}
-	interpreter.returnData = nil // clear dirty return data buffer
+	qrvm.returnData = nil // clear dirty return data buffer
 	return nil, nil
 }
 
-func opCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opCall(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	stack := scope.Stack
-	// Pop gas. The actual gas in interpreter.qrvm.callGasTemp.
+	// Pop gas. The actual gas in qrvm.callGasTemp.
 	// We can use this as a temporary value
 	temp := stack.pop()
-	gas := interpreter.qrvm.callGasTemp
+	gas := qrvm.callGasTemp
 	// Pop other call parameters.
 	addr, value, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := stackToAddress(&addr)
 	// Get the arguments from the memory.
 	args := scope.Memory.GetPtr(int64(inOffset.Uint64()), int64(inSize.Uint64()))
 
-	if interpreter.readOnly && !value.IsZero() {
+	if qrvm.readOnly && !value.IsZero() {
 		return nil, ErrWriteProtection
 	}
-	var bigVal = big0
-	//TODO: use uint256.Int instead of converting with toBig()
-	// By using big0 here, we save an alloc for the most common case (non-ether-transferring contract calls),
-	// but it would make more sense to extend the usage of uint256.Int
 	if !value.IsZero() {
 		gas += params.CallStipend
-		bigVal = value.ToBig()
 	}
-
-	ret, returnGas, err := interpreter.qrvm.Call(scope.Contract, toAddr, args, gas, bigVal)
+	var (
+		ret       []byte
+		returnGas = gas
+		err       = ErrInsufficientBalance
+	)
+	// A value wider than 256 bits exceeds any balance.
+	if v, ok := stackToUint256(&value); ok {
+		ret, returnGas, err = qrvm.Call(scope.Contract.Address(), toAddr, args, gas, v)
+	}
 
 	if err != nil {
 		temp.Clear()
@@ -734,25 +745,26 @@ func opCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]by
 	if err == nil || err == ErrExecutionReverted {
 		scope.Memory.Set(retOffset.Uint64(), retSize.Uint64(), ret)
 	}
-	scope.Contract.Gas += returnGas
 
-	interpreter.returnData = ret
+	scope.Contract.RefundGas(returnGas, qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
+
+	qrvm.returnData = ret
 	return ret, nil
 }
 
-func opDelegateCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opDelegateCall(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	stack := scope.Stack
-	// Pop gas. The actual gas is in interpreter.qrvm.callGasTemp.
+	// Pop gas. The actual gas is in qrvm.callGasTemp.
 	// We use it as a temporary value
 	temp := stack.pop()
-	gas := interpreter.qrvm.callGasTemp
+	gas := qrvm.callGasTemp
 	// Pop other call parameters.
 	addr, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := stackToAddress(&addr)
 	// Get arguments from the memory.
 	args := scope.Memory.GetPtr(int64(inOffset.Uint64()), int64(inSize.Uint64()))
 
-	ret, returnGas, err := interpreter.qrvm.DelegateCall(scope.Contract, toAddr, args, gas)
+	ret, returnGas, err := qrvm.DelegateCall(scope.Contract.Caller(), scope.Contract.Address(), toAddr, args, gas, scope.Contract.value)
 	if err != nil {
 		temp.Clear()
 	} else {
@@ -762,25 +774,26 @@ func opDelegateCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContex
 	if err == nil || err == ErrExecutionReverted {
 		scope.Memory.Set(retOffset.Uint64(), retSize.Uint64(), ret)
 	}
-	scope.Contract.Gas += returnGas
 
-	interpreter.returnData = ret
+	scope.Contract.RefundGas(returnGas, qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
+
+	qrvm.returnData = ret
 	return ret, nil
 }
 
-func opStaticCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	// Pop gas. The actual gas is in interpreter.qrvm.callGasTemp.
+func opStaticCall(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+	// Pop gas. The actual gas is in qrvm.callGasTemp.
 	stack := scope.Stack
 	// We use it as a temporary value
 	temp := stack.pop()
-	gas := interpreter.qrvm.callGasTemp
+	gas := qrvm.callGasTemp
 	// Pop other call parameters.
 	addr, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := stackToAddress(&addr)
 	// Get arguments from the memory.
 	args := scope.Memory.GetPtr(int64(inOffset.Uint64()), int64(inSize.Uint64()))
 
-	ret, returnGas, err := interpreter.qrvm.StaticCall(scope.Contract, toAddr, args, gas)
+	ret, returnGas, err := qrvm.StaticCall(scope.Contract.Address(), toAddr, args, gas)
 	if err != nil {
 		temp.Clear()
 	} else {
@@ -790,32 +803,33 @@ func opStaticCall(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext)
 	if err == nil || err == ErrExecutionReverted {
 		scope.Memory.Set(retOffset.Uint64(), retSize.Uint64(), ret)
 	}
-	scope.Contract.Gas += returnGas
 
-	interpreter.returnData = ret
+	scope.Contract.RefundGas(returnGas, qrvm.Config.Tracer, tracing.GasChangeCallLeftOverRefunded)
+
+	qrvm.returnData = ret
 	return ret, nil
 }
 
-func opReturn(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opReturn(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	offset, size := scope.Stack.pop(), scope.Stack.pop()
 	ret := scope.Memory.GetCopy(int64(offset.Uint64()), int64(size.Uint64()))
 
 	return ret, errStopToken
 }
 
-func opRevert(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opRevert(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	offset, size := scope.Stack.pop(), scope.Stack.pop()
 	ret := scope.Memory.GetCopy(int64(offset.Uint64()), int64(size.Uint64()))
 
-	interpreter.returnData = ret
+	qrvm.returnData = ret
 	return ret, ErrExecutionReverted
 }
 
-func opUndefined(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opUndefined(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	return nil, &ErrInvalidOpCode{opcode: OpCode(scope.Contract.Code[*pc])}
 }
 
-func opStop(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opStop(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	return nil, errStopToken
 }
 
@@ -823,8 +837,8 @@ func opStop(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]by
 
 // make log instruction function
 func makeLog(size int) executionFunc {
-	return func(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-		if interpreter.readOnly {
+	return func(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
+		if qrvm.readOnly {
 			return nil, ErrWriteProtection
 		}
 		topics := make([]common.LogTopic, size)
@@ -836,13 +850,13 @@ func makeLog(size int) executionFunc {
 		}
 
 		d := scope.Memory.GetCopy(int64(mStart.Uint64()), int64(mSize.Uint64()))
-		interpreter.qrvm.StateDB.AddLog(&types.Log{
+		qrvm.StateDB.AddLog(&types.Log{
 			Address: scope.Contract.Address(),
 			Topics:  topics,
 			Data:    d,
 			// This is a non-consensus field, but assigned here because
 			// core/state doesn't know the current block number.
-			BlockNumber: interpreter.qrvm.Context.BlockNumber.Uint64(),
+			BlockNumber: qrvm.Context.BlockNumber.Uint64(),
 		})
 
 		return nil, nil
@@ -850,7 +864,7 @@ func makeLog(size int) executionFunc {
 }
 
 // opPush1 is a specialized version of pushN
-func opPush1(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+func opPush1(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 	var (
 		codeLen = uint64(len(scope.Contract.Code))
 		integer = new(uint512.Int)
@@ -866,7 +880,7 @@ func opPush1(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]b
 
 // make push instruction function
 func makePush(size uint64, pushByteSize int) executionFunc {
-	return func(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+	return func(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 		var (
 			codeLen = len(scope.Contract.Code)
 			start   = min(codeLen, int(*pc+1))
@@ -885,7 +899,7 @@ func makePush(size uint64, pushByteSize int) executionFunc {
 
 // make dup instruction function
 func makeDup(size int) executionFunc {
-	return func(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+	return func(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 		scope.Stack.dup(size)
 		return nil, nil
 	}
@@ -895,7 +909,7 @@ func makeDup(size int) executionFunc {
 func makeSwap(size int64) executionFunc {
 	// switch n + 1 otherwise n would be swapped with n
 	size++
-	return func(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
+	return func(pc *uint64, qrvm *QRVM, scope *ScopeContext) ([]byte, error) {
 		scope.Stack.swap(int(size))
 		return nil, nil
 	}
