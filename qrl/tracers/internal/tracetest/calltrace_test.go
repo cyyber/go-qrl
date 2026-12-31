@@ -18,6 +18,7 @@ package tracetest
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -30,8 +31,10 @@ import (
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/tracers"
 	"github.com/theQRL/go-qrl/rlp"
@@ -117,12 +120,7 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 			}
 			// Configure a blockchain with the given prestate
 			var (
-				signer    = types.NewZondSigner(test.Genesis.Config.ChainID)
-				origin, _ = signer.Sender(tx)
-				txContext = vm.TxContext{
-					Origin:   origin,
-					GasPrice: tx.GasPrice(),
-				}
+				signer  = types.NewZondSigner(test.Genesis.Config.ChainID)
 				context = vm.BlockContext{
 					CanTransfer: core.CanTransfer,
 					Transfer:    core.Transfer,
@@ -132,23 +130,29 @@ func testCallTracer(tracerName string, dirPath string, t *testing.T) {
 					GasLimit:    uint64(test.Context.GasLimit),
 					BaseFee:     test.Genesis.BaseFee,
 				}
-				triedb, _, statedb = tests.MakePreState(rawdb.NewMemoryDatabase(), test.Genesis.Alloc, false, rawdb.HashScheme)
+				triedb, _, st = tests.MakePreState(rawdb.NewMemoryDatabase(), test.Genesis.Alloc, false, rawdb.HashScheme)
 			)
 			triedb.Close()
 
-			tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), test.TracerConfig)
+			tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), test.TracerConfig, test.Genesis.Config)
 			if err != nil {
 				t.Fatalf("failed to create call tracer: %v", err)
 			}
-			qrvm := vm.NewQRVM(context, txContext, statedb, test.Genesis.Config, vm.Config{Tracer: tracer})
+			logState := vm.StateDB(st)
+			if tracer.Hooks != nil {
+				logState = state.NewHookedState(st, tracer.Hooks)
+			}
+			qrvm := vm.NewQRVM(context, logState, test.Genesis.Config, vm.Config{Tracer: tracer.Hooks})
 			msg, err := core.TransactionToMessage(tx, signer, nil)
 			if err != nil {
 				t.Fatalf("failed to prepare transaction for tracing: %v", err)
 			}
+			tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
 			vmRet, err := core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
 			if err != nil {
 				t.Fatalf("failed to execute transaction: %v", err)
 			}
+			tracer.OnTxEnd(&types.Receipt{GasUsed: vmRet.UsedGas}, nil)
 			// Retrieve the trace result and compare against the expected.
 			res, err := tracer.GetResult()
 			if err != nil {
@@ -210,11 +214,6 @@ func benchTracer(tracerName string, test *callTracerTest, b *testing.B) {
 	if err != nil {
 		b.Fatalf("failed to prepare transaction for tracing: %v", err)
 	}
-	origin, _ := signer.Sender(tx)
-	txContext := vm.TxContext{
-		Origin:   origin,
-		GasPrice: tx.GasPrice(),
-	}
 	context := vm.BlockContext{
 		CanTransfer: core.CanTransfer,
 		Transfer:    core.Transfer,
@@ -228,16 +227,24 @@ func benchTracer(tracerName string, test *callTracerTest, b *testing.B) {
 
 	b.ReportAllocs()
 
+	qrvm := vm.NewQRVM(context, statedb, test.Genesis.Config, vm.Config{})
+
 	for b.Loop() {
-		tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), nil)
+		snap := statedb.Snapshot()
+		tracer, err := tracers.DefaultDirectory.New(tracerName, new(tracers.Context), nil, test.Genesis.Config)
 		if err != nil {
 			b.Fatalf("failed to create call tracer: %v", err)
 		}
-		qrvm := vm.NewQRVM(context, txContext, statedb, test.Genesis.Config, vm.Config{Tracer: tracer})
-		snap := statedb.Snapshot()
-		st := core.NewStateTransition(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
-		if _, err = st.TransitionDb(); err != nil {
+		qrvm.Config.Tracer = tracer.Hooks
+		if tracer.OnTxStart != nil {
+			tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
+		}
+		_, err = core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
+		if err != nil {
 			b.Fatalf("failed to execute transaction: %v", err)
+		}
+		if tracer.OnTxEnd != nil {
+			tracer.OnTxEnd(&types.Receipt{GasUsed: tx.Gas()}, nil)
 		}
 		if _, err = tracer.GetResult(); err != nil {
 			b.Fatal(err)
@@ -248,13 +255,13 @@ func benchTracer(tracerName string, test *callTracerTest, b *testing.B) {
 
 func TestInternals(t *testing.T) {
 	var (
+		config    = params.MainnetChainConfig
 		to        = common.BytesToAddress(common.FromHex("deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000"))
-		origin    = common.BytesToAddress(common.FromHex("feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000"))
-		txContext = vm.TxContext{
-			Origin:   origin,
-			GasPrice: big.NewInt(1),
-		}
-		context = vm.BlockContext{
+		wallet    = testutil.LoadAccount(t, "alice").Wallet(t)
+		origin    = common.Address(wallet.GetAddress())
+		originHex = origin.Hex()
+		signer    = types.NewZondSigner(config.ChainID)
+		context   = vm.BlockContext{
 			CanTransfer: core.CanTransfer,
 			Transfer:    core.Transfer,
 			Coinbase:    common.Address{},
@@ -264,8 +271,8 @@ func TestInternals(t *testing.T) {
 			BaseFee:     new(big.Int),
 		}
 	)
-	mkTracer := func(name string, cfg json.RawMessage) tracers.Tracer {
-		tr, err := tracers.DefaultDirectory.New(name, nil, cfg)
+	mkTracer := func(name string, cfg json.RawMessage) *tracers.Tracer {
+		tr, err := tracers.DefaultDirectory.New(name, nil, cfg, config)
 		if err != nil {
 			t.Fatalf("failed to create call tracer: %v", err)
 		}
@@ -275,7 +282,7 @@ func TestInternals(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		code   []byte
-		tracer tracers.Tracer
+		tracer *tracers.Tracer
 		want   string
 	}{
 		{
@@ -289,13 +296,13 @@ func TestInternals(t *testing.T) {
 				byte(vm.CALL),
 			},
 			tracer: mkTracer("callTracer", nil),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x5c44","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","calls":[{"from":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","gas":"0xd8cc","gasUsed":"0x0","to":"Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff","input":"0x","value":"0x0","type":"CALL"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x5c44","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","calls":[{"from":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","gas":"0xd8cc","gasUsed":"0x0","to":"Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff","input":"0x","value":"0x0","type":"CALL"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			name:   "Stack depletion in LOG0",
 			code:   []byte{byte(vm.LOG3)},
 			tracer: mkTracer("callTracer", json.RawMessage(`{ "withLog": true }`)),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x13880","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","error":"stack underflow (0 \u003c=\u003e 5)","value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x13880","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","error":"stack underflow (0 \u003c=\u003e 5)","value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			name: "Mem expansion in LOG0",
@@ -308,7 +315,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.LOG0),
 			},
 			tracer: mkTracer("callTracer", json.RawMessage(`{ "withLog": true }`)),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x5b92","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":[],"data":"0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x5b92","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":[],"data":"0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// Leads to OOM on the prestate tracer
@@ -327,7 +334,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.LOG0),
 			},
 			tracer: mkTracer("prestateTracer", nil),
-			want:   `{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x6001600052600164ffffffffff60016000f560ff6000c0"},"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000":{"balance":"0x1c6bf52647880"}}`,
+			want:   fmt.Sprintf(`{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x6001600052600164ffffffffff60016000f560ff6000c0"},"%s":{"balance":"0x1c6bf52634000"}}`, originHex),
 		},
 		{
 			// CREATE2 which requires padding memory by prestate tracer
@@ -346,7 +353,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.LOG0),
 			},
 			tracer: mkTracer("prestateTracer", nil),
-			want:   `{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x6001600052600160ff60016000f560ff6000c0"},"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000":{"balance":"0x1c6bf52647880"},"Qb1691cbae604d10a39474f56ee114a7da4825265db45f383ad5104109ec364325a8119b5c7d5e65ce493d17f7e7717d262d7c74b3d7c47f69cf971eccb279760":{"balance":"0x0"}}`,
+			want:   fmt.Sprintf(`{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x6001600052600160ff60016000f560ff6000c0"},"%s":{"balance":"0x1c6bf52634000"}}`, originHex),
 		},
 		{
 			// callTracer: contract reverts with an Error(string) payload; the
@@ -375,7 +382,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.REVERT),
 			},
 			tracer: mkTracer("callTracer", nil),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x524a","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","output":"0x2b24bd4200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000046e6f7065000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","error":"execution reverted","revertReason":"nope","value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x524a","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","output":"0x2b24bd4200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000046e6f7065000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","error":"execution reverted","revertReason":"nope","value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// flatCallTracer: a top-level CALL to a STOP contract produces a
@@ -384,7 +391,7 @@ func TestInternals(t *testing.T) {
 			name:   "FlatCallTracer - top-level CALL",
 			code:   []byte{byte(vm.STOP)},
 			tracer: mkTracer("flatCallTracer", nil),
-			want:   `[{"action":{"callType":"call","from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","input":"0x","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","value":"0x0"},"blockHash":null,"blockNumber":0,"result":{"gasUsed":"0x5208","output":"0x"},"subtraces":0,"traceAddress":[],"transactionHash":null,"transactionPosition":0,"type":"call"}]`,
+			want:   fmt.Sprintf(`[{"action":{"callType":"call","from":"%s","gas":"0x13880","input":"0x","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","value":"0x0"},"blockHash":null,"blockNumber":0,"result":{"gasUsed":"0x5208","output":"0x"},"subtraces":0,"traceAddress":[],"transactionHash":null,"transactionPosition":0,"type":"call"}]`, originHex),
 		},
 		{
 			// prestateTracer diffMode: SSTORE into a fresh slot produces a
@@ -399,7 +406,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.SSTORE),
 			},
 			tracer: mkTracer("prestateTracer", json.RawMessage(`{"diffMode":true}`)),
-			want:   `{"post":{"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"storage":{"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001":"0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a"}},"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000":{"balance":"0x1c6bf52634000","nonce":1}},"pre":{"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x602a600155"},"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000":{"balance":"0x1c6bf52647880"}}}`,
+			want:   fmt.Sprintf(`{"post":{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0xa862"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"storage":{"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001":"0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a"}},"%s":{"balance":"0x1c6bf5262979e","nonce":1}},"pre":{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x602a600155"},"%s":{"balance":"0x1c6bf52634000"}}}`, originHex, originHex),
 		},
 		{
 			// callTracer: a CALL that reverts without any output. The tracer
@@ -412,7 +419,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.REVERT),
 			},
 			tracer: mkTracer("callTracer", nil),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x520e","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","error":"execution reverted","value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x520e","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","error":"execution reverted","value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// 4byteTracer: the tracer key is `selector-<callData-len>` and
@@ -439,7 +446,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.STATICCALL),
 			},
 			tracer: mkTracer("callTracer", nil),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x5c41","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","calls":[{"from":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","gas":"0xd8cf","gasUsed":"0x0","to":"Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bb","input":"0x","type":"STATICCALL"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x5c41","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","calls":[{"from":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","gas":"0xd8cf","gasUsed":"0x0","to":"Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bb","input":"0x","type":"STATICCALL"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// prestateTracer non-diff: a CALL to a code-bearing contract
@@ -448,7 +455,7 @@ func TestInternals(t *testing.T) {
 			name:   "Prestate-tracer - code capture on STOP",
 			code:   []byte{byte(vm.STOP)},
 			tracer: mkTracer("prestateTracer", nil),
-			want:   `{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x00"},"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000":{"balance":"0x1c6bf52647880"}}`,
+			want:   fmt.Sprintf(`{"Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000":{"balance":"0x0"},"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000":{"balance":"0x0","code":"0x00"},"%s":{"balance":"0x1c6bf52634000"}}`, originHex),
 		},
 		{
 			// callTracer: a DELEGATECALL forwards the outer context to the
@@ -466,7 +473,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.DELEGATECALL),
 			},
 			tracer: mkTracer("callTracer", nil),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x5c41","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","calls":[{"from":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","gas":"0xd8cf","gasUsed":"0x0","to":"Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000cc","input":"0x","value":"0x0","type":"DELEGATECALL"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x5c41","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","calls":[{"from":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","gas":"0xd8cf","gasUsed":"0x0","to":"Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000cc","input":"0x","value":"0x0","type":"DELEGATECALL"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// flatCallTracer + INVALID: hitting the INVALID opcode surfaces
@@ -475,7 +482,7 @@ func TestInternals(t *testing.T) {
 			name:   "FlatCallTracer - invalid opcode error",
 			code:   []byte{byte(vm.INVALID)},
 			tracer: mkTracer("flatCallTracer", nil),
-			want:   `[{"action":{"callType":"call","from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","input":"0x","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","value":"0x0"},"blockHash":null,"blockNumber":0,"error":"invalid opcode: INVALID","subtraces":0,"traceAddress":[],"transactionHash":null,"transactionPosition":0,"type":"call"}]`,
+			want:   fmt.Sprintf(`[{"action":{"callType":"call","from":"%s","gas":"0x13880","input":"0x","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","value":"0x0"},"blockHash":null,"blockNumber":0,"error":"invalid opcode: INVALID","subtraces":0,"traceAddress":[],"transactionHash":null,"transactionPosition":0,"type":"call"}]`, originHex),
 		},
 		{
 			// callTracer withLog: a LOG1 with a single topic should appear in
@@ -489,7 +496,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.LOG1),
 			},
 			tracer: mkTracer("callTracer", json.RawMessage(`{"withLog":true}`)),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x54ff","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":["0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000042"],"data":"0x"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x54ff","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":["0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000042"],"data":"0x"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			name: "CallTracer onlyTopCall withLog - LOG1",
@@ -500,7 +507,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.LOG1),
 			},
 			tracer: mkTracer("callTracer", json.RawMessage(`{"onlyTopCall":true,"withLog":true}`)),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x54ff","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":["0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000042"],"data":"0x"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x54ff","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":["0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000042"],"data":"0x"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// 4byteTracer with inner CALL: the outer call has empty calldata
@@ -542,7 +549,7 @@ func TestInternals(t *testing.T) {
 				byte(vm.LOG2),
 			},
 			tracer: mkTracer("callTracer", json.RawMessage(`{"withLog":true}`)),
-			want:   `{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x5885","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":["0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bb","0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000cc"],"data":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012345678"}],"value":"0x0","type":"CALL"}`,
+			want:   fmt.Sprintf(`{"from":"%s","gas":"0x13880","gasUsed":"0x5885","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","logs":[{"address":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","topics":["0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bb","0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000cc"],"data":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012345678"}],"value":"0x0","type":"CALL"}`, originHex),
 		},
 		{
 			// muxTracer: fan-out wrapper running multiple tracers at once.
@@ -551,35 +558,48 @@ func TestInternals(t *testing.T) {
 			name:   "MuxTracer - callTracer + 4byteTracer",
 			code:   []byte{byte(vm.STOP)},
 			tracer: mkTracer("muxTracer", json.RawMessage(`{"callTracer":null,"4byteTracer":null}`)),
-			want:   `{"4byteTracer":{},"callTracer":{"from":"Q00000000000000000000000000000000feed000000000000000000000000000000000000feed0000000000000000000000000000000000000000000000000000","gas":"0x13880","gasUsed":"0x5208","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","value":"0x0","type":"CALL"}}`,
+			want:   fmt.Sprintf(`{"4byteTracer":{},"callTracer":{"from":"%s","gas":"0x13880","gasUsed":"0x5208","to":"Q00000000000000000000000000000000deadbeef00000000000000000000000000000000deadbeef000000000000000000000000000000000000000000000000","input":"0x","value":"0x0","type":"CALL"}}`, originHex),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			triedb, _, statedb := tests.MakePreState(rawdb.NewMemoryDatabase(),
-				core.GenesisAlloc{
-					to: core.GenesisAccount{
+			triedb, _, st := tests.MakePreState(rawdb.NewMemoryDatabase(),
+				types.GenesisAlloc{
+					to: types.Account{
 						Code: tc.code,
 					},
-					origin: core.GenesisAccount{
+					origin: types.Account{
 						Balance: big.NewInt(500000000000000),
 					},
 				}, false, rawdb.HashScheme)
 			defer triedb.Close()
 
-			qrvm := vm.NewQRVM(context, txContext, statedb, params.MainnetChainConfig, vm.Config{Tracer: tc.tracer})
-			msg := &core.Message{
-				To:                &to,
-				From:              origin,
-				Value:             big.NewInt(0),
-				GasLimit:          80000,
-				GasPrice:          big.NewInt(0),
-				GasFeeCap:         big.NewInt(0),
-				GasTipCap:         big.NewInt(0),
-				SkipAccountChecks: false,
+			logState := vm.StateDB(st)
+			if hooks := tc.tracer.Hooks; hooks != nil {
+				logState = state.NewHookedState(st, hooks)
 			}
-			st := core.NewStateTransition(qrvm, msg, new(core.GasPool).AddGas(msg.GasLimit))
-			if _, err := st.TransitionDb(); err != nil {
+
+			tx, err := types.SignNewTx(wallet, signer, &types.DynamicFeeTx{
+				To:        &to,
+				Value:     big.NewInt(0),
+				Gas:       80000,
+				GasFeeCap: big.NewInt(1),
+				GasTipCap: big.NewInt(1),
+			})
+			if err != nil {
+				t.Fatalf("test %v: failed to sign transaction: %v", tc.name, err)
+			}
+			qrvm := vm.NewQRVM(context, logState, config, vm.Config{Tracer: tc.tracer.Hooks})
+			msg, err := core.TransactionToMessage(tx, signer, big.NewInt(0))
+			if err != nil {
+				t.Fatalf("test %v: failed to create message: %v", tc.name, err)
+			}
+			tc.tracer.OnTxStart(qrvm.GetVMContext(), tx, msg.From)
+			vmRet, err := core.ApplyMessage(qrvm, msg, new(core.GasPool).AddGas(tx.Gas()))
+			if err != nil {
 				t.Fatalf("test %v: failed to execute transaction: %v", tc.name, err)
+			}
+			if tc.tracer.OnTxEnd != nil {
+				tc.tracer.OnTxEnd(&types.Receipt{GasUsed: vmRet.UsedGas}, nil)
 			}
 			// Retrieve the trace result and compare against the expected
 			res, err := tc.tracer.GetResult()
