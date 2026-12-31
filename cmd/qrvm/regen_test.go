@@ -7,14 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/reexec"
 	"github.com/theQRL/go-qrl/rlp"
 )
@@ -71,37 +72,22 @@ var signedTxsFixtures = []struct {
 //
 // The inputs that are derived from nothing in the testdata stay as they are:
 // the alloc, env, header and withdrawals files, the transactions with seeds,
-// and the signed transactions of testdata/17, 20 and 27, which have no
+// and the signed transactions of testdata/17, 20, 27 and 30, which have no
 // unsigned form here.
 func TestRegenerateT8nFixtures(t *testing.T) {
 	if os.Getenv("WRITE_FIXTURES") == "" {
 		t.Skip("set WRITE_FIXTURES=1 to regenerate t8n fixtures")
 	}
 	// The signed transactions come first: expected outputs are derived from
-	// them. t8n signs the transactions and writes all of them as the body,
-	// also the ones it rejects, so the alloc and env it runs with only have to
-	// be valid. Those of testdata/13 serve for every file.
+	// them. The body that t8n writes doesn't serve for this, as it leaves out
+	// the transactions that t8n rejects.
 	for _, fixture := range signedTxsFixtures {
-		dir := t.TempDir()
-		runQrvm(t, "t8n",
-			"--input.alloc", "./testdata/13/alloc.json",
-			"--input.env", "./testdata/13/env.json",
-			"--input.txs", fixture.unsigned,
-			"--state.fork", "Zond",
-			"--output.basedir", dir,
-			"--output.alloc", "",
-			"--output.result", "",
-			"--output.body", "signed_txs.rlp",
-		)
-		body, err := os.ReadFile(filepath.Join(dir, "signed_txs.rlp"))
-		if err != nil {
-			t.Fatalf("%v: could not read the signed transactions: %v", fixture.unsigned, err)
-		}
+		txs := signTxs(t, fixture.unsigned)
 		for _, file := range fixture.signed {
 			if strings.HasSuffix(file, ".rlp") {
-				writeFixture(t, file, body)
+				writeFixture(t, file, signedTxsRLP(t, txs))
 			} else {
-				writeFixture(t, file, signedTxsJSON(t, body))
+				writeFixture(t, file, signedTxsJSON(t, txs))
 			}
 		}
 	}
@@ -149,19 +135,63 @@ func runQrvm(t *testing.T, args ...string) []byte {
 	return out
 }
 
-// signedTxsJSON returns the transactions of a body that t8n wrote, in the JSON
-// form that t8n reads. It adds the sender to each transaction. t8n ignores it,
-// a tool that does not derive the sender from the public key needs it.
-func signedTxsJSON(t *testing.T, body []byte) []byte {
+// signTxs signs the transactions of a file with seeds, as t8n does in the tests.
+func signTxs(t *testing.T, file string) types.Transactions {
 	t.Helper()
-	var list hexutil.Bytes
-	if err := json.Unmarshal(body, &list); err != nil {
-		t.Fatalf("could not read the signed transactions: %v", err)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("could not read the transactions: %v", err)
 	}
-	var txs types.Transactions
-	if err := rlp.DecodeBytes(list, &txs); err != nil {
-		t.Fatalf("could not decode the signed transactions: %v", err)
+	var list []json.RawMessage
+	if err := json.Unmarshal(data, &list); err != nil {
+		t.Fatalf("%v: %v", file, err)
 	}
+	var (
+		signer = types.NewZondSigner(big.NewInt(1)) // the default chain ID of t8n
+		txs    = make(types.Transactions, len(list))
+	)
+	for i, enc := range list {
+		var key struct {
+			Seed string `json:"seed"`
+		}
+		if err := json.Unmarshal(enc, &key); err != nil {
+			t.Fatalf("%v: transaction %d: %v", file, i, err)
+		}
+		w, err := wallet.RestoreFromSeedHex(key.Seed)
+		if err != nil {
+			t.Fatalf("%v: transaction %d: %v", file, i, err)
+		}
+		tx := new(types.Transaction)
+		if err := json.Unmarshal(enc, tx); err != nil {
+			t.Fatalf("%v: transaction %d: %v", file, i, err)
+		}
+		if txs[i], err = signTxDeterministic(tx, signer, w); err != nil {
+			t.Fatalf("%v: transaction %d: %v", file, i, err)
+		}
+	}
+	return txs
+}
+
+// signedTxsRLP returns the transactions as an RLP list, in the form of the body
+// that t8n writes.
+func signedTxsRLP(t *testing.T, txs types.Transactions) []byte {
+	t.Helper()
+	list, err := rlp.EncodeToBytes(txs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := json.Marshal(hexutil.Bytes(list))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return enc
+}
+
+// signedTxsJSON returns the transactions in the JSON form that t8n reads. It
+// adds the sender to each transaction. t8n ignores it, a tool that does not
+// derive the sender from the public key needs it.
+func signedTxsJSON(t *testing.T, txs types.Transactions) []byte {
+	t.Helper()
 	out := make([]map[string]any, len(txs))
 	for i, tx := range txs {
 		enc, err := tx.MarshalJSON()
