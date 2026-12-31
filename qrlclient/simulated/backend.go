@@ -24,6 +24,7 @@ import (
 	qrl "github.com/theQRL/go-qrl"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/params"
@@ -72,7 +73,7 @@ type Backend struct {
 // contract bindings in unit tests.
 //
 // A simulated backend always uses chainID 1337.
-func NewBackend(alloc core.GenesisAlloc, options ...func(nodeConf *node.Config, qrlConf *qrlconfig.Config)) *Backend {
+func NewBackend(alloc types.GenesisAlloc, options ...func(nodeConf *node.Config, qrlConf *qrlconfig.Config)) *Backend {
 	// Create the default configurations for the outer node shell and the QRL
 	// service to mutate with the options afterwards
 	nodeConf := node.DefaultConfig
