@@ -20,6 +20,7 @@ package qrl
 import (
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"runtime"
 
@@ -178,22 +179,23 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		}
 	}
 	var (
-		vmConfig = vm.Config{
-			EnablePreimageRecording: config.EnablePreimageRecording,
-		}
-		cacheConfig = &core.CacheConfig{
-			TrieCleanLimit:      config.TrieCleanCache,
-			TrieCleanNoPrefetch: config.NoPrefetch,
-			TrieDirtyLimit:      config.TrieDirtyCache,
-			TrieDirtyDisabled:   config.NoPruning,
-			TrieTimeLimit:       config.TrieTimeout,
-			SnapshotLimit:       config.SnapshotCache,
-			Preimages:           config.Preimages,
-			StateHistory:        config.StateHistory,
-			StateScheme:         scheme,
+		options = &core.BlockChainConfig{
+			TrieCleanLimit: config.TrieCleanCache,
+			NoPrefetch:     config.NoPrefetch,
+			TrieDirtyLimit: config.TrieDirtyCache,
+			ArchiveMode:    config.NoPruning,
+			TrieTimeLimit:  config.TrieTimeout,
+			SnapshotLimit:  config.SnapshotCache,
+			Preimages:      config.Preimages,
+			StateHistory:   config.StateHistory,
+			StateScheme:    scheme,
+			TxLookupLimit:  int64(min(config.TransactionHistory, math.MaxInt64)),
+			VmConfig: vm.Config{
+				EnablePreimageRecording: config.EnablePreimageRecording,
+			},
 		}
 	)
-	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)
+	qrl.blockchain, err = core.NewBlockChain(chainDb, config.Genesis, qrl.engine, options)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +210,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		return nil, err
 	}
 	// Permit the downloader to use the trie cache allowance during fast sync
-	cacheLimit := cacheConfig.TrieCleanLimit + cacheConfig.TrieDirtyLimit + cacheConfig.SnapshotLimit
+	cacheLimit := options.TrieCleanLimit + options.TrieDirtyLimit + options.SnapshotLimit
 	if qrl.handler, err = newHandler(&handlerConfig{
 		NodeID:         qrl.p2pServer.Self().ID(),
 		Database:       chainDb,

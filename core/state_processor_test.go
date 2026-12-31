@@ -103,7 +103,7 @@ func TestStateProcessorErrors(t *testing.T) {
 					},
 				},
 			}
-			blockchain, _  = NewBlockChain(db, nil, gspec, beacon.New(), vm.Config{}, nil)
+			blockchain, _  = NewBlockChain(db, gspec, beacon.New(), nil)
 			tooBigInitCode = [params.MaxInitCodeSize + 1]byte{}
 		)
 
@@ -251,7 +251,7 @@ func TestStateProcessorErrors(t *testing.T) {
 						},
 					},
 				}
-				blockchain, _ = NewBlockChain(db, nil, gspec, beacon.NewFaker(), vm.Config{}, nil)
+				blockchain, _ = NewBlockChain(db, gspec, beacon.NewFaker(), nil)
 			)
 			defer blockchain.Stop()
 			for i, tt := range []struct {
@@ -292,7 +292,7 @@ func TestStateProcessorErrors(t *testing.T) {
 					},
 				},
 			}
-			blockchain, _ = NewBlockChain(db, nil, gspec, beacon.New(), vm.Config{}, nil)
+			blockchain, _ = NewBlockChain(db, gspec, beacon.New(), nil)
 		)
 		defer blockchain.Stop()
 		for i, tt := range []struct {
@@ -336,7 +336,7 @@ func TestStateProcessorRejectsNonEmptyExtraParams(t *testing.T) {
 				},
 			},
 		}
-		blockchain, _ = NewBlockChain(db, nil, gspec, beacon.New(), vm.Config{}, nil)
+		blockchain, _ = NewBlockChain(db, gspec, beacon.New(), nil)
 	)
 	defer blockchain.Stop()
 
