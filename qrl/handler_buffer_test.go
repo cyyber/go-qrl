@@ -23,6 +23,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
@@ -58,7 +59,7 @@ func TestEnableSyncedFeaturesPreservesLowerPathDBBufferSize(t *testing.T) {
 
 			gspec := &core.Genesis{
 				Config:  params.TestChainConfig,
-				Alloc:   core.GenesisAlloc{},
+				Alloc:   types.GenesisAlloc{},
 				BaseFee: big.NewInt(params.InitialBaseFee),
 			}
 			cacheCfg := &core.CacheConfig{
