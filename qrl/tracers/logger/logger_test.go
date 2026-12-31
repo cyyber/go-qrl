@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/rawdb"
@@ -63,13 +64,13 @@ func TestStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
 		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
-		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100000)
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger.Hooks()})
+		contract   = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(uint256.Int), 100000)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
 	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
 	var index common.Hash512
-	logger.CaptureStart(env, common.Address{}, contract.Address(), false, nil, 0, nil)
+	logger.OnTxStart(env.GetVMContext(), nil, common.Address{})
 	_, err := env.Interpreter().Run(contract, []byte{}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -90,13 +91,13 @@ func TestHaltedStoreCapture(t *testing.T) {
 	var (
 		logger     = NewStructLogger(nil)
 		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger.Hooks()})
 		// The gas is below the reentrancy sentry, so the SSTORE halts before it runs.
-		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100)
+		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(uint256.Int), 100)
 	)
 	statedb.AddAddressToAccessList(contract.Address())
 	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
-	logger.CaptureStart(env, common.Address{}, contract.Address(), false, nil, 0, nil)
+	logger.OnTxStart(env.GetVMContext(), nil, common.Address{})
 	if _, err := env.Interpreter().Run(contract, []byte{}, false); err == nil {
 		t.Fatal("expected SSTORE to halt")
 	}
@@ -167,7 +168,7 @@ func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
 			_, _, err = runtime.Call(addr, nil, &runtime.Config{
 				State:      statedb,
 				GasLimit:   tt.gas,
-				QRVMConfig: vm.Config{Tracer: logger},
+				QRVMConfig: vm.Config{Tracer: logger.Hooks()},
 			})
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("execution error %v, want %v", err, tt.err)
