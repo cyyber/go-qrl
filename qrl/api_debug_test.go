@@ -23,8 +23,11 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/davecgh/go-spew/spew"
+	"github.com/holiman/uint256"
+	"github.com/stretchr/testify/assert"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
@@ -35,12 +38,54 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/triedb"
 )
 
 var dumper = spew.ConfigState{Indent: "    "}
+
+type Account struct {
+	wallet wallet.Wallet
+	addr   common.Address
+}
+
+func newAccounts(n int) (accounts []Account) {
+	for i := 0; i < n; i++ {
+		wallet, _ := wallet.Generate(wallet.ML_DSA_87)
+		addr := wallet.GetAddress()
+		accounts = append(accounts, Account{wallet: wallet, addr: addr})
+	}
+	slices.SortFunc(accounts, func(a, b Account) int { return a.addr.Cmp(b.addr) })
+	return accounts
+}
+
+// newTestBlockChain creates a new test blockchain. OBS: After test is done, teardown must be
+// invoked in order to release associated resources.
+func newTestBlockChain(t *testing.T, n int, gspec *core.Genesis, generator func(i int, b *core.BlockGen)) *core.BlockChain {
+	engine := beacon.NewFaker()
+	// Generate blocks for testing
+	_, blocks, _ := core.GenerateChainWithGenesis(gspec, engine, n, generator)
+
+	// Import the canonical chain
+	cacheConfig := &core.CacheConfig{
+		TrieCleanLimit:    256,
+		TrieDirtyLimit:    256,
+		TrieTimeLimit:     5 * time.Minute,
+		SnapshotLimit:     0,
+		Preimages:         true,
+		TrieDirtyDisabled: true, // Archive mode
+	}
+	chain, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), cacheConfig, gspec, engine, vm.Config{}, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	return chain
+}
 
 func accountRangeTest(t *testing.T, trie *state.Trie, statedb *state.StateDB, start common.Hash512, requestedNum int, expectedNum int) state.IteratorDump {
 	result := statedb.IteratorDump(&state.DumpConfig{
@@ -79,7 +124,7 @@ func TestAccountRange(t *testing.T) {
 		hash := common.HexToHash512(fmt.Sprintf("%x", i))
 		addr := common.BytesToAddress(crypto.Keccak512Hash(hash.Bytes()).Bytes())
 		addrs[i] = addr
-		sdb.SetBalance(addrs[i], big.NewInt(1))
+		sdb.SetBalance(addrs[i], uint256.NewInt(1))
 		if _, ok := m[addr]; ok {
 			t.Fatalf("bad")
 		} else {
@@ -227,6 +272,70 @@ func TestStorageRangeAt(t *testing.T) {
 	}
 }
 
+func TestGetModifiedAccounts(t *testing.T) {
+	t.Parallel()
+
+	// Initialize test accounts
+	accounts := newAccounts(4)
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: types.GenesisAlloc{
+			accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
+			accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
+			accounts[3].addr: {Balance: big.NewInt(params.Quanta)},
+		},
+	}
+	genBlocks := 1
+	signer := types.NewZondSigner(genesis.Config.ChainID)
+	blockChain := newTestBlockChain(t, genBlocks, genesis, func(_ int, b *core.BlockGen) {
+		// Transfer from account[0] to account[1]
+		//    value: 1000 planck
+		//    fee:   0 planck
+		for _, account := range accounts[:3] {
+			tx, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{
+				Nonce:     0,
+				To:        &accounts[3].addr,
+				Value:     big.NewInt(1000),
+				Gas:       params.TxGas,
+				GasTipCap: big.NewInt(1),
+				GasFeeCap: new(big.Int).Add(b.BaseFee(), big.NewInt(1)),
+				Data:      nil}),
+				signer, account.wallet)
+			b.AddTx(tx)
+		}
+	})
+	defer blockChain.Stop()
+
+	// Create a debug API instance.
+	api := NewDebugAPI(&QRL{blockchain: blockChain})
+
+	// Test GetModifiedAccountsByNumber
+	t.Run("GetModifiedAccountsByNumber", func(t *testing.T) {
+		addrs, err := api.GetModifiedAccountsByNumber(uint64(genBlocks), nil)
+		assert.NoError(t, err)
+		assert.Len(t, addrs, len(accounts)+1) // +1 for the coinbase
+		for _, account := range accounts {
+			if !slices.Contains(addrs, account.addr) {
+				t.Fatalf("account %s not found in modified accounts", account.addr.Hex())
+			}
+		}
+	})
+
+	// Test GetModifiedAccountsByHash
+	t.Run("GetModifiedAccountsByHash", func(t *testing.T) {
+		header := blockChain.GetHeaderByNumber(uint64(genBlocks))
+		addrs, err := api.GetModifiedAccountsByHash(header.Hash(), nil)
+		assert.NoError(t, err)
+		assert.Len(t, addrs, len(accounts)+1) // +1 for the coinbase
+		for _, account := range accounts {
+			if !slices.Contains(addrs, account.addr) {
+				t.Fatalf("account %s not found in modified accounts", account.addr.Hex())
+			}
+		}
+	})
+}
+
 func TestDebugAPI_ClearTxpool(t *testing.T) {
 	// Create test key and genesis
 	testKey := testutil.LoadAccount(t, "alice").Wallet(t)
@@ -234,7 +343,7 @@ func TestDebugAPI_ClearTxpool(t *testing.T) {
 	testFunds := big.NewInt(100_000_000_000_000_000)
 	testGspec := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			testAddress: {Balance: testFunds},
 		},
 		BaseFee: big.NewInt(params.InitialBaseFee),

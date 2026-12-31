@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
@@ -92,12 +93,12 @@ func TestStateProcessorErrors(t *testing.T) {
 			db       = rawdb.NewMemoryDatabase()
 			gspec    = &Genesis{
 				Config: config,
-				Alloc: GenesisAlloc{
-					address0: GenesisAccount{
+				Alloc: types.GenesisAlloc{
+					address0: types.Account{
 						Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)), // 10 quanta
 						Nonce:   0,
 					},
-					address1: GenesisAccount{
+					address1: types.Account{
 						Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)), // 10 quanta
 						Nonce:   math.MaxUint64,
 					},
@@ -208,7 +209,7 @@ func TestStateProcessorErrors(t *testing.T) {
 				txs: []*types.Transaction{
 					mkDynamicTx(wallet1, 0, common.Address{}, big.NewInt(0), params.TxGas, bigNumber, bigNumber),
 				},
-				want: "could not apply tx 0 [0x39e6e67a558a364db6f710efb3c883ae93e70636c737293bdd43318a14a842c9]: insufficient funds for gas * price + value: address Q8AC356c6E37760C7706ebA2Fa7e08b78D8b01FDfAF4a4B91d4a244b59C73eAB4657362f640E94EDa01Fd397D0c8774fD80d4d8B815A22200988D0A886c979A9A have 10000000000000000000 want 2431633873983640103894990685182446064918669677978451844828609264166175722438635000",
+				want: "could not apply tx 0 [0x39e6e67a558a364db6f710efb3c883ae93e70636c737293bdd43318a14a842c9]: insufficient funds for gas * price + value: address Q8AC356c6E37760C7706ebA2Fa7e08b78D8b01FDfAF4a4B91d4a244b59C73eAB4657362f640E94EDa01Fd397D0c8774fD80d4d8B815A22200988D0A886c979A9A required balance exceeds 256 bits",
 			},
 			{ // ErrMaxInitCodeSizeExceeded
 				txs: []*types.Transaction{
@@ -244,8 +245,8 @@ func TestStateProcessorErrors(t *testing.T) {
 					Config: &params.ChainConfig{
 						ChainID: big.NewInt(1),
 					},
-					Alloc: GenesisAlloc{
-						common.HexToAddress("Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000071562b71999873DB5b286dF957af199Ec94617F7"): GenesisAccount{
+					Alloc: types.GenesisAlloc{
+						common.HexToAddress("Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000071562b71999873DB5b286dF957af199Ec94617F7"): types.Account{
 							Balance: big.NewInt(1000000000000000000), // 1 quanta
 							Nonce:   0,
 						},
@@ -284,8 +285,8 @@ func TestStateProcessorErrors(t *testing.T) {
 			db      = rawdb.NewMemoryDatabase()
 			gspec   = &Genesis{
 				Config: config,
-				Alloc: GenesisAlloc{
-					address: GenesisAccount{
+				Alloc: types.GenesisAlloc{
+					address: types.Account{
 						Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)), // 10 quanta
 						Nonce:   0,
 						Code:    common.FromHex("0xB0B0FACE"),
@@ -329,8 +330,8 @@ func TestStateProcessorRejectsNonEmptyExtraParams(t *testing.T) {
 		db      = rawdb.NewMemoryDatabase()
 		gspec   = &Genesis{
 			Config: config,
-			Alloc: GenesisAlloc{
-				from: GenesisAccount{
+			Alloc: types.GenesisAlloc{
+				from: types.Account{
 					Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)),
 					Nonce:   0,
 				},
@@ -376,8 +377,8 @@ func TestReceiptEffectiveGasPrice(t *testing.T) {
 		from    = common.Address(wallet1.GetAddress())
 		gspec   = &Genesis{
 			Config: config,
-			Alloc: GenesisAlloc{
-				from: GenesisAccount{Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta))},
+			Alloc: types.GenesisAlloc{
+				from: types.Account{Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta))},
 			},
 		}
 		tip = big.NewInt(7)
@@ -455,7 +456,7 @@ func TestEmissionBaseFeeBurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	sender, recipient, proposer := common.Address{1}, common.Address{2}, common.Address{3}
-	initial := big.NewInt(params.Quanta)
+	initial := uint256.NewInt(params.Quanta)
 	st.AddBalance(sender, initial)
 	st.SetCode(recipient, []byte{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.SSTORE)})
 	st.SetState(recipient, common.Hash512{}, common.StorageValue64{1})
@@ -475,12 +476,12 @@ func TestEmissionBaseFeeBurn(t *testing.T) {
 	if result.Err != nil || result.UsedGas != 100_000 || st.GetRefund() != 4800 {
 		t.Fatalf("unexpected execution result %+v, refund %d", result, st.GetRefund())
 	}
-	if got := st.GetBalance(proposer); got.Cmp(big.NewInt(1_700_000)) != 0 {
+	if got := st.GetBalance(proposer); got.Cmp(uint256.NewInt(1_700_000)) != 0 {
 		t.Fatalf("proposer tip %v", got)
 	}
-	burned := new(big.Int).Sub(initial, st.GetBalance(sender))
+	burned := new(uint256.Int).Sub(initial, st.GetBalance(sender))
 	burned.Sub(burned, st.GetBalance(proposer))
-	if burned.Cmp(big.NewInt(100_000_000_100_000)) != 0 {
+	if burned.Cmp(uint256.NewInt(100_000_000_100_000)) != 0 {
 		t.Fatalf("base fee burn %v", burned)
 	}
 }
