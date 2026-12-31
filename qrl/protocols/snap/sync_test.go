@@ -33,6 +33,7 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
@@ -41,7 +42,6 @@ import (
 	"github.com/theQRL/go-qrl/trie/trienode"
 	"github.com/theQRL/go-qrl/triedb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
-	"golang.org/x/crypto/sha3"
 )
 
 func TestHashing(t *testing.T) {
@@ -55,7 +55,7 @@ func TestHashing(t *testing.T) {
 	}
 	var want, got string
 	var old = func() {
-		hasher := sha3.NewLegacyKeccak512()
+		hasher := keccak.NewLegacyKeccak512()
 		for i := range bytecodes {
 			hasher.Reset()
 			hasher.Write(bytecodes[i])
@@ -88,7 +88,7 @@ func BenchmarkHashing(b *testing.B) {
 		bytecodes[i] = buf
 	}
 	var old = func() {
-		hasher := sha3.NewLegacyKeccak512()
+		hasher := keccak.NewLegacyKeccak512()
 		for i := range bytecodes {
 			hasher.Reset()
 			hasher.Write(bytecodes[i])

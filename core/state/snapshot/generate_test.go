@@ -27,6 +27,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
@@ -36,16 +37,10 @@ import (
 	"github.com/theQRL/go-qrl/triedb/hashdb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 	"go.uber.org/goleak"
-	"golang.org/x/crypto/sha3"
 )
 
 func hashData(input []byte) common.Hash512 {
-	var hasher = sha3.NewLegacyKeccak512()
-	var hash common.Hash512
-	hasher.Reset()
-	hasher.Write(input)
-	hasher.Sum(hash[:0])
-	return hash
+	return crypto.Keccak512Hash(input)
 }
 
 // Tests that snapshot generation from an empty database.

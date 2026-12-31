@@ -20,17 +20,17 @@ import (
 	"sync"
 
 	"github.com/theQRL/go-qrl/common"
-	"golang.org/x/crypto/sha3"
+	"github.com/theQRL/go-qrl/crypto/keccak"
 )
 
 // NewKeccakState creates a new KeccakState
 func NewKeccakState() KeccakState {
-	return sha3.NewLegacyKeccak256().(KeccakState)
+	return keccak.NewLegacyKeccak256().(KeccakState)
 }
 
 // NewKeccak512State creates the hasher used for state commitments and storage.
 func NewKeccak512State() KeccakState {
-	return sha3.NewLegacyKeccak512().(KeccakState)
+	return keccak.NewLegacyKeccak512().(KeccakState)
 }
 
 // HashData512 hashes data with a Keccak-512 state, resetting it before use.
@@ -41,27 +41,15 @@ func HashData512(kh KeccakState, data []byte) (h common.Hash512) {
 	return h
 }
 
-// Keccak512Hash computes a full-width state digest.
-func Keccak512Hash(data ...[]byte) (h common.Hash512) {
-	d := hasherPool512.Get().(KeccakState)
-	defer hasherPool512.Put(d)
-	d.Reset()
-	for _, b := range data {
-		d.Write(b)
-	}
-	d.Read(h[:])
-	return h
-}
-
 var hasherPool = sync.Pool{
 	New: func() any {
-		return sha3.NewLegacyKeccak256().(KeccakState)
+		return keccak.NewLegacyKeccak256().(KeccakState)
 	},
 }
 
 var hasherPool512 = sync.Pool{
 	New: func() any {
-		return sha3.NewLegacyKeccak512().(KeccakState)
+		return keccak.NewLegacyKeccak512().(KeccakState)
 	},
 }
 
@@ -93,6 +81,10 @@ func Keccak256Hash(data ...[]byte) (h common.Hash) {
 
 // Keccak512 calculates and returns the Keccak512 hash of the input data.
 func Keccak512(data ...[]byte) []byte {
+	if len(data) == 1 && len(data[0]) <= keccakCacheMaxInput {
+		h := cachedKeccak512(data[0])
+		return h[:]
+	}
 	b := make([]byte, 64)
 	d := hasherPool512.Get().(KeccakState)
 	d.Reset()
@@ -102,4 +94,20 @@ func Keccak512(data ...[]byte) []byte {
 	d.Read(b)
 	hasherPool512.Put(d)
 	return b
+}
+
+// Keccak512Hash calculates and returns the Keccak512 hash of the input data,
+// converting it to an internal Hash data structure.
+func Keccak512Hash(data ...[]byte) (h common.Hash512) {
+	if len(data) == 1 && len(data[0]) <= keccakCacheMaxInput {
+		return cachedKeccak512(data[0])
+	}
+	d := hasherPool512.Get().(KeccakState)
+	d.Reset()
+	for _, b := range data {
+		d.Write(b)
+	}
+	d.Read(h[:])
+	hasherPool512.Put(d)
+	return h
 }
