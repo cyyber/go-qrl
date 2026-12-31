@@ -7,7 +7,9 @@ import (
 	"math/big"
 	"testing"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/tracing"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/core/vm/runtime"
 	"github.com/theQRL/go-qrllib/crypto/xmss"
@@ -110,8 +112,8 @@ func TestClaimSignatureDomain(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				x.state.SetCode(copyAddress, allocation.Code)
-				x.state.SetBalance(copyAddress, allocation.Balance)
+				x.state.SetCode(copyAddress, allocation.Code, tracing.CodeChangeUnspecified)
+				x.state.SetBalance(copyAddress, uint256.MustFromBig(allocation.Balance), tracing.BalanceChangeUnspecified)
 				for key, value := range allocation.Storage {
 					x.state.SetState(copyAddress, key, value)
 				}
@@ -188,7 +190,7 @@ func TestReentrantRecipientCannotClaimAgainWithFreshOTS(t *testing.T) {
 	code = append(code, byte(vm.GAS), byte(vm.CALL), byte(vm.PUSH1), 0, byte(vm.SSTORE), byte(vm.STOP))
 	binary.BigEndian.PutUint16(code[4:6], uint16(len(code)))
 	code = append(code, input...)
-	v.state.SetCode(recipient, code)
+	v.state.SetCode(recipient, code, tracing.CodeChangeUnspecified)
 	v.state.SetState(recipient, slot(0), common.BytesToStorageValue64([]byte{1}))
 	if _, err := v.call(t, "claim", owner.pk, first, recipient); err != nil {
 		t.Fatal("outer claim failed", err)
