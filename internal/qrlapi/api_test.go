@@ -113,7 +113,7 @@ func TestGetProofStorageValue64Quantity(t *testing.T) {
 		value   = common.BytesToStorageValue64(bytes.Repeat([]byte{0x42}, common.StorageValue64Length))
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				addr: {
 					Balance: big.NewInt(1),
 					Storage: map[common.StorageKey]common.StorageValue64{
@@ -155,7 +155,7 @@ func TestGetProofKeyLimit(t *testing.T) {
 		addr    = common.BytesToAddress(bytes.Repeat([]byte{0x11}, common.AddressLength))
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc:  core.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
+			Alloc:  types.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
 		}
 		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
 		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
@@ -191,7 +191,7 @@ func TestGetProofCanceled(t *testing.T) {
 		addr    = common.BytesToAddress(bytes.Repeat([]byte{0x11}, common.AddressLength))
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc:  core.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
+			Alloc:  types.GenesisAlloc{addr: {Balance: big.NewInt(1)}},
 		}
 		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
 		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
@@ -506,16 +506,15 @@ func (b testBackend) GetReceipts(ctx context.Context, hash common.Hash512) (type
 	return receipts, nil
 }
 
-func (b testBackend) GetQRVM(ctx context.Context, msg *core.Message, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockContext *vm.BlockContext) *vm.QRVM {
+func (b testBackend) GetQRVM(ctx context.Context, state *state.StateDB, header *types.Header, vmConfig *vm.Config, blockContext *vm.BlockContext) *vm.QRVM {
 	if vmConfig == nil {
 		vmConfig = b.chain.GetVMConfig()
 	}
-	txContext := core.NewQRVMTxContext(msg)
 	context := core.NewQRVMBlockContext(header, b.chain, nil)
 	if blockContext != nil {
 		context = *blockContext
 	}
-	return vm.NewQRVM(context, txContext, state, b.chain.Config(), *vmConfig)
+	return vm.NewQRVM(context, state, b.chain.Config(), *vmConfig)
 }
 func (b testBackend) SubscribeChainEvent(ch chan<- core.ChainEvent) event.Subscription {
 	panic("implement me")
@@ -581,7 +580,7 @@ func TestEstimateGas(t *testing.T) {
 		accounts = newAccounts(2)
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 			},
@@ -727,7 +726,7 @@ func TestRevertWithoutReason(t *testing.T) {
 		accounts = newAccounts(1)
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc:  core.GenesisAlloc{accounts[0].addr: {Balance: big.NewInt(params.Quanta)}},
+			Alloc:  types.GenesisAlloc{accounts[0].addr: {Balance: big.NewInt(params.Quanta)}},
 		}
 		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
 		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
@@ -766,7 +765,7 @@ func TestEstimateGasHighLimit(t *testing.T) {
 		accounts = newAccounts(2)
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 			},
 		}
@@ -796,7 +795,7 @@ func TestCall(t *testing.T) {
 		accounts = newAccounts(3)
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[2].addr: {Balance: big.NewInt(params.Quanta)},
@@ -1048,7 +1047,7 @@ func TestRPCGetBlockOrHeader(t *testing.T) {
 		acc2Addr   = testutil.LoadAccount(t, "carol").AddressBytes(t)
 		genesis    = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				acc1Addr: {Balance: big.NewInt(params.Quanta)},
 				acc2Addr: {Balance: big.NewInt(params.Quanta)},
 			},
@@ -1342,7 +1341,7 @@ func setupReceiptBackend(t *testing.T, genBlocks int) (*testBackend, []common.Ha
 		contract   = common.MustParseAddress("Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000031ec7")
 		genesis    = &core.Genesis{
 			Config: &config,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				acc1Addr: {Balance: big.NewInt(params.Quanta)},
 				acc2Addr: {Balance: big.NewInt(params.Quanta)},
 				// receiptLogContractCode stores 0x12345678 in memory, emits
@@ -1479,7 +1478,7 @@ func TestSendRawTransactionRejectsNonEmptyExtraParams(t *testing.T) {
 	addr := common.Address(wallet.GetAddress())
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			addr: {Balance: big.NewInt(params.Quanta)},
 		},
 	}
@@ -1645,7 +1644,7 @@ func TestAccessListIterationLimit(t *testing.T) {
 	callerAddr := common.Address{0xbb, 0x01}
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			contractAddr: {
 				Balance: big.NewInt(0),
 				Code:    []byte{byte(vm.GAS), byte(vm.BALANCE), byte(vm.STOP)},
@@ -1677,7 +1676,7 @@ func TestCreateAccessListFeeDefaults(t *testing.T) {
 	funded := newAccounts(1)[0]
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			funded.addr: {Balance: new(big.Int).Mul(big.NewInt(100), big.NewInt(params.Quanta))},
 		},
 	}
@@ -1737,7 +1736,7 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 	callerAddr := common.Address{0xbb, 0x02}
 	genesis := &core.Genesis{
 		Config: params.TestChainConfig,
-		Alloc: core.GenesisAlloc{
+		Alloc: types.GenesisAlloc{
 			loopAddr: {
 				Balance: big.NewInt(0),
 				Code:    []byte{byte(vm.JUMPDEST), byte(vm.PUSH1), 0x00, byte(vm.JUMP)},
@@ -1850,7 +1849,7 @@ func TestStateMethodsDefaultToLatest(t *testing.T) {
 		code     = []byte{0x60, 0x00, 0x60, 0x00}
 		genesis  = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
 				accounts[1].addr: {
 					Balance: big.NewInt(2 * params.Quanta),
@@ -1929,7 +1928,7 @@ func TestGetStorageValues(t *testing.T) {
 
 		genesis = &core.Genesis{
 			Config: params.TestChainConfig,
-			Alloc: core.GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				addr1: {
 					Balance: big.NewInt(params.Quanta),
 					Storage: map[common.Hash512]common.StorageValue64{
