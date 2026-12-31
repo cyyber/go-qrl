@@ -118,7 +118,7 @@ func TestRegenerateChain(t *testing.T) {
 		if err != nil {
 			t.Fatalf("block %d: no state of the parent: %v", b.NumberU64(), err)
 		}
-		if _, _, _, err := bc.Processor().Process(types.NewBlockWithHeader(header).WithBody(body), statedb, vm.Config{}); err != nil {
+		if _, _, _, err := bc.Processor().Process(types.NewBlockWithHeader(header).WithBody(body), statedb, nil, vm.Config{}); err != nil {
 			t.Fatalf("block %d: %v", b.NumberU64(), err)
 		}
 		header.Root = statedb.IntermediateRoot(true)
