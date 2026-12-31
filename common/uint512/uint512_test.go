@@ -86,6 +86,16 @@ func TestBytes64RoundTrip(t *testing.T) {
 	}
 }
 
+func TestSetBytes2(t *testing.T) {
+	for _, in := range [][]byte{{0x00, 0x00}, {0x00, 0xff}, {0x12, 0x34}, {0xff, 0x00}, {0xff, 0xff}} {
+		// Start from all ones to check that the upper limbs are cleared.
+		have := new(Int).SetAllOne().SetBytes2(in)
+		if want := new(Int).SetBytes(in); !have.Eq(want) {
+			t.Fatalf("SetBytes2(%x) mismatch: have %s want %s", in, have.Hex(), want.Hex())
+		}
+	}
+}
+
 func TestByte(t *testing.T) {
 	z := new(Int).SetAllOne()
 	// byte at index 63 of AllOne == 0xff; result should be 0xff
