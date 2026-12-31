@@ -140,3 +140,11 @@ compile_fuzzer github.com/theQRL/go-qrl/qrl/protocols/snap \
 compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/txfetcher \
   Fuzz fuzzTxfetcher \
   $repo/tests/fuzzers/txfetcher/txfetcher_test.go
+
+compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/qrvm \
+  FuzzCode fuzzQrvmCode \
+  $repo/tests/fuzzers/qrvm/qrvm_test.go
+
+compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/qrvm \
+  FuzzDeepStack fuzzQrvmDeepStack \
+  $repo/tests/fuzzers/qrvm/qrvm_test.go
