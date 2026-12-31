@@ -369,6 +369,26 @@ func TestInitWithSecrets(t *testing.T) {
 	}
 }
 
+// Fixed outputs from SHA3-512 and RFC 5869 using the v6 transcript framing.
+func TestV6KeySchedule(t *testing.T) {
+	secret := bytes.Repeat([]byte{0x11}, 32)
+	hello, ack := []byte("hello"), []byte("ack")
+	recipient, initiator, err := handshakeKeys(secret, hello, ack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hex.EncodeToString(append(recipient, initiator...)); got != "afbde8566eb6a965f21bd1c30c892f11a21d91496b171a36ffd228adf426acc57e9ff4ad11f7344a8092dc7a164f9d4c5ce9a676f407483e558ed9db247bd7ad" {
+		t.Fatalf("unexpected handshake keys %s", got)
+	}
+	recipient, initiator, err = sessionKeys(secret, hello, ack, []byte("identity"), []byte("confirm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hex.EncodeToString(append(recipient, initiator...)); got != "b93010d1e94cba7e756c9e28471ed80b2b6caa31a80bc469e482bdbfa59bebb87f2e6653ad35601b3196db061f86dceea32952945a1e81f1cb2d7ecb129ee994" {
+		t.Fatalf("unexpected session keys %s", got)
+	}
+}
+
 func TestTranscriptHash(t *testing.T) {
 	base := transcriptHash("label", []byte("ab"), []byte("cd"))
 	if len(base) != 64 {
@@ -718,6 +738,7 @@ func TestRecipientChecks(t *testing.T) {
 			opts: initiatorOpts{version: handshakeVersion + 1, extra: []rlp.RawValue{{0x01}, {0xc2, 0x04, 0x05}}},
 		},
 		{name: "version 4", opts: initiatorOpts{version: 4}, wantErr: errVersion.Error()},
+		{name: "version 5", opts: initiatorOpts{version: 5}, wantErr: errVersion.Error()},
 		{name: "version 0", opts: initiatorOpts{version: 0}, wantErr: errVersion.Error()},
 		{
 			name:    "short ML-KEM key",
@@ -890,6 +911,7 @@ func TestInitiatorChecks(t *testing.T) {
 		wantErr error
 	}{
 		{"version 4", keyB, recipientOpts{version: 4}, errVersion},
+		{"version 5", keyB, recipientOpts{version: 5}, errVersion},
 		{
 			"short ciphertext", keyB,
 			recipientOpts{version: handshakeVersion, ciphertext: make([]byte, nodekey.KEMCiphertextSize-1)},

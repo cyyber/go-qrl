@@ -18,7 +18,7 @@ package rawdb
 
 import (
 	"bytes"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -49,14 +49,14 @@ func TestGenesisJSONChunks(t *testing.T) {
 	if got, err := read(); err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("chunk round trip failed: %v", err)
 	}
-	digest := sha512.Sum512(data)
+	digest := sha3.Sum512(data)
 	manifest, err := db.Get(genesisJSONKey(block))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := binary.BigEndian.AppendUint64([]byte{2}, uint64(len(data)))
+	want := binary.BigEndian.AppendUint64([]byte{3}, uint64(len(data)))
 	if !bytes.Equal(manifest, append(want, digest[:]...)) {
-		t.Fatalf("unexpected SHA-512 genesis manifest: %x", manifest)
+		t.Fatalf("unexpected SHA3-512 genesis manifest: %x", manifest)
 	}
 	key := genesisJSONChunkKey(block, digest[:], 1)
 	chunk, err := db.Get(key)
@@ -86,7 +86,7 @@ func TestGenesisJSONChunks(t *testing.T) {
 	if got, err := read(); err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("replacement damaged existing source: %v", err)
 	}
-	for _, invalid := range [][]byte{manifest[:9+32], append([]byte{1}, manifest[1:]...)} {
+	for _, invalid := range [][]byte{manifest[:9+32], append([]byte{1}, manifest[1:]...), append([]byte{2}, manifest[1:]...)} {
 		if err := db.Put(genesisJSONKey(block), invalid); err != nil {
 			t.Fatal(err)
 		}

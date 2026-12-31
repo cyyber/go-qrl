@@ -2,7 +2,7 @@ package migration
 
 import (
 	"bytes"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -158,7 +158,7 @@ func writeCanonicalSnapshot(w io.Writer, metadata *Snapshot, nullAccounts bool, 
 }
 
 func (s *SnapshotStore) digest() (string, error) {
-	h := sha512.New()
+	h := sha3.New512()
 	if err := writeCanonicalSnapshot(h, &s.metadata, s.nullAccounts, s.Walk, ""); err != nil {
 		return "", err
 	}

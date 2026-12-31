@@ -113,19 +113,19 @@ function ApproveListing() {
 }
 ```
 
-Review the file before authorizing Clef to run it. Run `sha512sum rules.js` and
+Review the file before authorizing Clef to run it. Run `openssl dgst -sha3-512 rules.js` and
 pass the 128 hexadecimal digits from your own file to `clef attest`. Clef checks
 the exact file contents, including the final newline. Repeat this step after
-editing the rules or upgrading from SHA-256 attestations.
+editing the rules or upgrading from SHA-256 or SHA-512 attestations.
 
 ```text
-$ sha512sum rules.js
-0c77d803a1c9886a7c38e833654175369f3a19d0a172351723bed9e2c365f305d5a01ef105ec5813d393e7eeba734f9d788d29388edaa09ce13d159813f34770  rules.js
+$ openssl dgst -sha3-512 rules.js
+SHA3-512(rules.js)= 95f8c96669c6172407a13aa7cf001729a30225721d7b93f20426e7d7cb97b2d778453ea909453a67da0080c40a220cebdb08dcf75ddc7f50b7c65f6b3891fd98
 
-$ clef attest 0c77d803a1c9886a7c38e833654175369f3a19d0a172351723bed9e2c365f305d5a01ef105ec5813d393e7eeba734f9d788d29388edaa09ce13d159813f34770
+$ clef attest 95f8c96669c6172407a13aa7cf001729a30225721d7b93f20426e7d7cb97b2d778453ea909453a67da0080c40a220cebdb08dcf75ddc7f50b7c65f6b3891fd98
 Decrypt master seed of clef
 Password:
-INFO [07-01|13:25:03.290] Ruleset attestation updated              sha512=0c77d803a1c9886a7c38e833654175369f3a19d0a172351723bed9e2c365f305d5a01ef105ec5813d393e7eeba734f9d788d29388edaa09ce13d159813f34770
+INFO [07-01|13:25:03.290] Ruleset attestation updated              sha3_512=95f8c96669c6172407a13aa7cf001729a30225721d7b93f20426e7d7cb97b2d778453ea909453a67da0080c40a220cebdb08dcf75ddc7f50b7c65f6b3891fd98
 ```
 
 At this point, we can start Clef with the rule file:
@@ -208,7 +208,7 @@ and testnet can have independent rules.
 
 For each store, Clef takes the first 32 bytes of SHA3-512 over the store name
 followed by the master seed as its AES-256 key. The `config.json` store holds
-`ruleset_sha512`, the attested SHA-512 digest of the automatic rules.
+`ruleset_sha3_512`, the attested SHA3-512 digest of the automatic rules.
 
 ## Advanced rules
 
@@ -256,13 +256,13 @@ In this example:
 Attest the new rule file so that Clef will accept loading it:
 
 ```text
-$ sha512sum rules.js
-d169fb7846f2fe434e0da0004cd220cd9ad4e11694f7cfe7bea3de031d3116cff666341ee25a027c2e832f7b009ddb08538f7ba57ea018c607af18acab43115a  rules.js
+$ openssl dgst -sha3-512 rules.js
+SHA3-512(rules.js)= 1e7d0d7475d08ba8a7f94c97669f0b1b292b9241835bb5b55af5a2b7f51eff03e09aed02293210e6754da9cc007ae8cfbcd6dfbedb16acbe558b4b169cef861b
 
-$ clef attest d169fb7846f2fe434e0da0004cd220cd9ad4e11694f7cfe7bea3de031d3116cff666341ee25a027c2e832f7b009ddb08538f7ba57ea018c607af18acab43115a
+$ clef attest 1e7d0d7475d08ba8a7f94c97669f0b1b292b9241835bb5b55af5a2b7f51eff03e09aed02293210e6754da9cc007ae8cfbcd6dfbedb16acbe558b4b169cef861b
 Decrypt master seed of clef
 Password:
-INFO [07-01|14:11:28.509] Ruleset attestation updated              sha512=d169fb7846f2fe434e0da0004cd220cd9ad4e11694f7cfe7bea3de031d3116cff666341ee25a027c2e832f7b009ddb08538f7ba57ea018c607af18acab43115a
+INFO [07-01|14:11:28.509] Ruleset attestation updated              sha3_512=1e7d0d7475d08ba8a7f94c97669f0b1b292b9241835bb5b55af5a2b7f51eff03e09aed02293210e6754da9cc007ae8cfbcd6dfbedb16acbe558b4b169cef861b
 ```
 
 Restart Clef with the new rules in place:

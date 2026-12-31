@@ -863,8 +863,10 @@ func TestDecodeErrorsV5(t *testing.T) {
 	t.Run("header", func(t *testing.T) {
 		p := encodeRaw(flagMessage, srcID[:], make([]byte, 20), func(h *Header) { h.ProtocolID = [6]byte{'d', 'i', 's', 'c', 'v', '5'} })
 		net.nodeB.expectDecodeErr(t, errInvalidHeader, p)
-		p = encodeRaw(flagMessage, srcID[:], make([]byte, 20), func(h *Header) { h.Version = 0 })
-		net.nodeB.expectDecodeErr(t, errMinVersion, p)
+		for _, legacy := range []uint16{0, 1} {
+			p = encodeRaw(flagMessage, srcID[:], make([]byte, 20), func(h *Header) { h.Version = legacy })
+			net.nodeB.expectDecodeErr(t, errMinVersion, p)
+		}
 		p = encodeRaw(9, make([]byte, 100), nil, nil)
 		net.nodeB.expectDecodeErr(t, errInvalidFlag, p)
 		p = encodeRaw(flagMessage, make([]byte, 100), nil, func(h *Header) { h.AuthSize = 101 })

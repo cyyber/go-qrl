@@ -2,7 +2,7 @@ package migration
 
 import (
 	"bytes"
-	"crypto/sha512"
+	"crypto/sha3"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -24,11 +24,11 @@ var artifactJSON []byte
 var contractSource []byte
 
 type Artifact struct {
-	StorageHash  string          `json:"storage_hash"`
-	Compiler     string          `json:"compiler"`
-	SourceSHA512 string          `json:"source_sha512"`
-	ABI          json.RawMessage `json:"abi"`
-	Runtime      string          `json:"runtime"`
+	StorageHash    string          `json:"storage_hash"`
+	Compiler       string          `json:"compiler"`
+	SourceSHA3_512 string          `json:"source_sha3_512"`
+	ABI            json.RawMessage `json:"abi"`
+	Runtime        string          `json:"runtime"`
 }
 
 func Contract() (*Artifact, abi.ABI, []byte, error) {
@@ -39,8 +39,8 @@ func Contract() (*Artifact, abi.ABI, []byte, error) {
 	if artifact.StorageHash != "sha3-512" {
 		return nil, abi.ABI{}, nil, errors.New("contract artifact uses an incompatible storage hash")
 	}
-	sourceHash := sha512.Sum512(contractSource)
-	if artifact.SourceSHA512 != hex.EncodeToString(sourceHash[:]) {
+	sourceHash := sha3.Sum512(contractSource)
+	if artifact.SourceSHA3_512 != hex.EncodeToString(sourceHash[:]) {
 		return nil, abi.ABI{}, nil, errors.New("contract artifact is stale; run migration/compile.py")
 	}
 	contractABI, err := abi.JSON(bytes.NewReader(artifact.ABI))

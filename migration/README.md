@@ -28,11 +28,11 @@ one account at a time for genesis generation, signing messages and calldata.
 Genesis storage entries are written incrementally, without building the complete
 migration storage map in RAM.
 
-The `qrl-xmss-migration-v2` format uses a 64-byte SHA-512 snapshot commitment.
-If you prepared v1 files, export the snapshot again from the same frozen state
+The `qrl-xmss-migration-v3` format uses a 64-byte SHA3-512 snapshot commitment.
+If you prepared v1 or v2 files, export the snapshot again from the same frozen state
 and regenerate the destination genesis, signing requests and claim calldata.
 Sign each new message with a fresh, unused XMSS index. Never reuse an index
-from a v1 signature, even if you never submitted that signature.
+from a previous signature, even if you never submitted that signature.
 
 Working memory is dominated by the largest individual account, including its OTS
 ranges, plus bounded database caches, database file metadata and Go runtime
@@ -65,8 +65,8 @@ of an in-memory allocation map. Both hash and path state schemes are supported.
 Duplicate fields, addresses and storage slots are rejected as ambiguous input.
 
 The database keeps the validated genesis JSON in 1 MiB chunks for state
-recovery. The v2 manifest records the SHA-512 digest of the complete file.
-For a database with a v1 chunked manifest, keep the original genesis JSON
+recovery. The v3 manifest records the SHA3-512 digest of the complete file.
+For a database with a v1 or v2 chunked manifest, keep the original genesis JSON
 and import it into a fresh database before relying on streamed recovery.
 Databases with the earlier unchunked allocation record remain readable.
 Recovery uses the same streaming importer and requires scratch space too.
@@ -151,6 +151,9 @@ ASCII("QRL-XMSS-MIGRATION-V2")
 || recipient_address (64 bytes)
 ```
 
+The signing domain remains `QRL-XMSS-MIGRATION-V2` because the claim layout
+is unchanged. The 64-byte commitment binds the message to the v3 snapshot.
+
 Use an index unused in **both the snapshot and the wallet's local signing
 history**. The wallet must durably reserve/advance that index before exposing the
 signature. Neither a blockchain snapshot nor the contract can detect an index
@@ -201,7 +204,7 @@ claim context. Keep the destination chain ID unique.
 
 This is a **Hyperion/QRVM** contract with 64-byte VM and ABI words. An Ethereum
 Solidity compiler or Ethereum ABI library is not compatible. The checked-in
-artifact includes its compiler version, settings, ABI, SHA-512 source hash and storage
+artifact includes its compiler version, settings, ABI, SHA3-512 source hash and storage
 layout. Rebuild with the intended production Hyperion version and rerun tests:
 
 ```sh
@@ -259,7 +262,7 @@ address checksums and migration account IDs.
 The artifact builder checks every top-level storage slot. Integration tests load
 the generated genesis JSON and execute the actual compiled contract in QRVM.
 
-The snapshot commitment is SHA-512 of the compact Go JSON encoding of the Snapshot
+The snapshot commitment is SHA3-512 of the compact Go JSON encoding of the Snapshot
 structure with `commitment` set to the empty string. The JSON stores the digest
 as 128 lowercase hex digits. Exported account order is
 lexicographic by canonical legacy address. It detects accidental edits; it does

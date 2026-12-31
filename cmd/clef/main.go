@@ -20,7 +20,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -162,17 +162,18 @@ an existing SHA3-512 vault.`,
 	attestCommand = &cli.Command{
 		Action:    attestFile,
 		Name:      "attest",
-		Usage:     "Attest a JavaScript rules file by its SHA-512 digest",
-		ArgsUsage: "<sha512sum>",
+		Usage:     "Attest a JavaScript rules file by its SHA3-512 digest",
+		ArgsUsage: "<sha3-512-digest>",
 		Flags: []cli.Flag{
 			logLevelFlag,
 			configdirFlag,
 			signerSecretFlag,
 		},
 		Description: `
-Review the rules file and pass the 128 hexadecimal digits from sha512sum to Clef.
-Clef runs the rules only when their SHA-512 digest matches the stored attestation.
-Review and attest the file again after each edit.`,
+Review the rules file and run 'openssl dgst -sha3-512 rules.js'.
+Pass the 128 hexadecimal digits to Clef.
+Clef runs the rules only when their SHA3-512 digest matches the stored attestation.
+Review and attest the file again after each edit or when upgrading from older attestations.`,
 	}
 	setCredentialCommand = &cli.Command{
 		Action:    setCredential,
@@ -384,12 +385,12 @@ You should treat 'masterseed.json' with utmost secrecy and make a backup of it!
 	return nil
 }
 
-const rulesetHashKey = "ruleset_sha512"
+const rulesetHashKey = "ruleset_sha3_512"
 
 func attestFile(ctx *cli.Context) error {
 	digest, err := hex.DecodeString(ctx.Args().First())
-	if ctx.NArg() != 1 || err != nil || len(digest) != sha512.Size {
-		return errors.New("expected one SHA-512 digest (128 hexadecimal digits)")
+	if ctx.NArg() != 1 || err != nil || len(digest) != common.Hash512Length {
+		return errors.New("expected one SHA3-512 digest (128 hexadecimal digits)")
 	}
 	if err := initialize(ctx); err != nil {
 		return err
@@ -407,12 +408,12 @@ func attestFile(ctx *cli.Context) error {
 	if stored, err := configStorage.Get(rulesetHashKey); err != nil || stored != val {
 		return errors.New("failed to store ruleset attestation")
 	}
-	log.Info("Ruleset attestation updated", "sha512", val)
+	log.Info("Ruleset attestation updated", "sha3_512", val)
 	return nil
 }
 
 func rulesetAttested(config storage.Storage, ruleJS []byte) bool {
-	sum := sha512.Sum512(ruleJS)
+	sum := sha3.Sum512(ruleJS)
 	digest := hex.EncodeToString(sum[:])
 	stored, err := config.Get(rulesetHashKey)
 	if err != nil || stored != digest {

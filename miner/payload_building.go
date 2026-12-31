@@ -17,7 +17,7 @@
 package miner
 
 import (
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/binary"
 	"math/big"
 	"sync"
@@ -43,9 +43,9 @@ type BuildPayloadArgs struct {
 	Withdrawals  types.Withdrawals // The provided withdrawals
 }
 
-// Id returns the first eight bytes of the payload arguments' SHA-512 digest.
+// Id returns the first eight bytes of the payload arguments' SHA3-512 digest.
 func (args *BuildPayloadArgs) Id() engine.PayloadID {
-	hasher := sha512.New()
+	hasher := sha3.New512()
 	hasher.Write(args.Parent[:])
 	binary.Write(hasher, binary.BigEndian, args.Timestamp)
 	hasher.Write(args.Random[:])

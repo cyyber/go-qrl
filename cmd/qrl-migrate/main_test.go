@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -46,7 +46,7 @@ func TestGenesisMessageAndCalldataCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commitment := sha512.Sum512(encoded)
+	commitment := sha3.Sum512(encoded)
 	snapshot.Commitment = hex.EncodeToString(commitment[:])
 	dir := t.TempDir()
 	snapshotPath := filepath.Join(dir, "snapshot.json")

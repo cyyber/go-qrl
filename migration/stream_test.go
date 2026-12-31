@@ -3,7 +3,7 @@ package migration
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -41,14 +41,17 @@ func TestStreamingSnapshotGenesisAndClaim(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &small); err != nil {
 		t.Fatal(err)
 	}
-	// Check the streamed commitment against SHA-512 of the compact snapshot.
+	if small.Format != "qrl-xmss-migration-v3" {
+		t.Fatalf("unexpected snapshot format %q", small.Format)
+	}
+	// Check the streamed commitment against SHA3-512 of the compact snapshot.
 	commitment := small.Commitment
 	small.Commitment = ""
 	canonical, err := json.Marshal(small)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := sha512.Sum512(canonical)
+	hash := sha3.Sum512(canonical)
 	if hex.EncodeToString(hash[:]) != commitment {
 		t.Fatal("streaming changed the snapshot commitment")
 	}
@@ -133,7 +136,19 @@ func TestStreamingRejectsCorruptSnapshotAndCleansScratch(t *testing.T) {
 	if err := short.Validate(); err == nil {
 		t.Fatal("accepted a 32-byte snapshot commitment")
 	}
+	// Even a recomputed digest must not make the old format valid.
+	previous := *s
+	previous.Format = "qrl-xmss-migration-v2"
+	previous.seal()
+	if err := previous.Validate(); err == nil {
+		t.Fatal("accepted a v2 snapshot with a recomputed commitment")
+	}
+	previousData, err := json.Marshal(previous)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, corrupt := range map[string][]byte{
+		"previous format":  previousData,
 		"short commitment": bytes.Replace(data, []byte(s.Commitment), []byte(short.Commitment), 1),
 		"truncated":        data[:len(data)-1],
 		"trailing":         append(bytes.Clone(data), []byte("{}")...),

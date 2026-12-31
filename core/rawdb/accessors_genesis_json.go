@@ -18,7 +18,7 @@ package rawdb
 
 import (
 	"bytes"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -31,8 +31,8 @@ import (
 
 const (
 	genesisJSONChunkSize = 1 << 20
-	// Version 2 stores a version byte, a uint64 size and the full SHA-512 digest.
-	genesisJSONManifestVersion = 2
+	// Version 3 stores a version byte, a uint64 size and the full SHA3-512 digest.
+	genesisJSONManifestVersion = 3
 	genesisJSONHeaderSize      = 1 + 8
 )
 
@@ -54,7 +54,7 @@ func WriteGenesisJSON(db qrldb.KeyValueWriter, block common.Hash512, source io.R
 	if _, err := source.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	h := sha512.New()
+	h := sha3.New512()
 	size, err := io.Copy(h, source)
 	if err != nil {
 		return err
@@ -98,14 +98,15 @@ func OpenGenesisJSON(db qrldb.KeyValueReader, block common.Hash512) (io.Reader, 
 	if len(manifest) > 0 && manifest[0] != genesisJSONManifestVersion {
 		return nil, fmt.Errorf("unsupported streamed genesis manifest version %d, reimport genesis JSON into a fresh database", manifest[0])
 	}
-	if len(manifest) != genesisJSONHeaderSize+sha512.Size {
+	h := sha3.New512()
+	if len(manifest) != genesisJSONHeaderSize+h.Size() {
 		return nil, errors.New("invalid streamed genesis manifest")
 	}
 	size := binary.BigEndian.Uint64(manifest[1:genesisJSONHeaderSize])
 	if size == 0 {
 		return nil, errors.New("empty streamed genesis manifest")
 	}
-	return &genesisJSONReader{db: db, block: block, digest: manifest[genesisJSONHeaderSize:], remaining: size, hash: sha512.New()}, nil
+	return &genesisJSONReader{db: db, block: block, digest: manifest[genesisJSONHeaderSize:], remaining: size, hash: h}, nil
 }
 
 type genesisJSONReader struct {

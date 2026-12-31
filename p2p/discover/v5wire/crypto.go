@@ -17,16 +17,15 @@
 package v5wire
 
 import (
-	"crypto/sha512"
+	"crypto/hkdf"
+	"crypto/sha3"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/theQRL/go-qrl/crypto/cipher"
 	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrllib/crypto/mlkem1024"
-	"golang.org/x/crypto/hkdf"
 )
 
 const (
@@ -34,10 +33,9 @@ const (
 	aesKeySize = 32
 
 	// idSigDomain is the domain tag of the identity proof signature.
-	idSigDomain = "QRL discovery identity proof v1"
+	idSigDomain = "QRL discovery identity proof v2"
 
-	idSigText = "QRL discovery identity proof"
-	kdfText   = "QRL discovery key agreement"
+	kdfText = "QRL discovery key agreement v2"
 )
 
 // Nonce represents a nonce used for AES/GCM.
@@ -46,8 +44,8 @@ type Nonce [cipher.GCMNonceSize]byte
 // idNonceHash computes the ID signature hash used in the handshake. All three inputs
 // have a fixed length, so they are hashed one after the other.
 func idNonceHash(challenge, ciphertext []byte, destID qnode.ID) []byte {
-	h := sha512.New()
-	h.Write([]byte(idSigText))
+	h := sha3.New512()
+	h.Write([]byte(idSigDomain))
 	h.Write(challenge)
 	h.Write(ciphertext)
 	h.Write(destID[:])
@@ -95,20 +93,16 @@ func encapsulate(n *qnode.Node) (secret, ciphertext []byte, err error) {
 // handshake, n2 the ID of the recipient. The returned session has the keys of n1: its
 // write key encrypts what n1 sends.
 func deriveKeys(secret []byte, n1, n2 qnode.ID, challenge, ciphertext []byte) *session {
-	cthash := sha512.Sum512(ciphertext)
+	cthash := sha3.Sum512(ciphertext)
 	var info = make([]byte, 0, len(kdfText)+len(n1)+len(n2)+len(cthash))
 	info = append(info, kdfText...)
 	info = append(info, n1[:]...)
 	info = append(info, n2[:]...)
 	info = append(info, cthash[:]...)
 
-	kdf := hkdf.New(sha512.New, secret, challenge, info)
-	sec := session{writeKey: make([]byte, aesKeySize), readKey: make([]byte, aesKeySize)}
-	if _, err := io.ReadFull(kdf, sec.writeKey); err != nil {
+	keys, err := hkdf.Key(sha3.New512, secret, challenge, string(info), 2*aesKeySize)
+	if err != nil {
 		return nil
 	}
-	if _, err := io.ReadFull(kdf, sec.readKey); err != nil {
-		return nil
-	}
-	return &sec
+	return &session{writeKey: keys[:aesKeySize:aesKeySize], readKey: keys[aesKeySize:]}
 }

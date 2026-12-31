@@ -115,8 +115,9 @@ const (
 
 // Protocol constants.
 const (
-	version          = 1
-	minVersion       = 1
+	// Version 2 uses SHA3-512 for identity proofs and session key derivation.
+	version          = 2
+	minVersion       = 2
 	sizeofMaskingIV  = 16
 	sizeofMaskingKey = 32 // AES-256
 	sizeofIDNonce    = 32

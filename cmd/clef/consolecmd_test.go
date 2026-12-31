@@ -153,8 +153,8 @@ func TestMigrateVaultFailure(t *testing.T) {
 }
 
 func TestAttestRuleset(t *testing.T) {
-	// SHA-512 of "abc".
-	const digest = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+	// SHA3-512 of "abc".
+	const digest = "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"
 	const password = "test master password"
 	dir := t.TempDir()
 	seed := make([]byte, 256)
@@ -171,19 +171,23 @@ func TestAttestRuleset(t *testing.T) {
 		t.Fatalf("attest failed: %v, %s", clef.Err, clef.StderrText())
 	}
 	store := vaultStorage(dir, seed, "config")
-	if got, err := store.Get("ruleset_sha512"); err != nil || got != digest {
+	if got, err := store.Get("ruleset_sha3_512"); err != nil || got != digest {
 		t.Fatalf("stored digest = %q, %v, want %q", got, err, digest)
 	}
 	if !rulesetAttested(store, []byte("abc")) || rulesetAttested(store, []byte("abc\n")) {
 		t.Fatal("attestation must match the exact file contents")
 	}
+	// A digest under the old key must never authorize a ruleset.
+	legacy := storage.NewEphemeralStorage()
+	legacy.Put("ruleset_sha512", digest)
+	require.False(t, rulesetAttested(legacy, []byte("abc")))
 }
 
 func TestAttestRejectsInvalidDigest(t *testing.T) {
 	for _, digest := range []string{strings.Repeat("a", 64), strings.Repeat("z", 128), strings.Repeat("0", 130)} {
 		clef := runClef(t, "--suppress-bootwarn", "attest", "--configdir", t.TempDir(), digest)
 		clef.ExpectExit()
-		if clef.Err == nil || !strings.Contains(clef.StderrText(), "expected one SHA-512 digest") {
+		if clef.Err == nil || !strings.Contains(clef.StderrText(), "expected one SHA3-512 digest") {
 			t.Errorf("expected rejection of %q, got %v, %s", digest, clef.Err, clef.StderrText())
 		}
 	}

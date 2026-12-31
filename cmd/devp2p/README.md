@@ -63,9 +63,10 @@ up to 20 qrl mainnet nodes which also support snap sync using this command:
 
 ### Discovery Utilities
 
-The `devp2p discv5 ...` command family deals with the node discovery protocol. The
-protocol is derived from [Node Discovery v5][discv5] and uses post-quantum cryptography:
-ML-KEM-1024 for the key agreement and Falcon-1024 for the node identity.
+The `devp2p discv5 ...` commands use QRL discovery, derived from
+[Node Discovery v5][discv5]. Packet version 2 uses ML-KEM-1024 for key agreement,
+Falcon-1024 for node identity, SHA3-512 for identity proofs and HKDF-SHA3-512
+for session keys. Upgrade the tool and the nodes it contacts together.
 
 Run `devp2p discv5 ping <qnode/QNR>` to ping a node.
 

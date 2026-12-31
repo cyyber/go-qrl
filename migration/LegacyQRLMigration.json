@@ -1,6 +1,6 @@
 {
   "compiler": "hypc, the hyperion compiler commandline interface\nVersion: 0.4.0-develop.2026.12.31+commit.d629e786.mod.Linux.g++",
-  "source_sha512": "da2dba947d462c392b07acb54552b450c30ad428297257d45879042a459c8e329ffcdff7a8aef37fe72daf84aa3199d8c054eb3d8216e448ccb8ae2ab2950396",
+  "source_sha3_512": "b3cd789100036ed84b347dd1c35b92abf95eaa55cad1ee65b28e0402b133a7885c8691389a2f933c8dc87a8c55490ff8280c565468d1a09e5bf55152b1680a33",
   "settings": {
     "optimizer": {
       "enabled": true,

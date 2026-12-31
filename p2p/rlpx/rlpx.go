@@ -34,7 +34,7 @@
 // is made with is used for this one connection only, so a node key that leaks later does
 // not reveal the content of earlier connections.
 //
-// Each side then proves its identity with a signature of a SHA-512 hash of everything
+// Each side then proves its identity with a signature of a SHA3-512 hash of everything
 // exchanged so far, together with its own public key. The initiator's signature also
 // covers the recipient's public key. A signature made in one handshake is therefore of
 // no use in any other, and a party in the middle that replaces the ML-KEM key or the
@@ -47,7 +47,7 @@
 // sends its own identity, so the initiator's identity is only revealed to the node it
 // meant to reach.
 //
-// All keys are derived with HKDF-SHA-512 from the shared secret, salted with a hash of
+// All keys are derived with HKDF-SHA3-512 from the shared secret, salted with a hash of
 // the handshake messages. The session keys depend on all four messages.
 //
 // # Framing
@@ -62,8 +62,9 @@ package rlpx
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha512"
+	"crypto/sha3"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -77,7 +78,6 @@ import (
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrllib/crypto/mlkem1024"
-	"golang.org/x/crypto/hkdf"
 )
 
 // Conn is an RLPx network connection. It wraps a low-level network connection. The
@@ -356,8 +356,8 @@ func (c *Conn) Close() error {
 // Constants for the handshake and the framing.
 const (
 	// handshakeVersion is the version of the handshake described in the package
-	// documentation. Version 4 was the secp256k1 handshake of Ethereum.
-	handshakeVersion = 5
+	// documentation. Version 6 changes the transcript hash and HKDF to SHA3-512.
+	handshakeVersion = 6
 
 	nonceLen  = 32 // handshake nonce
 	keyLen    = 32 // AES-256 key
@@ -377,16 +377,16 @@ const (
 // under a label of its own, and the two sides sign under different domains, so that no
 // value computed for one purpose can stand in for another.
 const (
-	labelHandshake = "QRL RLPx v5 handshake"
-	labelRecipient = "QRL RLPx v5 recipient identity"
-	labelInitiator = "QRL RLPx v5 initiator identity"
-	labelSession   = "QRL RLPx v5 session"
+	labelHandshake = "QRL RLPx v6 handshake"
+	labelRecipient = "QRL RLPx v6 recipient identity"
+	labelInitiator = "QRL RLPx v6 initiator identity"
+	labelSession   = "QRL RLPx v6 session"
 
-	infoHandshakeKeys = "QRL RLPx v5 handshake keys"
-	infoSessionKeys   = "QRL RLPx v5 session keys"
+	infoHandshakeKeys = "QRL RLPx v6 handshake keys"
+	infoSessionKeys   = "QRL RLPx v6 session keys"
 
-	sigDomainRecipient = "QRL RLPx v5 recipient"
-	sigDomainInitiator = "QRL RLPx v5 initiator"
+	sigDomainRecipient = "QRL RLPx v6 recipient"
+	sigDomainInitiator = "QRL RLPx v6 initiator"
 )
 
 var (
@@ -615,11 +615,10 @@ func sessionKeys(secret []byte, helloPacket, ackPacket, identityPacket, confirmP
 	return deriveKeys(secret, th, infoSessionKeys)
 }
 
-// deriveKeys derives two keys from the shared secret with HKDF-SHA-512.
+// deriveKeys derives two keys from the shared secret with HKDF-SHA3-512.
 func deriveKeys(secret, salt []byte, info string) (first, second []byte, err error) {
-	kdf := hkdf.New(sha512.New, secret, salt, []byte(info))
-	keys := make([]byte, 2*keyLen)
-	if _, err := io.ReadFull(kdf, keys); err != nil {
+	keys, err := hkdf.Key(sha3.New512, secret, salt, info, 2*keyLen)
+	if err != nil {
 		return nil, nil, err
 	}
 	return keys[:keyLen:keyLen], keys[keyLen:], nil
@@ -629,7 +628,7 @@ func deriveKeys(secret, salt []byte, info string) (first, second []byte, err err
 // every part are written with their length in front, so that two different sequences
 // of parts never give the same hash input.
 func transcriptHash(label string, parts ...[]byte) []byte {
-	h := sha512.New()
+	h := sha3.New512()
 	var length [4]byte
 	write := func(b []byte) {
 		binary.BigEndian.PutUint32(length[:], uint32(len(b)))

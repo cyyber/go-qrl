@@ -20,7 +20,7 @@ Clef accepts the following command line options:
 COMMANDS:
    init           Initialize the signer, generate secret storage
    migrate-vault  Copy a Keccak-512 vault to SHA3-512 storage
-   attest         Attest a JavaScript rules file by its SHA-512 digest
+   attest         Attest a JavaScript rules file by its SHA3-512 digest
    setpw          Store a credential for a keystore file
    delpw          Remove a credential for a keystore file
    gendoc         Generate documentation about json-rpc format

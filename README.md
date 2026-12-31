@@ -44,6 +44,16 @@ Going through all the possible command line flags is out of scope here (please s
 but we've enumerated a few common parameter combos to get you up to speed quickly
 on how you can run your own `gqrl` instance.
 
+### Peer compatibility
+
+This release uses SHA3-512 and HKDF-SHA3-512 for RLPx handshake version 6
+and QRL discovery packet version 2. Upgrade execution peers and discovery
+bootnodes together. Earlier handshake and packet versions are rejected.
+Existing node keys and node IDs remain valid.
+
+Build Qrysm's beacon node and discovery bootnode against the same discovery
+version. The Engine API still uses HS512 for authentication.
+
 ### Hardware Requirements
 
 Minimum:

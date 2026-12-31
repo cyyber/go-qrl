@@ -3,7 +3,6 @@ package migration
 import (
 	"bytes"
 	"crypto/sha256"
-	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -243,10 +242,10 @@ func TestExportGenesisAndRedemption(t *testing.T) {
 	}
 	const domain = "QRL-XMSS-MIGRATION-V2"
 	const commitmentStart = len(domain) + 64 + common.AddressLength + 32
-	const commitmentEnd = commitmentStart + sha512.Size
+	const commitmentEnd = commitmentStart + common.Hash512Length
 	if len(message) != commitmentEnd+39+common.AddressLength || !bytes.HasPrefix(message, []byte(domain)) ||
 		hex.EncodeToString(message[commitmentStart:commitmentEnd]) != s.Commitment {
-		t.Fatal("claim message must bind the full v2 snapshot commitment")
+		t.Fatal("claim message must bind the full v3 snapshot commitment")
 	}
 	ret, err := v.call(t, "claimMessage", owner.address, recipient)
 	if err != nil {
