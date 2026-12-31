@@ -27,6 +27,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -209,7 +210,7 @@ func TestParseStateScheme(t *testing.T) {
 
 		gspec := &core.Genesis{Config: params.TestChainConfig}
 		if kind != noState {
-			gspec.Alloc = core.GenesisAlloc{common.Address{1}: {Balance: big.NewInt(1)}}
+			gspec.Alloc = types.GenesisAlloc{common.Address{1}: {Balance: big.NewInt(1)}}
 		}
 		gspec.MustCommit(db, tdb)
 		return db
