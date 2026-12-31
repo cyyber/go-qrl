@@ -621,7 +621,7 @@ func TestOpTstore(t *testing.T) {
 		qrvmInterpreter = NewQRVMInterpreter(env)
 		caller          = common.Address{}
 		to              = common.Address{1}
-		contract        = NewContract(AccountRef(caller), AccountRef(to), new(big.Int), 0)
+		contract        = NewContract(AccountRef(caller), AccountRef(to), new(big.Int), 0, nil)
 		scopeContext    = ScopeContext{mem, stack, contract}
 		// A full 64-byte VM word, so both halves of the value are covered.
 		value = common.Hex2Bytes("abcdef00000000000000abba000000000deaf000000c0de00100000000133700" +

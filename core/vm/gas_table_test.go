@@ -142,7 +142,7 @@ func TestCallVariantColdAccessGas(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
 			qrvm := NewQRVM(BlockContext{}, TxContext{}, statedb, params.AllBeaconProtocolChanges, Config{})
-			contract := NewContract(AccountRef(common.Address{}), AccountRef(common.Address{}), new(big.Int), startGas)
+			contract := NewContract(AccountRef(common.Address{}), AccountRef(common.Address{}), new(big.Int), startGas, nil)
 
 			// The call variants take the target address as their second operand.
 			stack := newstack()

@@ -23,7 +23,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/rawdb"
-	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
@@ -61,12 +60,13 @@ func TestEnableSyncedFeaturesPreservesLowerPathDBBufferSize(t *testing.T) {
 				Alloc:   core.GenesisAlloc{},
 				BaseFee: big.NewInt(params.InitialBaseFee),
 			}
-			cacheCfg := &core.CacheConfig{
+			options := &core.BlockChainConfig{
 				TrieCleanLimit: 16,
 				TrieDirtyLimit: tt.dirtyMB,
 				StateScheme:    rawdb.PathScheme,
+				TxLookupLimit:  -1,
 			}
-			bc, err := core.NewBlockChain(db, cacheCfg, gspec, beacon.NewFaker(), vm.Config{}, nil)
+			bc, err := core.NewBlockChain(db, gspec, beacon.NewFaker(), options)
 			if err != nil {
 				t.Fatalf("failed to create blockchain: %v", err)
 			}

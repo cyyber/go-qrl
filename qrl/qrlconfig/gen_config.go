@@ -23,6 +23,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		SnapDiscoveryURLs       []string
 		NoPruning               bool
 		NoPrefetch              bool
+		NoPrecompileCache       bool
 		TransactionHistory      uint64                    `toml:",omitempty"`
 		StateHistory            uint64                    `toml:",omitempty"`
 		StateScheme             string                    `toml:",omitempty"`
@@ -59,6 +60,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 	enc.SnapDiscoveryURLs = c.SnapDiscoveryURLs
 	enc.NoPruning = c.NoPruning
 	enc.NoPrefetch = c.NoPrefetch
+	enc.NoPrecompileCache = c.NoPrecompileCache
 	enc.TransactionHistory = c.TransactionHistory
 	enc.StateHistory = c.StateHistory
 	enc.StateScheme = c.StateScheme
@@ -99,6 +101,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		SnapDiscoveryURLs       []string
 		NoPruning               *bool
 		NoPrefetch              *bool
+		NoPrecompileCache       *bool
 		TransactionHistory      *uint64                   `toml:",omitempty"`
 		StateHistory            *uint64                   `toml:",omitempty"`
 		StateScheme             *string                   `toml:",omitempty"`
@@ -151,6 +154,9 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 	}
 	if dec.NoPrefetch != nil {
 		c.NoPrefetch = *dec.NoPrefetch
+	}
+	if dec.NoPrecompileCache != nil {
+		c.NoPrecompileCache = *dec.NoPrecompileCache
 	}
 	if dec.TransactionHistory != nil {
 		c.TransactionHistory = *dec.TransactionHistory

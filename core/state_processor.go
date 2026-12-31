@@ -55,7 +55,7 @@ func NewStateProcessor(config *params.ChainConfig, bc *BlockChain, engine consen
 // Process returns the receipts and logs accumulated during the process and
 // returns the amount of gas that was used in the process. If any of the
 // transactions failed to execute due to insufficient gas it will return an error.
-func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error) {
+func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, jumpDestCache vm.JumpDestCache, precompileCache *vm.PrecompileCache, cfg vm.Config) (types.Receipts, []*types.Log, uint64, error) {
 	var (
 		receipts    = make(types.Receipts, 0, len(block.Transactions()))
 		usedGas     = new(uint64)
@@ -70,6 +70,12 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 		vmenv   = vm.NewQRVM(context, vm.TxContext{}, statedb, p.config, cfg)
 		signer  = types.NewZondSigner(p.config.ChainID)
 	)
+	if jumpDestCache != nil {
+		vmenv.SetJumpDestCache(jumpDestCache)
+	}
+	if precompileCache != nil {
+		vmenv.SetPrecompileCache(precompileCache)
+	}
 
 	// Iterate over and process the individual transactions
 	for i, tx := range block.Transactions() {
@@ -137,7 +143,7 @@ func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNu
 // and uses the input parameters for its environment. It returns the receipt
 // for the transaction, gas used and an error if the transaction failed,
 // indicating the block was invalid.
-func ApplyTransaction(config *params.ChainConfig, bc ChainContext, author *common.Address, gp *GasPool, statedb *state.StateDB, header *types.Header, tx *types.Transaction, usedGas *uint64, cfg vm.Config) (*types.Receipt, error) {
+func ApplyTransaction(config *params.ChainConfig, bc ChainContext, author *common.Address, gp *GasPool, statedb *state.StateDB, header *types.Header, tx *types.Transaction, usedGas *uint64, precompileCache *vm.PrecompileCache, cfg vm.Config) (*types.Receipt, error) {
 	msg, err := TransactionToMessage(tx, types.NewZondSigner(config.ChainID), header.BaseFee)
 	if err != nil {
 		return nil, err
@@ -145,5 +151,8 @@ func ApplyTransaction(config *params.ChainConfig, bc ChainContext, author *commo
 	// Create a new context to be used in the QRVM environment
 	blockContext := NewQRVMBlockContext(header, bc, author)
 	vmenv := vm.NewQRVM(blockContext, vm.TxContext{}, statedb, config, cfg)
+	if precompileCache != nil {
+		vmenv.SetPrecompileCache(precompileCache)
+	}
 	return applyTransaction(msg, gp, statedb, header.Number, header.Hash(), tx, usedGas, vmenv)
 }

@@ -70,9 +70,9 @@ func TestRegenerateChain(t *testing.T) {
 
 	// The dump of the head state gives each account by address, which takes the
 	// preimages of the trie keys.
-	cacheConfig := core.DefaultCacheConfigWithScheme(rawdb.HashScheme)
-	cacheConfig.Preimages = true
-	bc, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), cacheConfig, &gen, qrlconfig.CreateConsensusEngine(), vm.Config{}, nil)
+	options := core.DefaultConfig().WithStateScheme(rawdb.HashScheme)
+	options.Preimages = true
+	bc, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), &gen, qrlconfig.CreateConsensusEngine(), options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestRegenerateChain(t *testing.T) {
 		if err != nil {
 			t.Fatalf("block %d: no state of the parent: %v", b.NumberU64(), err)
 		}
-		if _, _, _, err := bc.Processor().Process(types.NewBlockWithHeader(header).WithBody(body), statedb, vm.Config{}); err != nil {
+		if _, _, _, err := bc.Processor().Process(types.NewBlockWithHeader(header).WithBody(body), statedb, nil, nil, vm.Config{}); err != nil {
 			t.Fatalf("block %d: %v", b.NumberU64(), err)
 		}
 		header.Root = statedb.IntermediateRoot(true)
