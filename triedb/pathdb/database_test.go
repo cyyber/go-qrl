@@ -496,7 +496,7 @@ func TestDisable(t *testing.T) {
 	tester := newTester(t, 0)
 	defer tester.release()
 
-	_, stored := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+	stored := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 	if err := tester.db.Disable(); err != nil {
 		t.Fatalf("Failed to deactivate database: %v", err)
 	}
@@ -592,7 +592,7 @@ func TestReactivationCrash(t *testing.T) {
 	if rawdb.ReadPersistentStateID(kvdb) == 0 {
 		t.Fatal("Persistent state id should be above zero")
 	}
-	_, stored := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+	stored := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 
 	// A state sync ends with the reactivation, and the machine crashes right
 	// after the freezer reset: only the key-value writes synced before it
@@ -685,7 +685,7 @@ func TestCorruptedJournal(t *testing.T) {
 		t.Errorf("Failed to journal, err: %v", err)
 	}
 	tester.db.Close()
-	_, root := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+	root := crypto.Keccak512Hash(rawdb.ReadAccountTrieNode(tester.db.diskdb, nil))
 
 	// Mutate the journal in disk, it should be regarded as invalid
 	blob := rawdb.ReadTrieJournal(tester.db.diskdb)

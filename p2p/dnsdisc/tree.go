@@ -28,9 +28,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/theQRL/go-qrl/crypto/keccak"
 	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
-	"golang.org/x/crypto/sha3"
 )
 
 // Tree is a merkle tree of nodes.
@@ -283,7 +283,7 @@ const (
 // which its DNS name is made. The hash has 512 bits, which gives 256 bits of security
 // against two entries with the same hash.
 func subdomain(e entry) string {
-	h := sha3.NewLegacyKeccak512()
+	h := keccak.NewLegacyKeccak512()
 	io.WriteString(h, e.String())
 	return b32format.EncodeToString(h.Sum(nil))
 }
