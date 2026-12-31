@@ -32,6 +32,7 @@ import (
 
 	gql "github.com/graph-gophers/graphql-go"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/filtermaps"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/node"
@@ -127,7 +128,30 @@ func (b *budgetBackend) BlockByNumberOrHash(ctx context.Context, number rpc.Bloc
 	return types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: txs}), nil
 }
 
-func (b *budgetBackend) BloomStatus() (uint64, uint64) { return 4096, 0 }
+func (b *budgetBackend) NewMatcherBackend() filtermaps.MatcherBackend {
+	return &testMatcher{sync: filtermaps.SyncRange{HeadNumber: uint64(b.blocks)}}
+}
+
+// testMatcher stands for a log index of the given state. The tests have no log
+// criteria, so a search never reads the rows of the index.
+type testMatcher struct {
+	filtermaps.MatcherBackend
+	sync  filtermaps.SyncRange
+	calls atomic.Int64
+}
+
+func (m *testMatcher) GetParams() *filtermaps.Params { return &filtermaps.DefaultParams }
+
+func (m *testMatcher) GetBlockLvPointer(_ context.Context, number uint64) (uint64, error) {
+	m.calls.Add(1)
+	return number, nil
+}
+
+func (m *testMatcher) SyncLogIndex(context.Context) (filtermaps.SyncRange, error) {
+	return m.sync, nil
+}
+
+func (m *testMatcher) Close() {}
 
 func (b *budgetBackend) GetLogs(ctx context.Context, _ common.Hash512, _ uint64) ([][]*types.Log, error) {
 	if b.waiting != nil {
