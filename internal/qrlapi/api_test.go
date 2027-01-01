@@ -48,6 +48,7 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/internal/blocktest"
@@ -370,6 +371,19 @@ type testBackend struct {
 	chain   *core.BlockChain
 	pending *types.Block
 	txpool  *txpool.TxPool
+
+	chainFeed *event.Feed
+	autoMine  bool
+
+	sentTx     *types.Transaction
+	sentTxHash common.Hash512
+
+	syncDefaultTimeout time.Duration
+	syncMaxTimeout     time.Duration
+}
+
+func fakeBlockHash(txh common.Hash512) common.Hash512 {
+	return crypto.Keccak512Hash([]byte("testblock"), txh.Bytes())
 }
 
 func newTestBackend(t *testing.T, n int, gspec *core.Genesis, engine consensus.Engine, generator func(i int, b *core.BlockGen)) *testBackend {
@@ -401,7 +415,7 @@ func newTestBackend(t *testing.T, n int, gspec *core.Genesis, engine consensus.E
 		t.Fatalf("failed to create txpool: %v", err)
 	}
 
-	backend := &testBackend{db: db, chain: chain, txpool: txPool}
+	backend := &testBackend{db: db, chain: chain, txpool: txPool, chainFeed: new(event.Feed)}
 	t.Cleanup(func() {
 		if backend.txpool != nil {
 			backend.txpool.Close()
@@ -497,7 +511,20 @@ func (b testBackend) StateAndHeaderByNumberOrHash(ctx context.Context, blockNrOr
 	panic("only implemented for number")
 }
 func (b testBackend) Pending() (*types.Block, types.Receipts, *state.StateDB) { panic("implement me") }
-func (b testBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {
+func (b *testBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {
+	if b.autoMine && b.sentTx != nil && hash == fakeBlockHash(b.sentTxHash) {
+		return types.Receipts{{
+			Type:              b.sentTx.Type(),
+			Status:            types.ReceiptStatusSuccessful,
+			CumulativeGasUsed: 21000,
+			GasUsed:           21000,
+			EffectiveGasPrice: big.NewInt(1),
+			BlockHash:         hash,
+			BlockNumber:       new(big.Int).SetUint64(b.chain.CurrentHeader().Number.Uint64() + 1),
+			TransactionIndex:  0,
+			TxHash:            b.sentTxHash,
+		}}, nil
+	}
 	header, err := b.HeaderByHash(ctx, hash)
 	if header == nil || err != nil {
 		return nil, err
@@ -518,15 +545,47 @@ func (b testBackend) GetQRVM(ctx context.Context, msg *core.Message, state *stat
 	return vm.NewQRVM(context, txContext, state, b.chain.Config(), *vmConfig)
 }
 func (b testBackend) SubscribeChainEvent(ch chan<- core.ChainEvent) event.Subscription {
-	panic("implement me")
+	return b.chainFeed.Subscribe(ch)
 }
 func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) event.Subscription {
 	panic("implement me")
 }
-func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
+func (b *testBackend) SendTx(ctx context.Context, tx *types.Transaction) error {
+	if err := b.txpool.Add([]*types.Transaction{tx}, true, false)[0]; err != nil {
+		return err
+	}
+	b.sentTx = tx
+	b.sentTxHash = tx.Hash()
+
+	if b.autoMine {
+		// Synthesize a "mined" receipt at head+1
+		num := b.chain.CurrentHeader().Number.Uint64() + 1
+		receipt := &types.Receipt{
+			TxHash:            tx.Hash(),
+			Status:            types.ReceiptStatusSuccessful,
+			BlockHash:         fakeBlockHash(tx.Hash()),
+			BlockNumber:       new(big.Int).SetUint64(num),
+			TransactionIndex:  0,
+			CumulativeGasUsed: 21000,
+			GasUsed:           21000,
+		}
+		// Broadcast a ChainEvent that includes the receipts and txs
+		b.chainFeed.Send(core.ChainEvent{
+			Header: &types.Header{
+				Number: new(big.Int).SetUint64(num),
+			},
+			Receipts:     types.Receipts{receipt},
+			Transactions: types.Transactions{tx},
+		})
+	}
+	return nil
 }
-func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
+func (b *testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
+	// Treat the auto-mined tx as canonically placed at head+1.
+	if b.autoMine && txHash == b.sentTxHash {
+		num := b.chain.CurrentHeader().Number.Uint64() + 1
+		return true, b.sentTx, fakeBlockHash(txHash), num, 0, nil
+	}
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
 	return true, tx, blockHash, blockNumber, index, nil
 }
@@ -1997,5 +2056,120 @@ func TestGetStorageValues(t *testing.T) {
 	}, &latest)
 	if err == nil {
 		t.Fatal("expected error for exceeding slot limit")
+	}
+}
+
+func (b *testBackend) RPCTxSyncDefaultTimeout() time.Duration {
+	if b.syncDefaultTimeout != 0 {
+		return b.syncDefaultTimeout
+	}
+	return 2 * time.Second
+}
+func (b *testBackend) RPCTxSyncMaxTimeout() time.Duration {
+	if b.syncMaxTimeout != 0 {
+		return b.syncMaxTimeout
+	}
+	return 5 * time.Minute
+}
+func (b *backendMock) RPCTxSyncDefaultTimeout() time.Duration { return 2 * time.Second }
+func (b *backendMock) RPCTxSyncMaxTimeout() time.Duration     { return 5 * time.Minute }
+
+func makeSignedRaw(t *testing.T, api *TransactionAPI, from wallet.Wallet, to common.Address, value *big.Int) (hexutil.Bytes, *types.Transaction) {
+	t.Helper()
+
+	fromAddr := common.Address(from.GetAddress())
+	gas := hexutil.Uint64(params.TxGas)
+	fillRes, err := api.FillTransaction(context.Background(), TransactionArgs{
+		From:  &fromAddr,
+		To:    &to,
+		Gas:   &gas,
+		Value: (*hexutil.Big)(value),
+	})
+	if err != nil {
+		t.Fatalf("FillTransaction failed: %v", err)
+	}
+	signedTx, err := types.SignTx(fillRes.Tx, types.NewZondSigner(api.b.ChainConfig().ChainID), from)
+	if err != nil {
+		t.Fatalf("SignTx failed: %v", err)
+	}
+	raw, err := signedTx.MarshalBinary()
+	if err != nil {
+		t.Fatalf("MarshalBinary failed: %v", err)
+	}
+	return raw, signedTx
+}
+
+// makeSelfSignedRaw is a convenience for a 0-Quanta self-transfer.
+func makeSelfSignedRaw(t *testing.T, api *TransactionAPI, w wallet.Wallet) (hexutil.Bytes, *types.Transaction) {
+	return makeSignedRaw(t, api, w, common.Address(w.GetAddress()), big.NewInt(0))
+}
+
+func TestSendRawTransactionSync_Success(t *testing.T) {
+	t.Parallel()
+	w := testutil.MustLoadAccount("alice").MustWallet()
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc:  core.GenesisAlloc{common.Address(w.GetAddress()): {Balance: big.NewInt(params.Quanta)}},
+	}
+	b := newTestBackend(t, 0, genesis, beacon.NewFaker(), nil)
+	b.autoMine = true // immediately “mines” the tx in-memory
+
+	api := NewTransactionAPI(b, new(AddrLocker))
+
+	raw, _ := makeSelfSignedRaw(t, api, w)
+
+	receipt, err := api.SendRawTransactionSync(context.Background(), raw, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if receipt == nil {
+		t.Fatalf("expected non-nil receipt")
+	}
+	if _, ok := receipt["blockNumber"]; !ok {
+		t.Fatalf("expected blockNumber in receipt, got %#v", receipt)
+	}
+}
+
+func TestSendRawTransactionSync_Timeout(t *testing.T) {
+	t.Parallel()
+
+	w := testutil.MustLoadAccount("alice").MustWallet()
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc:  core.GenesisAlloc{common.Address(w.GetAddress()): {Balance: big.NewInt(params.Quanta)}},
+	}
+	b := newTestBackend(t, 0, genesis, beacon.NewFaker(), nil)
+	b.autoMine = false // don't mine, should time out
+
+	api := NewTransactionAPI(b, new(AddrLocker))
+
+	raw, _ := makeSelfSignedRaw(t, api, w)
+
+	timeout := uint64(200) // 200ms
+	receipt, err := api.SendRawTransactionSync(context.Background(), raw, &timeout)
+
+	if receipt != nil {
+		t.Fatalf("expected nil receipt, got %#v", receipt)
+	}
+	if err == nil {
+		t.Fatalf("expected timeout error, got nil")
+	}
+	// assert error shape & data (hash)
+	var de interface {
+		ErrorCode() int
+		ErrorData() any
+	}
+	if !errors.As(err, &de) {
+		t.Fatalf("expected data error with code/data, got %T %v", err, err)
+	}
+	if de.ErrorCode() != errCodeTxSyncTimeout {
+		t.Fatalf("expected code %d, got %d", errCodeTxSyncTimeout, de.ErrorCode())
+	}
+	tx := new(types.Transaction)
+	if e := tx.UnmarshalBinary(raw); e != nil {
+		t.Fatal(e)
+	}
+	if got, want := de.ErrorData(), tx.Hash().Hex(); got != want {
+		t.Fatalf("expected ErrorData=%s, got %v", want, got)
 	}
 }
