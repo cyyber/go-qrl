@@ -29,6 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/miner"
@@ -259,7 +260,19 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 				return engine.STATUS_INVALID, engine.TooDeepReorg.With(fmt.Errorf("reorg depth %d exceeds limit %d", depth, api.maxReorgDepth))
 			}
 		}
-		if !api.qrl.Synced() {
+		// A node that restarts after an unclean shutdown rewinds its head to the
+		// last persisted state and is not synced until a forkchoice update moves
+		// its head. After a full outage no node is synced, so a forward move is
+		// accepted while unsynced if the head has its state to re-execute from
+		// and no sync is running. The blocks of an unfinished snap sync can't be
+		// executed, the head is below the pivot until it is done.
+		var (
+			head    = chain.CurrentBlock()
+			pivot   = rawdb.ReadLastPivotNumber(api.qrl.ChainDb())
+			forward = block.NumberU64() > head.Number.Uint64() && chain.HasState(head.Root) &&
+				(pivot == nil || head.Number.Uint64() >= *pivot) && !api.qrl.Downloader().Synchronising()
+		)
+		if !api.qrl.Synced() && !forward {
 			log.Info("Ignoring beacon update to old head while syncing", "number", block.NumberU64(), "hash", update.HeadBlockHash)
 			return valid(nil), nil
 		}
