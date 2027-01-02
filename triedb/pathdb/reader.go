@@ -87,7 +87,7 @@ func (r *reader) Node(owner common.Hash512, path []byte, hash common.Hash512) ([
 func (db *Database) Reader(root common.Hash512) (database.Reader, error) {
 	layer := db.tree.get(root)
 	if layer == nil {
-		return nil, fmt.Errorf("state %#x is not available", root)
+		return nil, fmt.Errorf("%w: %#x", database.ErrStateUnavailable, root)
 	}
 	return &reader{layer: layer}, nil
 }

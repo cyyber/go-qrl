@@ -17,8 +17,14 @@
 package database
 
 import (
+	"errors"
+
 	"github.com/theQRL/go-qrl/common"
 )
+
+// ErrStateUnavailable is returned when the requested state is not available,
+// either because it was never stored or because it has been pruned.
+var ErrStateUnavailable = errors.New("state not available")
 
 // Reader wraps the Node method of a backing trie reader.
 type Reader interface {
@@ -43,6 +49,7 @@ type Database interface {
 	PreimageStore
 
 	// Reader returns a node reader associated with the specific state.
-	// An error will be returned if the specified state is not available.
+	// The returned error wraps ErrStateUnavailable if the specified state is
+	// not available.
 	Reader(stateRoot common.Hash512) (Reader, error)
 }
