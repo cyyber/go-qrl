@@ -423,3 +423,22 @@ func BenchmarkInsert100K(b *testing.B) {
 		}
 	}
 }
+
+func TestInsert100K(t *testing.T) {
+	var num = 100_000
+	var key = make([]byte, 8)
+	var val = make([]byte, 20)
+	s := NewStackTrie(nil)
+	var k uint64
+	for range num {
+		binary.BigEndian.PutUint64(key, k)
+		if err := s.Update(key, val); err != nil {
+			t.Fatal(err)
+		}
+		k += 1024
+	}
+	want := common.HexToHash512("0x9f494a3a230b826e8bd1ab577c6d777c152f1c63f5a2d1bb94b573a452d7ababaea49d8350cb4fd4b3ad5fc9b0752aac6b3ed7cf8cced89ece7a8e2ce3d7976a")
+	if have := s.Hash(); have != want {
+		t.Fatalf("hash wrong, have %x want %x", have, want)
+	}
+}

@@ -25,6 +25,8 @@ type Reader interface {
 	// Node retrieves the trie node blob with the provided trie identifier,
 	// node path and the corresponding node hash. No error will be returned
 	// if the node is not found.
+	//
+	// The returned node content won't be changed after the call.
 	Node(owner common.Hash512, path []byte, hash common.Hash512) ([]byte, error)
 }
 
