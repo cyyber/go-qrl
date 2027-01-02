@@ -29,6 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/bloombits"
+	"github.com/theQRL/go-qrl/core/filtermaps"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/txpool"
@@ -395,6 +396,10 @@ func (b *QRLAPIBackend) ServiceFilter(ctx context.Context, session *bloombits.Ma
 	for range bloomFilterThreads {
 		go session.Multiplex(bloomRetrievalBatch, bloomRetrievalWait, b.qrl.bloomRequests)
 	}
+}
+
+func (b *QRLAPIBackend) NewMatcherBackend() filtermaps.MatcherBackend {
+	return b.qrl.filterMaps.NewMatcherBackend()
 }
 
 func (b *QRLAPIBackend) Engine() consensus.Engine {
