@@ -516,30 +516,6 @@ func writeHistory(freezer *rawdb.ResettableFreezer, dl *diffLayer) error {
 	return nil
 }
 
-// checkHistories retrieves a batch of meta objects with the specified range
-// and performs the callback on each item.
-func checkHistories(freezer *rawdb.ResettableFreezer, start, count uint64, check func(*meta) error) error {
-	for count > 0 {
-		number := min(count, 10000) // split the big read into small chunks
-		blobs, err := rawdb.ReadStateHistoryMetaList(freezer, start, number)
-		if err != nil {
-			return err
-		}
-		for _, blob := range blobs {
-			var dec meta
-			if err := dec.decode(blob); err != nil {
-				return err
-			}
-			if err := check(&dec); err != nil {
-				return err
-			}
-		}
-		count -= uint64(len(blobs))
-		start += uint64(len(blobs))
-	}
-	return nil
-}
-
 // truncateFromHead removes the extra state histories from the head with the given
 // parameters. It returns the number of items removed from the head.
 func truncateFromHead(db qrldb.Batcher, freezer *rawdb.ResettableFreezer, nhead uint64) (int, error) {
