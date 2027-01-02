@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,9 +29,11 @@ import (
 	"github.com/theQRL/go-qrl/cmd/devp2p/internal/v5test"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/crypto/nodekey"
+	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/discover"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/rpc"
 	"github.com/urfave/cli/v2"
 )
 
@@ -98,7 +101,9 @@ var (
 		Name:   "listen",
 		Usage:  "Runs a node",
 		Action: discv5Listen,
-		Flags:  discoveryNodeFlags,
+		Flags: slices.Concat(discoveryNodeFlags, []cli.Flag{
+			httpAddrFlag,
+		}),
 	}
 )
 
@@ -132,6 +137,10 @@ var (
 		Name:  "parallel",
 		Usage: "How many parallel discoveries to attempt.",
 		Value: 16,
+	}
+	httpAddrFlag = &cli.StringFlag{
+		Name:  "rpc",
+		Usage: "HTTP server listening address",
 	}
 )
 
@@ -246,7 +255,20 @@ func discv5Listen(ctx *cli.Context) error {
 	defer disc.Close()
 
 	fmt.Println(disc.Self())
-	select {}
+
+	httpAddr := ctx.String(httpAddrFlag.Name)
+	if httpAddr == "" {
+		// Non-HTTP mode.
+		select {}
+	}
+
+	api := &discv5API{disc}
+	log.Info("Starting RPC API server", "addr", httpAddr)
+	srv := rpc.NewServer()
+	srv.RegisterName("discv5", api)
+	http.DefaultServeMux.Handle("/", srv)
+	httpsrv := http.Server{Addr: httpAddr, Handler: http.DefaultServeMux}
+	return httpsrv.ListenAndServe()
 }
 
 // startV5 starts an ephemeral discovery v5 node.
@@ -394,4 +416,24 @@ func parseBootnodes(ctx *cli.Context) ([]*qnode.Node, error) {
 		}
 	}
 	return nodes, nil
+}
+
+type discv5API struct {
+	host *discover.UDPv5
+}
+
+func (api *discv5API) LookupRandom(n int) (ns []*qnode.Node) {
+	it := api.host.RandomNodes()
+	for len(ns) < n && it.Next() {
+		ns = append(ns, it.Node())
+	}
+	return ns
+}
+
+func (api *discv5API) Buckets() [][]discover.BucketNode {
+	return api.host.TableBuckets()
+}
+
+func (api *discv5API) Self() *qnode.Node {
+	return api.host.Self()
 }
