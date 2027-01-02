@@ -144,6 +144,7 @@ func ApplyTransaction(config *params.ChainConfig, bc ChainContext, author *commo
 	}
 	// Create a new context to be used in the QRVM environment
 	blockContext := NewQRVMBlockContext(header, bc, author)
-	vmenv := vm.NewQRVM(blockContext, vm.TxContext{}, statedb, config, cfg)
+	txContext := NewQRVMTxContext(msg)
+	vmenv := vm.NewQRVM(blockContext, txContext, statedb, config, cfg)
 	return applyTransaction(msg, gp, statedb, header.Number, header.Hash(), tx, usedGas, vmenv)
 }
