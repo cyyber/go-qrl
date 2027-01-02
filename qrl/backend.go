@@ -103,6 +103,9 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		log.Warn("Sanitizing invalid miner gas price", "provided", config.Miner.GasPrice, "updated", qrlconfig.Defaults.Miner.GasPrice)
 		config.Miner.GasPrice = new(big.Int).Set(qrlconfig.Defaults.Miner.GasPrice)
 	}
+	if config.Miner.GasPrice.BitLen() > 256 {
+		return nil, fmt.Errorf("miner gas price exceeds 256 bits: %v", config.Miner.GasPrice)
+	}
 	if config.NoPruning && config.TrieDirtyCache > 0 {
 		if config.SnapshotCache > 0 {
 			config.TrieCleanCache += config.TrieDirtyCache * 3 / 5
