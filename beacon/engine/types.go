@@ -19,6 +19,9 @@ package engine
 import (
 	"fmt"
 	"math/big"
+	"runtime"
+	"sync"
+	"sync/atomic"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
@@ -133,16 +136,93 @@ func encodeTransactions(txs []*types.Transaction) [][]byte {
 	return enc
 }
 
-func decodeTransactions(enc [][]byte) ([]*types.Transaction, error) {
-	var txs = make([]*types.Transaction, len(enc))
-	for i, encTx := range enc {
+func DecodeTransactions(enc [][]byte) ([]*types.Transaction, error) {
+	txs := make([]*types.Transaction, len(enc))
+	workers := decodeWorkers(enc, runtime.GOMAXPROCS(0))
+	if workers < 2 || !decodeParallel(enc, txs, workers) {
+		// Decode serially, which also reports the lowest failing index if the
+		// parallel decode found an invalid transaction.
+		if err := decodeRange(enc, txs, 0, len(enc)); err != nil {
+			return nil, err
+		}
+	}
+	return txs, nil
+}
+
+// decodeParallel decodes enc into txs concurrently using the given number of
+// workers. Rather than splitting enc into fixed contiguous ranges, which can
+// load a worker unevenly when a few transactions are much larger than the rest,
+// the workers pull transactions from a shared cursor: whoever finishes first
+// takes the next transaction, so the work balances itself regardless of how
+// transaction sizes are distributed. It reports whether every transaction
+// decoded; on failure the caller re-decodes serially to report the lowest
+// failing index.
+func decodeParallel(enc [][]byte, txs []*types.Transaction, workers int) bool {
+	var (
+		cursor atomic.Int64
+		failed atomic.Bool
+		wg     sync.WaitGroup
+	)
+	for range workers {
+		wg.Go(func() {
+			for !failed.Load() {
+				i := int(cursor.Add(1)) - 1
+				if i >= len(enc) {
+					return
+				}
+				var tx types.Transaction
+				if tx.UnmarshalBinary(enc[i]) != nil {
+					failed.Store(true)
+					return
+				}
+				txs[i] = &tx
+			}
+		})
+	}
+	wg.Wait()
+	return !failed.Load()
+}
+
+// decodeBatchSize is the fewest transactions worth handing to a decode worker.
+const decodeBatchSize = 32
+
+// decodeByteBatchSize is the fewest encoded bytes worth handing to a decode
+// worker. Sizing the worker pool by total bytes as well as by transaction count
+// keeps a block of a few very large transactions (large calldata or many
+// EIP-7702 authorizations) from being decoded on a single worker.
+const decodeByteBatchSize = 256 * 1024
+
+// decodeWorkers sizes the transaction-decode worker pool from both the number of
+// transactions and their total encoded size, bounded by maxProcs. Transaction
+// count alone understates the work for a block of a few very large transactions,
+// which would otherwise decode serially. Total bytes is only a coarse proxy for
+// decode cost (calldata is barely more than a copy, whereas e.g. EIP-7702
+// authorization tuples cost far more per byte), so it is used only to decide
+// whether a block is worth parallelizing; decodeParallel balances the actual
+// per-worker load with a shared cursor, so misjudging the cost here changes only
+// how many workers start, never how evenly the work is shared.
+func decodeWorkers(enc [][]byte, maxProcs int) int {
+	var totalBytes int
+	for _, e := range enc {
+		totalBytes += len(e)
+	}
+	// Never use more workers than there are transactions: a single large
+	// transaction cannot be decoded in parallel, so extra workers would only add
+	// scheduling overhead. For a block below both thresholds this returns < 2 and
+	// the caller decodes serially, exactly as before this byte-based sizing.
+	return min(maxProcs, len(enc), max(len(enc)/decodeBatchSize, totalBytes/decodeByteBatchSize))
+}
+
+// decodeRange decodes enc[from:to] into txs.
+func decodeRange(enc [][]byte, txs []*types.Transaction, from, to int) error {
+	for i := from; i < to; i++ {
 		var tx types.Transaction
-		if err := tx.UnmarshalBinary(encTx); err != nil {
-			return nil, fmt.Errorf("invalid transaction %d: %v", i, err)
+		if err := tx.UnmarshalBinary(enc[i]); err != nil {
+			return fmt.Errorf("invalid transaction %d: %v", i, err)
 		}
 		txs[i] = &tx
 	}
-	return txs, nil
+	return nil
 }
 
 // ExecutableDataToBlock constructs a block from executable data.
@@ -152,7 +232,17 @@ func decodeTransactions(enc [][]byte) ([]*types.Transaction, error) {
 //
 // and that the blockhash of the constructed block matches the parameters.
 func ExecutableDataToBlock(data ExecutableData) (*types.Block, error) {
-	block, err := ExecutableDataToBlockNoHash(data)
+	txs, err := DecodeTransactions(data.Transactions)
+	if err != nil {
+		return nil, err
+	}
+	return ExecutableDataToBlockWithTxs(data, txs)
+}
+
+// ExecutableDataToBlockWithTxs is ExecutableDataToBlock for callers that already
+// decoded data.Transactions with DecodeTransactions.
+func ExecutableDataToBlockWithTxs(data ExecutableData, txs []*types.Transaction) (*types.Block, error) {
+	block, err := executableDataToBlock(data, txs)
 	if err != nil {
 		return nil, err
 	}
@@ -166,10 +256,15 @@ func ExecutableDataToBlock(data ExecutableData) (*types.Block, error) {
 // for stateless execution, so it skips checking if the executable data hashes to
 // the requested hash (stateless has to *compute* the root hash, it's not given).
 func ExecutableDataToBlockNoHash(data ExecutableData) (*types.Block, error) {
-	txs, err := decodeTransactions(data.Transactions)
+	txs, err := DecodeTransactions(data.Transactions)
 	if err != nil {
 		return nil, err
 	}
+	return executableDataToBlock(data, txs)
+}
+
+// executableDataToBlock assembles the block without checking the block hash.
+func executableDataToBlock(data ExecutableData, txs []*types.Transaction) (*types.Block, error) {
 	if len(data.ExtraData) > int(params.MaximumExtraDataSize) {
 		return nil, fmt.Errorf("invalid extradata length: %v", len(data.ExtraData))
 	}
@@ -185,26 +280,23 @@ func ExecutableDataToBlockNoHash(data ExecutableData) (*types.Block, error) {
 			return nil, fmt.Errorf("nil withdrawal at index %d", i)
 		}
 	}
-	withdrawalsRoot := types.DeriveSha(types.Withdrawals(data.Withdrawals), trie.NewStackTrie(nil))
 	header := &types.Header{
-		ParentHash:      data.ParentHash,
-		Coinbase:        data.FeeRecipient,
-		Root:            data.StateRoot,
-		TxHash:          types.DeriveSha(types.Transactions(txs), trie.NewStackTrie(nil)),
-		ReceiptHash:     data.ReceiptsRoot,
-		Bloom:           types.BytesToBloom(data.LogsBloom),
-		Number:          new(big.Int).SetUint64(data.Number),
-		GasLimit:        data.GasLimit,
-		GasUsed:         data.GasUsed,
-		Time:            data.Timestamp,
-		BaseFee:         data.BaseFeePerGas,
-		Extra:           data.ExtraData,
-		Random:          data.Random,
-		WithdrawalsHash: withdrawalsRoot,
+		ParentHash:  data.ParentHash,
+		Coinbase:    data.FeeRecipient,
+		Root:        data.StateRoot,
+		ReceiptHash: data.ReceiptsRoot,
+		Bloom:       types.BytesToBloom(data.LogsBloom),
+		Number:      new(big.Int).SetUint64(data.Number),
+		GasLimit:    data.GasLimit,
+		GasUsed:     data.GasUsed,
+		Time:        data.Timestamp,
+		BaseFee:     data.BaseFeePerGas,
+		Extra:       data.ExtraData,
+		Random:      data.Random,
 	}
-	return types.NewBlockWithHeader(header).
-			WithBody(types.Body{Transactions: txs, Withdrawals: data.Withdrawals}),
-		nil
+	// The transaction and withdrawal roots are derived from the body.
+	body := types.Body{Transactions: txs, Withdrawals: data.Withdrawals}
+	return types.NewBlockFromBody(header, body, trie.NewStackTrie(nil)), nil
 }
 
 // BlockToExecutableData constructs the ExecutableData structure by filling the
