@@ -99,7 +99,7 @@ func TestTransactionFetcherWaiting(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -301,7 +301,7 @@ func TestTransactionFetcherSkipWaiting(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -391,7 +391,7 @@ func TestTransactionFetcherSingletonRequesting(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -499,7 +499,7 @@ func TestTransactionFetcherFailedRescheduling(t *testing.T) {
 					<-proceed
 					return errors.New("peer disconnected")
 				},
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -582,7 +582,7 @@ func TestTransactionFetcherCleanup(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -626,7 +626,7 @@ func TestTransactionFetcherCleanupEmpty(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -669,7 +669,7 @@ func TestTransactionFetcherMissingRescheduling(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -730,7 +730,7 @@ func TestTransactionFetcherMissingCleanup(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -779,7 +779,7 @@ func TestTransactionFetcherBroadcasts(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -833,7 +833,7 @@ func TestTransactionFetcherWaitTimerResets(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -905,7 +905,7 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -981,7 +981,7 @@ func TestTransactionFetcherTimeoutTimerResets(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1059,7 +1059,7 @@ func TestTransactionFetcherRateLimiting(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1089,7 +1089,7 @@ func TestTransactionFetcherBandwidthLimiting(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1206,7 +1206,7 @@ func TestTransactionFetcherDoSProtection(t *testing.T) {
 				func(common.Hash512, byte) error { return nil },
 				nil,
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1283,7 +1283,7 @@ func TestTransactionFetcherUnderpricedDedup(t *testing.T) {
 					return errs
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1379,7 +1379,7 @@ func TestTransactionFetcherUnderpricedDoSProtection(t *testing.T) {
 					return errs
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: append(steps, []any{
@@ -1407,7 +1407,7 @@ func TestTransactionFetcherOutOfBoundDeliveries(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1466,7 +1466,7 @@ func TestTransactionFetcherDrop(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1540,7 +1540,7 @@ func TestTransactionFetcherDropRescheduling(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1587,6 +1587,7 @@ func TestInvalidAnnounceMetadata(t *testing.T) {
 				},
 				func(string, []common.Hash512) error { return nil },
 				func(peer string) { drop <- peer },
+				nil,
 			)
 		},
 		steps: []any{
@@ -1669,7 +1670,7 @@ func TestTransactionFetcherFuzzCrash01(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1697,7 +1698,7 @@ func TestTransactionFetcherFuzzCrash02(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1727,7 +1728,7 @@ func TestTransactionFetcherFuzzCrash03(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1769,7 +1770,7 @@ func TestTransactionFetcherFuzzCrash04(t *testing.T) {
 					<-proceed
 					return errors.New("peer disconnected")
 				},
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1805,7 +1806,7 @@ func TestTransactionFetcherWrongMetadata(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -1828,7 +1829,7 @@ func TestTransactionFetcherDropAlternates(t *testing.T) {
 					return make([]error, len(txs))
 				},
 				func(string, []common.Hash512) error { return nil },
-				nil,
+				nil, nil,
 			)
 		},
 		steps: []any{
@@ -2216,6 +2217,7 @@ func TestTransactionForgotten(t *testing.T) {
 		},
 		func(string, []common.Hash512) error { return nil },
 		func(string) {},
+		nil,
 		mockClock,
 		mockTime,
 		rand.New(rand.NewSource(0)), // Use fixed seed for deterministic behavior

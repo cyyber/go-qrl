@@ -40,6 +40,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/fetcher"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
+	"github.com/theQRL/go-qrl/qrl/txtracker"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
@@ -118,6 +119,7 @@ type handler struct {
 
 	downloader *downloader.Downloader
 	txFetcher  *fetcher.TxFetcher
+	txTracker  *txtracker.Tracker
 	peers      *peerSet
 
 	eventMux *event.TypeMux
@@ -209,8 +211,8 @@ func newHandler(config *handlerConfig) (*handler, error) {
 		}
 		return nil
 	}
-
-	h.txFetcher = fetcher.NewTxFetcher(validateMeta, addTxs, fetchTx, h.removePeer)
+	h.txTracker = txtracker.New()
+	h.txFetcher = fetcher.NewTxFetcher(validateMeta, addTxs, fetchTx, h.removePeer, h.txTracker.NotifyAccepted)
 	return h, nil
 }
 
@@ -433,6 +435,7 @@ func (h *handler) unregisterPeer(id string) {
 	}
 	h.downloader.UnregisterPeer(id)
 	h.txFetcher.Drop(id)
+	h.txTracker.NotifyPeerDrop(id)
 
 	if err := h.peers.unregisterPeer(id); err != nil {
 		logger.Error("QRL peer removal failed", "err", err)
@@ -450,6 +453,9 @@ func (h *handler) Start(maxPeers int) {
 
 	// start sync handlers
 	h.txFetcher.Start()
+
+	// Start the transaction tracker (records tx deliveries, credits peer inclusions).
+	h.txTracker.Start(h.chain)
 
 	// start peer handler tracker
 	h.wg.Add(1)
