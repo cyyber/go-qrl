@@ -109,7 +109,7 @@ func NewDatabase(diskdb qrldb.Database, config *Config) *Database {
 	if config.PathDB != nil {
 		db.backend = pathdb.New(diskdb, config.PathDB)
 	} else {
-		db.backend = hashdb.New(diskdb, config.HashDB, trie.MerkleResolver{})
+		db.backend = hashdb.New(diskdb, config.HashDB)
 	}
 	return db
 }
