@@ -25,6 +25,7 @@ import (
 	"github.com/davecgh/go-spew/spew"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
@@ -93,7 +94,7 @@ func testSetupGenesis(t *testing.T, scheme string) {
 		customghash = common.HexToHash512("0xb784f087af287ad0a9363cbdafee5e9492bf02ce3eada39ed8e4ffc03fe642ac9a047da54a11c807c91a9f30330dbf85ed7b55415c0becea19375979cf9a8d87")
 		customg     = Genesis{
 			Config: &params.ChainConfig{},
-			Alloc: GenesisAlloc{
+			Alloc: types.GenesisAlloc{
 				{1}: {Balance: big.NewInt(1), Storage: map[common.StorageKey]common.StorageValue64{{1}: {1}}},
 			},
 		}
@@ -299,7 +300,7 @@ func TestGenesis_Commit(t *testing.T) {
 func TestReadWriteGenesisAlloc(t *testing.T) {
 	var (
 		db    = rawdb.NewMemoryDatabase()
-		alloc = &GenesisAlloc{
+		alloc = &types.GenesisAlloc{
 			{1}: {Balance: big.NewInt(1), Storage: map[common.StorageKey]common.StorageValue64{{1}: {1}}},
 			{2}: {Balance: big.NewInt(2), Storage: map[common.StorageKey]common.StorageValue64{{2}: {2}}},
 		}
@@ -308,7 +309,7 @@ func TestReadWriteGenesisAlloc(t *testing.T) {
 	blob, _ := json.Marshal(alloc)
 	rawdb.WriteGenesisStateSpec(db, hash, blob)
 
-	var reload GenesisAlloc
+	var reload types.GenesisAlloc
 	err := reload.UnmarshalJSON(rawdb.ReadGenesisStateSpec(db, hash))
 	if err != nil {
 		t.Fatalf("Failed to load genesis state %v", err)

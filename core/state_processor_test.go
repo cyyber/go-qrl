@@ -92,12 +92,12 @@ func TestStateProcessorErrors(t *testing.T) {
 			db       = rawdb.NewMemoryDatabase()
 			gspec    = &Genesis{
 				Config: config,
-				Alloc: GenesisAlloc{
-					address0: GenesisAccount{
+				Alloc: types.GenesisAlloc{
+					address0: types.Account{
 						Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)), // 10 quanta
 						Nonce:   0,
 					},
-					address1: GenesisAccount{
+					address1: types.Account{
 						Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)), // 10 quanta
 						Nonce:   math.MaxUint64,
 					},
@@ -244,8 +244,8 @@ func TestStateProcessorErrors(t *testing.T) {
 					Config: &params.ChainConfig{
 						ChainID: big.NewInt(1),
 					},
-					Alloc: GenesisAlloc{
-						common.HexToAddress("Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000071562b71999873DB5b286dF957af199Ec94617F7"): GenesisAccount{
+					Alloc: types.GenesisAlloc{
+						common.HexToAddress("Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000071562b71999873DB5b286dF957af199Ec94617F7"): types.Account{
 							Balance: big.NewInt(1000000000000000000), // 1 quanta
 							Nonce:   0,
 						},
@@ -284,8 +284,8 @@ func TestStateProcessorErrors(t *testing.T) {
 			db      = rawdb.NewMemoryDatabase()
 			gspec   = &Genesis{
 				Config: config,
-				Alloc: GenesisAlloc{
-					address: GenesisAccount{
+				Alloc: types.GenesisAlloc{
+					address: types.Account{
 						Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)), // 10 quanta
 						Nonce:   0,
 						Code:    common.FromHex("0xB0B0FACE"),
@@ -329,8 +329,8 @@ func TestStateProcessorRejectsNonEmptyExtraParams(t *testing.T) {
 		db      = rawdb.NewMemoryDatabase()
 		gspec   = &Genesis{
 			Config: config,
-			Alloc: GenesisAlloc{
-				from: GenesisAccount{
+			Alloc: types.GenesisAlloc{
+				from: types.Account{
 					Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta)),
 					Nonce:   0,
 				},
@@ -376,8 +376,8 @@ func TestReceiptEffectiveGasPrice(t *testing.T) {
 		from    = common.Address(wallet1.GetAddress())
 		gspec   = &Genesis{
 			Config: config,
-			Alloc: GenesisAlloc{
-				from: GenesisAccount{Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta))},
+			Alloc: types.GenesisAlloc{
+				from: types.Account{Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta))},
 			},
 		}
 		tip = big.NewInt(7)
