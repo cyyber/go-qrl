@@ -32,8 +32,6 @@ var (
 	// ErrBlockOversized is returned if the size of the RLP-encoded block
 	// exceeds the cap established by EIP 7934
 	ErrBlockOversized = errors.New("block RLP-encoded size exceeds maximum")
-
-	errSideChainReceipts = errors.New("side blocks can't be accepted as ancient chain data")
 )
 
 // List of qrvm-call-message pre-checking errors. All state transition messages will
