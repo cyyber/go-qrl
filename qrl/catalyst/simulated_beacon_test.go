@@ -90,12 +90,12 @@ func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 		testWallet = testutil.MustLoadAccount("alice").MustWallet()
 
 		// testAddr is the QRL address of the tester account.
-		testAddr = testWallet.GetAddress()
+		testAddr = common.Address(testWallet.GetAddress())
 	)
 
 	// short period (1 second) for testing purposes
 	var gasLimit uint64 = 10_000_000
-	genesis := core.DeveloperGenesisBlock(gasLimit, testAddr)
+	genesis := core.DeveloperGenesisBlock(gasLimit, &testAddr)
 	node, qrlService, mock := startSimulatedBeaconQRLService(t, genesis, 1)
 	_ = mock
 	defer node.Close()
@@ -159,9 +159,9 @@ func TestOnDemandSpam(t *testing.T) {
 		withdrawals     []types.Withdrawal
 		txs                    = make(map[common.Hash512]*types.Transaction)
 		testWallet             = testutil.MustLoadAccount("alice").MustWallet()
-		testAddr               = testWallet.GetAddress()
+		testAddr               = common.Address(testWallet.GetAddress())
 		gasLimit        uint64 = 10_000_000
-		genesis                = core.DeveloperGenesisBlock(gasLimit, testAddr)
+		genesis                = core.DeveloperGenesisBlock(gasLimit, &testAddr)
 		node, qrl, mock        = startSimulatedBeaconQRLService(t, genesis, 0)
 		_                      = newSimulatedBeaconAPI(mock)
 		signer                 = types.NewZondSigner(qrl.BlockChain().Config().ChainID)
