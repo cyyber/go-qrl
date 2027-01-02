@@ -73,6 +73,10 @@ type txPool interface {
 	// tx hash.
 	Get(hash common.Hash512) *types.Transaction
 
+	// GetMetadata returns the transaction type and transaction size with the
+	// given transaction hash.
+	GetMetadata(hash common.Hash512) *txpool.TxMetadata
+
 	// Add should add the given transactions to the pool.
 	Add(txs []*types.Transaction, local bool, sync bool) []error
 
