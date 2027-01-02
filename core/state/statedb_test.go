@@ -520,9 +520,17 @@ func (test *snapshotTest) checkEqual(state, checkstate *StateDB) error {
 		return fmt.Errorf("got GetRefund() == %d, want GetRefund() == %d",
 			state.GetRefund(), checkstate.GetRefund())
 	}
-	if !reflect.DeepEqual(state.GetLogs(common.Hash512{}, 0, common.Hash512{}), checkstate.GetLogs(common.Hash512{}, 0, common.Hash512{})) {
+	if !reflect.DeepEqual(state.GetLogs(common.Hash512{}), checkstate.GetLogs(common.Hash512{})) {
 		return fmt.Errorf("got GetLogs(common.Hash512{}) == %v, want GetLogs(common.Hash512{}) == %v",
-			state.GetLogs(common.Hash512{}, 0, common.Hash512{}), checkstate.GetLogs(common.Hash512{}, 0, common.Hash512{}))
+			state.GetLogs(common.Hash512{}), checkstate.GetLogs(common.Hash512{}))
+	}
+	if state.LogCount() != checkstate.LogCount() {
+		return fmt.Errorf("got LogCount() == %d, want LogCount() == %d",
+			state.LogCount(), checkstate.LogCount())
+	}
+	if state.LogCount() != uint(len(state.Logs())) {
+		return fmt.Errorf("got LogCount() == %d, want len(Logs()) == %d",
+			state.LogCount(), len(state.Logs()))
 	}
 	return nil
 }

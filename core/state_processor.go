@@ -78,10 +78,11 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 			return nil, nil, 0, fmt.Errorf("could not apply tx %d [%v]: %w", i, tx.Hash().Hex(), err)
 		}
 		statedb.SetTxContext(tx.Hash(), i)
-		receipt, err := applyTransaction(msg, gp, statedb, blockNumber, blockHash, tx, usedGas, vmenv)
+		receipt, err := applyTransaction(msg, gp, statedb, tx, usedGas, vmenv)
 		if err != nil {
 			return nil, nil, 0, fmt.Errorf("could not apply tx %d [%v]: %w", i, tx.Hash().Hex(), err)
 		}
+		deriveFullReceipt(receipt, vmenv, statedb, blockNumber, blockHash, tx)
 		receipts = append(receipts, receipt)
 		allLogs = append(allLogs, receipt.Logs...)
 	}
@@ -92,7 +93,9 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 	return receipts, allLogs, *usedGas, nil
 }
 
-func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (*types.Receipt, error) {
+// applyTransaction applies the transaction and returns a receipt that contains only
+// consensus fields.
+func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (*types.Receipt, error) {
 	// Create a new context to be used in the QRVM environment.
 	txContext := NewQRVMTxContext(msg)
 	qrvm.Reset(txContext, statedb)
@@ -115,22 +118,37 @@ func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNu
 	} else {
 		receipt.Status = types.ReceiptStatusSuccessful
 	}
-	receipt.TxHash = tx.Hash()
 	receipt.GasUsed = result.UsedGas
-	receipt.EffectiveGasPrice = new(big.Int).Set(msg.GasPrice)
+
+	// Set the receipt logs and create the bloom filter.
+	receipt.Logs = statedb.GetLogs(tx.Hash())
+	receipt.Bloom = types.CreateBloom(types.Receipts{receipt})
+	return receipt, err
+}
+
+// deriveFullReceipt adds metadata for imported-block consumers.
+// Mining leaves these fields unset until the completed block is available.
+func deriveFullReceipt(receipt *types.Receipt, qrvm *vm.QRVM, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, tx *types.Transaction) {
+	receipt.TxHash = tx.Hash()
+
+	receipt.EffectiveGasPrice = new(big.Int).Set(qrvm.TxContext.GasPrice)
 
 	// If the transaction created a contract, store the creation address in the receipt.
-	if msg.To == nil {
+	if tx.To() == nil {
 		receipt.ContractAddress = crypto.CreateAddress(qrvm.TxContext.Origin, tx.Nonce())
 	}
 
-	// Set the receipt logs and create the bloom filter.
-	receipt.Logs = statedb.GetLogs(tx.Hash(), blockNumber.Uint64(), blockHash)
-	receipt.Bloom = types.CreateBloom(types.Receipts{receipt})
+	logIndex := statedb.LogCount() - uint(len(receipt.Logs))
+	for i, log := range receipt.Logs {
+		log.TxHash = receipt.TxHash
+		log.TxIndex = uint(statedb.TxIndex())
+		log.Index = logIndex + uint(i)
+		log.BlockHash = blockHash
+		log.BlockNumber = blockNumber.Uint64()
+	}
 	receipt.BlockHash = blockHash
 	receipt.BlockNumber = blockNumber
 	receipt.TransactionIndex = uint(statedb.TxIndex())
-	return receipt, err
 }
 
 // ApplyTransaction attempts to apply a transaction to the given state database
@@ -144,6 +162,7 @@ func ApplyTransaction(config *params.ChainConfig, bc ChainContext, author *commo
 	}
 	// Create a new context to be used in the QRVM environment
 	blockContext := NewQRVMBlockContext(header, bc, author)
-	vmenv := vm.NewQRVM(blockContext, vm.TxContext{}, statedb, config, cfg)
-	return applyTransaction(msg, gp, statedb, header.Number, header.Hash(), tx, usedGas, vmenv)
+	txContext := NewQRVMTxContext(msg)
+	vmenv := vm.NewQRVM(blockContext, txContext, statedb, config, cfg)
+	return applyTransaction(msg, gp, statedb, tx, usedGas, vmenv)
 }
