@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/big"
 	"runtime"
+	"time"
 
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common"
@@ -57,17 +58,31 @@ import (
 	gqrlversion "github.com/theQRL/go-qrl/version"
 )
 
+const (
+	// This is the fairness knob for the discovery mixer. When looking for peers, we'll
+	// wait this long for a single source of candidates before moving on and trying other
+	// sources. If this timeout expires, the source will be skipped in this round, but it
+	// will continue to fetch in the background and will have a chance with a new timeout
+	// in the next rounds, giving it overall more time but a proportionally smaller share.
+	// We expect a normal source to produce ~10 candidates per second.
+	discmixTimeout = 100 * time.Millisecond
+
+	// discoveryPrefetchBuffer is the number of peers to pre-fetch from a discovery
+	// source. It is useful to avoid the negative effects of potential longer timeouts
+	// in the discovery, keeping dial progress while waiting for the next batch of
+	// candidates.
+	discoveryPrefetchBuffer = 32
+)
+
 // QRL implements the QRL full node service.
 type QRL struct {
-	config *qrlconfig.Config
+	// core protocol objects
+	config     *qrlconfig.Config
+	txPool     *txpool.TxPool
+	blockchain *core.BlockChain
 
-	// Handlers
-	txPool *txpool.TxPool
-
-	blockchain         *core.BlockChain
-	handler            *handler
-	qrlDialCandidates  qnode.Iterator
-	snapDialCandidates qnode.Iterator
+	handler *handler
+	discmix *qnode.FairMix
 
 	// DB interfaces
 	chainDb qrldb.Database // Block chain database
@@ -158,6 +173,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		bloomRequests:     make(chan chan *bloombits.Retrieval),
 		bloomIndexer:      core.NewBloomIndexer(chainDb, params.BloomBitsBlocks, params.BloomConfirms),
 		p2pServer:         stack.Server(),
+		discmix:           qnode.NewFairMix(discmixTimeout),
 		shutdownTracker:   shutdowncheck.NewShutdownTracker(chainDb),
 	}
 	bcVersion := rawdb.ReadDatabaseVersion(chainDb)
@@ -229,17 +245,6 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	qrl.APIBackend = &QRLAPIBackend{qrl, nil}
 
 	qrl.APIBackend.gpo = gasprice.NewOracle(qrl.APIBackend, config.GPO, config.Miner.GasPrice)
-
-	// Setup DNS discovery iterators.
-	dnsclient := dnsdisc.NewClient(dnsdisc.Config{})
-	qrl.qrlDialCandidates, err = dnsclient.NewIterator(qrl.config.QRLDiscoveryURLs...)
-	if err != nil {
-		return nil, err
-	}
-	qrl.snapDialCandidates, err = dnsclient.NewIterator(qrl.config.SnapDiscoveryURLs...)
-	if err != nil {
-		return nil, err
-	}
 
 	// Start the RPC service
 	qrl.netRPCService = qrlapi.NewNetAPI(qrl.p2pServer, networkID)
@@ -322,9 +327,9 @@ func (s *QRL) EngineMaxReorgDepth() uint64        { return s.config.EngineMaxReo
 // Protocols returns all the currently configured
 // network protocols to start.
 func (s *QRL) Protocols() []p2p.Protocol {
-	protos := qrl.MakeProtocols((*qrlHandler)(s.handler), s.networkID, s.qrlDialCandidates)
+	protos := qrl.MakeProtocols((*qrlHandler)(s.handler), s.networkID, s.discmix)
 	if s.config.SnapshotCache > 0 {
-		protos = append(protos, snap.MakeProtocols((*snapHandler)(s.handler), s.snapDialCandidates)...)
+		protos = append(protos, snap.MakeProtocols((*snapHandler)(s.handler))...)
 	}
 	return protos
 }
@@ -332,7 +337,9 @@ func (s *QRL) Protocols() []p2p.Protocol {
 // Start implements node.Lifecycle, starting all internal goroutines needed by the
 // QRL protocol implementation.
 func (s *QRL) Start() error {
-	qrl.StartQNRUpdater(s.blockchain, s.p2pServer.LocalNode())
+	if err := s.setupDiscovery(); err != nil {
+		return err
+	}
 
 	// Start the bloom bits servicing goroutines
 	s.startBloomHandlers(params.BloomBitsBlocks)
@@ -348,12 +355,44 @@ func (s *QRL) Start() error {
 	return nil
 }
 
+func (s *QRL) setupDiscovery() error {
+	qrl.StartQNRUpdater(s.blockchain, s.p2pServer.LocalNode())
+
+	// Add qrl nodes from DNS.
+	dnsclient := dnsdisc.NewClient(dnsdisc.Config{})
+	if len(s.config.QRLDiscoveryURLs) > 0 {
+		iter, err := dnsclient.NewIterator(s.config.QRLDiscoveryURLs...)
+		if err != nil {
+			return err
+		}
+		s.discmix.AddSource(iter)
+	}
+
+	// Add snap nodes from DNS.
+	if len(s.config.SnapDiscoveryURLs) > 0 {
+		iter, err := dnsclient.NewIterator(s.config.SnapDiscoveryURLs...)
+		if err != nil {
+			return err
+		}
+		s.discmix.AddSource(iter)
+	}
+
+	// Add DHT nodes from discv5.
+	if s.p2pServer.DiscV5 != nil {
+		filter := qrl.NewNodeFilter(s.blockchain)
+		iter := qnode.Filter(s.p2pServer.DiscV5.RandomNodes(), filter)
+		iter = qnode.NewBufferIter(iter, discoveryPrefetchBuffer)
+		s.discmix.AddSource(iter)
+	}
+
+	return nil
+}
+
 // Stop implements node.Lifecycle, terminating all internal goroutines used by the
 // QRL protocol.
 func (s *QRL) Stop() error {
 	// Stop all the peer-related stuff first.
-	s.qrlDialCandidates.Close()
-	s.snapDialCandidates.Close()
+	s.discmix.Close()
 	s.handler.Stop()
 
 	// Then stop everything else.
