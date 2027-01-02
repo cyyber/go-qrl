@@ -906,7 +906,7 @@ func TestCall(t *testing.T) {
 			overrides: StateOverride{
 				randomAccounts[2].addr: OverrideAccount{
 					Code:      hex2Bytes("60005460005260206020f3"),
-					StateDiff: &map[common.StorageKey]common.StorageValue64{{}: common.BytesToStorageValue64(common.BigToHash(big.NewInt(123)).Bytes())},
+					StateDiff: map[common.StorageKey]common.StorageValue64{{}: common.BytesToStorageValue64(common.BigToHash(big.NewInt(123)).Bytes())},
 				},
 			},
 			want: "0x000000000000000000000000000000000000000000000000000000000000007b",
@@ -983,9 +983,9 @@ func newAccounts(n int) (accounts []Account) {
 	return accounts
 }
 
-func newRPCBalance(balance *big.Int) **hexutil.Big {
+func newRPCBalance(balance *big.Int) *hexutil.Big {
 	rpcBalance := (*hexutil.Big)(balance)
-	return &rpcBalance
+	return rpcBalance
 }
 
 func hex2Bytes(str string) *hexutil.Bytes {
@@ -1804,8 +1804,8 @@ func TestStateOverrideConflictingStorage(t *testing.T) {
 	}
 	overrides := StateOverride{
 		common.Address{}: {
-			State:     &map[common.StorageKey]common.StorageValue64{},
-			StateDiff: &map[common.StorageKey]common.StorageValue64{},
+			State:     map[common.StorageKey]common.StorageValue64{},
+			StateDiff: map[common.StorageKey]common.StorageValue64{},
 		},
 	}
 	err = overrides.Apply(statedb)
