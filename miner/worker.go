@@ -328,6 +328,7 @@ func (miner *Miner) commitTransactions(env *environment, txs *transactionsByPric
 func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) error {
 	miner.confMu.RLock()
 	tip := miner.config.GasPrice
+	prio := miner.prio
 	miner.confMu.RUnlock()
 
 	// Retrieve the pending transactions pre-filtered by the 1559 dynamic fees
@@ -340,22 +341,23 @@ func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) 
 	pendingTxs := miner.txpool.Pending(filter)
 
 	// Split the pending transactions into locals and remotes.
-	localTxs, remoteTxs := make(map[common.Address][]*txpool.LazyTransaction), pendingTxs
-	for _, account := range miner.txpool.Locals() {
-		if txs := remoteTxs[account]; len(txs) > 0 {
-			delete(remoteTxs, account)
-			localTxs[account] = txs
+	prioTxs, normalTxs := make(map[common.Address][]*txpool.LazyTransaction), pendingTxs
+
+	for _, account := range prio {
+		if txs := normalTxs[account]; len(txs) > 0 {
+			delete(normalTxs, account)
+			prioTxs[account] = txs
 		}
 	}
 	// Fill the block with all available pending transactions.
-	if len(localTxs) > 0 {
-		txs := newTransactionsByPriceAndNonce(env.signer, localTxs, env.header.BaseFee)
+	if len(prioTxs) > 0 {
+		txs := newTransactionsByPriceAndNonce(env.signer, prioTxs, env.header.BaseFee)
 		if err := miner.commitTransactions(env, txs, interrupt); err != nil {
 			return err
 		}
 	}
-	if len(remoteTxs) > 0 {
-		txs := newTransactionsByPriceAndNonce(env.signer, remoteTxs, env.header.BaseFee)
+	if len(normalTxs) > 0 {
+		txs := newTransactionsByPriceAndNonce(env.signer, normalTxs, env.header.BaseFee)
 		if err := miner.commitTransactions(env, txs, interrupt); err != nil {
 			return err
 		}
