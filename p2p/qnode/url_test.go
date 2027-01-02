@@ -18,7 +18,6 @@ package qnode
 
 import (
 	"encoding/base64"
-	"errors"
 	"net"
 	"reflect"
 	"strings"
@@ -27,15 +26,6 @@ import (
 	"github.com/theQRL/go-qrl/p2p/qnr"
 	"github.com/theQRL/go-qrl/rlp"
 )
-
-func init() {
-	lookupIPFunc = func(name string) ([]net.IP, error) {
-		if name == "node.example.org" {
-			return []net.IP{{33, 44, 55, 66}}, nil
-		}
-		return nil, errors.New("no such host")
-	}
-}
 
 // testID is the node ID used in the URL tests.
 const testIDHex = "1dd9d65c4552b5eb43d5ad55a2ee3f56c6cbc1c64a5c8d659f51fcd51bace2431dd9d65c4552b5eb43d5ad55a2ee3f56c6cbc1c64a5c8d659f51fcd51bace243"
@@ -95,10 +85,6 @@ var parseNodeTests = []struct {
 	},
 	// Complete node URLs with IP address and ports
 	{
-		input:     "qnode://" + testIDHex + "@invalid.:3",
-		wantError: `no such host`,
-	},
-	{
 		input:     "qnode://" + testIDHex + "@127.0.0.1:foo",
 		wantError: `invalid port`,
 	},
@@ -109,6 +95,10 @@ var parseNodeTests = []struct {
 	{
 		input:      "qnode://" + testIDHex + "@127.0.0.1:52150",
 		wantResult: NewUnsigned(testID, net.IP{127, 0, 0, 1}, 52150, 52150),
+	},
+	{
+		input:      "qnode://" + testIDHex + "@valid.:3",
+		wantResult: NewUnsigned(testID, nil, 3, 3).WithHostname("valid."),
 	},
 	{
 		input:      "qnode://" + testIDHex + "@[::]:52150",
