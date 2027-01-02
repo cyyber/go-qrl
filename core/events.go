@@ -17,6 +17,8 @@
 package core
 
 import (
+	"time"
+
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
 )
@@ -28,11 +30,18 @@ type NewTxsEvent struct{ Txs []*types.Transaction }
 type RemovedLogsEvent struct{ Logs []*types.Log }
 
 type ChainEvent struct {
-	Block        *types.Block
-	Hash         common.Hash512
-	Logs         []*types.Log
+	Header       *types.Header
 	Receipts     []*types.Receipt
 	Transactions []*types.Transaction
 }
 
-type ChainHeadEvent struct{ Block *types.Block }
+type ChainHeadEvent struct {
+	Header *types.Header
+}
+
+// NewPayloadEvent is posted when engine_newPayloadVX processes a block.
+type NewPayloadEvent struct {
+	Hash           common.Hash512
+	Number         uint64
+	ProcessingTime time.Duration
+}
