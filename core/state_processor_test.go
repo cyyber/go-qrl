@@ -173,7 +173,7 @@ func TestStateProcessorErrors(t *testing.T) {
 				txs: []*types.Transaction{
 					mkDynamicTx(wallet1, 0, common.Address{}, big.NewInt(0), params.TxGas, big.NewInt(0), big.NewInt(0)),
 				},
-				want: "could not apply tx 0 [0x773a9a87d389c3b35eca8411044433bdc39e0907f60e55f54d86b84c7e3acff8]: max fee per gas less than block base fee: address Q8AC356c6E37760C7706ebA2Fa7e08b78D8b01FDfAF4a4B91d4a244b59C73eAB4657362f640E94EDa01Fd397D0c8774fD80d4d8B815A22200988D0A886c979A9A, maxFeePerGas: 0 baseFee: 87500000000",
+				want: "could not apply tx 0 [0x773a9a87d389c3b35eca8411044433bdc39e0907f60e55f54d86b84c7e3acff8]: max fee per gas less than block base fee: address Q8AC356c6E37760C7706ebA2Fa7e08b78D8b01FDfAF4a4B91d4a244b59C73eAB4657362f640E94EDa01Fd397D0c8774fD80d4d8B815A22200988D0A886c979A9A, maxFeePerGas: 0, baseFee: 87500000000",
 			},
 			{ // ErrTipVeryHigh
 				txs: []*types.Transaction{
