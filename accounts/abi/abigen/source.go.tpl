@@ -4,8 +4,10 @@
 package {{.Package}}
 
 import (
+	"context"
 	"math/big"
 	"strings"
+	"time"
 	"errors"
 
 	qrl "github.com/theQRL/go-qrl"
@@ -27,6 +29,8 @@ var (
 	_ = types.BloomLookup
 	_ = event.NewSubscription
 	_ = abi.ConvertType
+	_ = time.Tick
+	_ = context.Background
 )
 
 {{$structs := .Structs}}
@@ -87,6 +91,13 @@ var (
 			{{decapitalise $name}}Addr, tx, _, err := Deploy{{capitalise $name}}(auth, backend)
 			if err != nil {
 			    return common.Address{}, nil, nil, err
+			}
+			{
+			    ctx, cancel := context.WithTimeout(context.Background(), 5 * time.Second)
+			    defer cancel()
+			    if err := bind.WaitAccepted(ctx, backend, tx); err != nil {
+			        return common.Address{}, nil, nil, err
+			    }
 			}
 			// The pool's pending nonce may not include the library tx yet.
 			auth.Nonce = new(big.Int).SetUint64(tx.Nonce() + 1)
