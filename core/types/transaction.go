@@ -94,6 +94,9 @@ type TxData interface {
 
 	encode(*bytes.Buffer) error
 	decode([]byte) error
+
+	// sigHash returns the hash of the transaction that is ought to be signed
+	sigHash(*big.Int, []byte, []byte) common.Hash512
 }
 
 // EncodeRLP implements rlp.Encoder
