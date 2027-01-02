@@ -27,6 +27,7 @@ import (
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus"
+	"github.com/theQRL/go-qrl/consensus/misc/eip1559"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/bloombits"
 	"github.com/theQRL/go-qrl/core/rawdb"
@@ -364,6 +365,10 @@ func (b *QRLAPIBackend) SuggestGasTipCap(ctx context.Context) (*big.Int, error) 
 
 func (b *QRLAPIBackend) FeeHistory(ctx context.Context, blockCount uint64, lastBlock rpc.BlockNumber, rewardPercentiles []float64) (firstBlock *big.Int, reward [][]*big.Int, baseFee []*big.Int, gasUsedRatio []float64, err error) {
 	return b.gpo.FeeHistory(ctx, blockCount, lastBlock, rewardPercentiles)
+}
+
+func (b *QRLAPIBackend) BaseFee(ctx context.Context) *big.Int {
+	return eip1559.CalcBaseFee(b.ChainConfig(), b.CurrentHeader())
 }
 
 func (b *QRLAPIBackend) ChainDb() qrldb.Database {

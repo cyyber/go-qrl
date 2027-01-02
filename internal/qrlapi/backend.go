@@ -45,6 +45,7 @@ type Backend interface {
 
 	SuggestGasTipCap(ctx context.Context) (*big.Int, error)
 	FeeHistory(ctx context.Context, blockCount uint64, lastBlock rpc.BlockNumber, rewardPercentiles []float64) (*big.Int, [][]*big.Int, []*big.Int, []float64, error)
+	BaseFee(ctx context.Context) *big.Int
 	ChainDb() qrldb.Database
 	AccountManager() *accounts.Manager
 	RPCGasCap() uint64             // global gas cap for qrl_call over rpc: DoS protection
