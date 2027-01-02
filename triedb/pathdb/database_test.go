@@ -48,8 +48,7 @@ func updateTrie(addrHash common.Hash512, root common.Hash512, dirties, cleans ma
 			h.Update(key.Bytes(), val)
 		}
 	}
-	root, nodes, _ := h.Commit(false)
-	return root, nodes
+	return h.Commit(false)
 }
 
 func generateAccount(storageRoot common.Hash512) types.StateAccount {
