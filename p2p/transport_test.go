@@ -32,11 +32,13 @@ func TestProtocolHandshake(t *testing.T) {
 	var (
 		prv0, _ = nodekey.GenerateKey()
 		id0     = qnode.PubkeyToID(prv0.Public())
-		hs0     = &protoHandshake{Version: 3, ID: id0[:], Caps: []Cap{{"a", 0}, {"b", 2}}}
+		hs0     = devp2pProtocolHandshake{Version: 3, ID: id0[:], Caps: []Cap{{"a", 0}, {"b", 2}}}
+		hello0  = transportHello{NodeID: id0, Caps: hs0.Caps}
 
 		prv1, _ = nodekey.GenerateKey()
 		id1     = qnode.PubkeyToID(prv1.Public())
-		hs1     = &protoHandshake{Version: 3, ID: id1[:], Caps: []Cap{{"c", 1}, {"d", 3}}}
+		hs1     = devp2pProtocolHandshake{Version: 3, ID: id1[:], Caps: []Cap{{"c", 1}, {"d", 3}}}
+		hello1  = transportHello{NodeID: id1, Caps: hs1.Caps}
 
 		wg sync.WaitGroup
 	)
@@ -51,24 +53,23 @@ func TestProtocolHandshake(t *testing.T) {
 		defer wg.Done()
 		defer fd0.Close()
 		frame := newRLPX(fd0, &id1)
-		rpubkey, err := frame.doEncHandshake(prv0)
+		rnode, err := frame.doEncHandshake(prv0)
 		if err != nil {
 			t.Errorf("dial side enc handshake failed: %v", err)
 			return
 		}
-		if !rpubkey.Equal(prv1.Public()) {
-			t.Errorf("dial side remote pubkey mismatch: got %x, want %x", rpubkey.Bytes(), prv1.Public().Bytes())
+		if rnode.ID() != id1 {
+			t.Errorf("dial side remote ID mismatch: got %v, want %v", rnode.ID(), id1)
 			return
 		}
 
-		phs, err := frame.doProtoHandshake(hs0)
+		hello, err := frame.doProtoHandshake(&hs0)
 		if err != nil {
 			t.Errorf("dial side proto handshake error: %v", err)
 			return
 		}
-		phs.Rest = nil
-		if !reflect.DeepEqual(phs, hs1) {
-			t.Errorf("dial side proto handshake mismatch:\ngot: %s\nwant: %s\n", spew.Sdump(phs), spew.Sdump(hs1))
+		if !reflect.DeepEqual(hello, hello1) {
+			t.Errorf("dial side proto handshake mismatch:\ngot: %s\nwant: %s\n", spew.Sdump(hello), spew.Sdump(hs1))
 			return
 		}
 		frame.close(DiscQuitting)
@@ -77,23 +78,22 @@ func TestProtocolHandshake(t *testing.T) {
 		defer wg.Done()
 		defer fd1.Close()
 		rlpx := newRLPX(fd1, nil)
-		rpubkey, err := rlpx.doEncHandshake(prv1)
+		rnode, err := rlpx.doEncHandshake(prv1)
 		if err != nil {
 			t.Errorf("listen side enc handshake failed: %v", err)
 			return
 		}
-		if !rpubkey.Equal(prv0.Public()) {
-			t.Errorf("listen side remote pubkey mismatch: got %x, want %x", rpubkey.Bytes(), prv0.Public().Bytes())
+		if rnode.ID() != id0 {
+			t.Errorf("listen side remote ID mismatch: got %v, want %v", rnode.ID(), id0)
 			return
 		}
 
-		phs, err := rlpx.doProtoHandshake(hs1)
+		phs, err := rlpx.doProtoHandshake(&hs1)
 		if err != nil {
 			t.Errorf("listen side proto handshake error: %v", err)
 			return
 		}
-		phs.Rest = nil
-		if !reflect.DeepEqual(phs, hs0) {
+		if !reflect.DeepEqual(phs, hello0) {
 			t.Errorf("listen side proto handshake mismatch:\ngot: %s\nwant: %s\n", spew.Sdump(phs), spew.Sdump(hs0))
 			return
 		}
@@ -135,11 +135,11 @@ func TestProtocolHandshakeErrors(t *testing.T) {
 		{
 			code: handshakeMsg,
 			msg:  []byte{1, 2, 3},
-			err:  newPeerError(errInvalidMsg, "(code 0) (size 4) rlp: expected input list for p2p.protoHandshake"),
+			err:  newPeerError(errInvalidMsg, "(code 0) (size 4) rlp: expected input list for p2p.devp2pProtocolHandshake"),
 		},
 		{
 			code: handshakeMsg,
-			msg:  &protoHandshake{Version: 3},
+			msg:  &devp2pProtocolHandshake{Version: 3},
 			err:  DiscInvalidIdentity,
 		},
 	}
@@ -147,7 +147,8 @@ func TestProtocolHandshakeErrors(t *testing.T) {
 	for i, test := range tests {
 		p1, p2 := MsgPipe()
 		go Send(p1, test.code, test.msg)
-		_, err := readProtocolHandshake(p2)
+		var hs devp2pProtocolHandshake
+		err := readProtocolHandshake(p2, &hs)
 		if !reflect.DeepEqual(err, test.err) {
 			t.Errorf("test %d: error mismatch: got %q, want %q", i, err, test.err)
 		}
