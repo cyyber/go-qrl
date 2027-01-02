@@ -32,7 +32,6 @@ import (
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/rawdb"
-	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p"
@@ -42,7 +41,6 @@ import (
 
 // Node is a container on which services can be registered.
 type Node struct {
-	eventmux      *event.TypeMux
 	config        *Config
 	accman        *accounts.Manager
 	log           log.Logger
@@ -112,7 +110,6 @@ func New(conf *Config) (*Node, error) {
 	node := &Node{
 		config:        conf,
 		inprocHandler: server,
-		eventmux:      new(event.TypeMux),
 		log:           conf.Logger,
 		stop:          make(chan struct{}),
 		server:        &p2p.Server{Config: conf.P2P},
@@ -705,12 +702,6 @@ func (n *Node) WSAuthEndpoint() string {
 		return n.httpAuth.urlPrefix("ws") + n.httpAuth.listenAddr() + n.httpAuth.wsConfig.prefix
 	}
 	return n.wsAuth.urlPrefix("ws") + n.wsAuth.listenAddr() + n.wsAuth.wsConfig.prefix
-}
-
-// EventMux retrieves the event multiplexer used by all the network services in
-// the current protocol stack.
-func (n *Node) EventMux() *event.TypeMux {
-	return n.eventmux
 }
 
 // OpenDatabase opens an existing database with the given name (or creates one if no
