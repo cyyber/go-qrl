@@ -37,6 +37,7 @@ import (
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/gasprice"
+	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrl/tracers"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rpc"
@@ -89,7 +90,13 @@ func (b *QRLAPIBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumb
 		}
 		return block, nil
 	}
-	return b.qrl.blockchain.GetHeaderByNumber(uint64(number)), nil
+	var bn uint64
+	if number == rpc.EarliestBlockNumber {
+		bn = b.HistoryPruningCutoff()
+	} else {
+		bn = uint64(number)
+	}
+	return b.qrl.blockchain.GetHeaderByNumber(bn), nil
 }
 
 func (b *QRLAPIBackend) HeaderByNumberOrHash(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) (*types.Header, error) {
@@ -141,11 +148,27 @@ func (b *QRLAPIBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumbe
 		}
 		return b.qrl.blockchain.GetBlock(header.Hash(), header.Number.Uint64()), nil
 	}
-	return b.qrl.blockchain.GetBlockByNumber(uint64(number)), nil
+	bn := uint64(number) // the resolved number
+	if number == rpc.EarliestBlockNumber {
+		bn = b.HistoryPruningCutoff()
+	}
+	block := b.qrl.blockchain.GetBlockByNumber(bn)
+	if block == nil && bn < b.HistoryPruningCutoff() {
+		return nil, &qrlconfig.PrunedHistoryError{}
+	}
+	return block, nil
 }
 
 func (b *QRLAPIBackend) BlockByHash(ctx context.Context, hash common.Hash512) (*types.Block, error) {
-	return b.qrl.blockchain.GetBlockByHash(hash), nil
+	number := b.qrl.blockchain.GetBlockNumber(hash)
+	if number == nil {
+		return nil, nil
+	}
+	block := b.qrl.blockchain.GetBlock(hash, *number)
+	if block == nil && *number < b.HistoryPruningCutoff() {
+		return nil, &qrlconfig.PrunedHistoryError{}
+	}
+	return block, nil
 }
 
 // GetBody returns body of a block. It does not resolve special block numbers.
@@ -153,10 +176,14 @@ func (b *QRLAPIBackend) GetBody(ctx context.Context, hash common.Hash512, number
 	if number < 0 || hash == (common.Hash512{}) {
 		return nil, errors.New("invalid arguments; expect hash and no special block numbers")
 	}
-	if body := b.qrl.blockchain.GetBody(hash); body != nil {
-		return body, nil
+	body := b.qrl.blockchain.GetBody(hash)
+	if body == nil {
+		if uint64(number) < b.HistoryPruningCutoff() {
+			return nil, &qrlconfig.PrunedHistoryError{}
+		}
+		return nil, errors.New("block body not found")
 	}
-	return nil, errors.New("block body not found")
+	return body, nil
 }
 
 func (b *QRLAPIBackend) BlockByNumberOrHash(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) (*types.Block, error) {
@@ -175,6 +202,9 @@ func (b *QRLAPIBackend) BlockByNumberOrHash(ctx context.Context, blockNrOrHash r
 		}
 		block := b.qrl.blockchain.GetBlock(hash, header.Number.Uint64())
 		if block == nil {
+			if header.Number.Uint64() < b.HistoryPruningCutoff() {
+				return nil, &qrlconfig.PrunedHistoryError{}
+			}
 			return nil, errors.New("header found, but block body is missing")
 		}
 		return block, nil
@@ -234,8 +264,17 @@ func (b *QRLAPIBackend) StateAndHeaderByNumberOrHash(ctx context.Context, blockN
 	return nil, nil, errors.New("invalid arguments; neither block nor hash specified")
 }
 
+func (b *QRLAPIBackend) HistoryPruningCutoff() uint64 {
+	bn, _ := b.qrl.blockchain.HistoryPruningCutoff()
+	return bn
+}
+
 func (b *QRLAPIBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {
 	return b.qrl.blockchain.GetReceiptsByHash(hash), nil
+}
+
+func (b *QRLAPIBackend) GetCanonicalReceipt(tx *types.Transaction, blockHash common.Hash512, blockNumber, blockIndex uint64) (*types.Receipt, error) {
+	return b.qrl.blockchain.GetCanonicalReceipt(tx, blockHash, blockNumber, blockIndex)
 }
 
 func (b *QRLAPIBackend) GetLogs(ctx context.Context, hash common.Hash512, number uint64) ([][]*types.Log, error) {
@@ -304,25 +343,25 @@ func (b *QRLAPIBackend) GetPoolTransaction(hash common.Hash512) *types.Transacti
 	return b.qrl.txPool.Get(hash)
 }
 
-// GetTransaction retrieves the lookup along with the transaction itself associate
-// with the given transaction hash.
+// GetCanonicalTransaction retrieves the lookup along with the transaction itself
+// associate with the given transaction hash.
 //
-// An error will be returned if the transaction is not found, and background
-// indexing for transactions is still in progress. The error is used to indicate the
-// scenario explicitly that the transaction might be reachable shortly.
+// A null will be returned if the transaction is not found. The transaction is not
+// existent from the node's perspective. This can be due to the transaction indexer
+// not being finished. The caller must explicitly check the indexer progress.
 //
-// A null will be returned in the transaction is not found and background transaction
-// indexing is already finished. The transaction is not existent from the perspective
-// of node.
-func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
-	lookup, tx, err := b.qrl.blockchain.GetTransactionLookup(txHash)
-	if err != nil {
-		return false, nil, common.Hash512{}, 0, 0, err
-	}
+// Notably, only the transaction in the canonical chain is visible.
+func (b *QRLAPIBackend) GetCanonicalTransaction(txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64) {
+	lookup, tx := b.qrl.blockchain.GetCanonicalTransaction(txHash)
 	if lookup == nil || tx == nil {
-		return false, nil, common.Hash512{}, 0, 0, nil
+		return false, nil, common.Hash512{}, 0, 0
 	}
-	return true, tx, lookup.BlockHash, lookup.BlockIndex, lookup.Index, nil
+	return true, tx, lookup.BlockHash, lookup.BlockIndex, lookup.Index
+}
+
+// TxIndexDone returns true if the transaction indexer has finished indexing.
+func (b *QRLAPIBackend) TxIndexDone() bool {
+	return b.qrl.blockchain.TxIndexDone()
 }
 
 func (b *QRLAPIBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
@@ -349,7 +388,7 @@ func (b *QRLAPIBackend) SubscribeNewTxsEvent(ch chan<- core.NewTxsEvent) event.S
 	return b.qrl.txPool.SubscribeTransactions(ch)
 }
 
-func (b *QRLAPIBackend) SyncProgress() qrl.SyncProgress {
+func (b *QRLAPIBackend) SyncProgress(ctx context.Context) qrl.SyncProgress {
 	prog := b.qrl.Downloader().Progress()
 	if txProg, err := b.qrl.blockchain.TxIndexProgress(); err == nil {
 		prog.TxIndexFinishedBlocks = txProg.Indexed
