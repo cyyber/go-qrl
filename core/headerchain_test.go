@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
@@ -74,7 +75,9 @@ func TestHeaderInsertion(t *testing.T) {
 		t.Fatal(err)
 	}
 	// chain A: G->A1->A2...A128
-	_, chainA := makeHeaderChainWithGenesis(gspec, 128, beacon.NewFaker(), 10)
+	genDb, chainA := makeHeaderChainWithGenesis(gspec, 128, beacon.NewFaker(), 10)
+	// chain B: G->A1->B1...B128
+	chainB := makeHeaderChain(gspec.Config, chainA[0], 128, beacon.NewFaker(), genDb, 10)
 
 	// Inserting 64 headers on an empty chain, expecting
 	// 1 callbacks, 1 canon-status, 0 sidestatus,
@@ -88,6 +91,21 @@ func TestHeaderInsertion(t *testing.T) {
 	// 1 callbacks, 1 canon, 0 side
 	testInsert(t, hc, chainA[32:96], CanonStatTy, nil)
 
-	// Inserting more A-headers, taking back the canonicality
+	// Inserting headers from chain B, overtaking the canon chain blindly
+	testInsert(t, hc, chainB[0:32], CanonStatTy, nil)
+
+	// Inserting more headers on chain B, but we don't have the parent
+	testInsert(t, hc, chainB[34:36], NonStatTy, consensus.ErrUnknownAncestor)
+
+	// Inserting more headers on chain B, extend the canon chain
+	testInsert(t, hc, chainB[32:97], CanonStatTy, nil)
+
+	// Inserting more headers on chain A, taking back the canonicality
 	testInsert(t, hc, chainA[90:100], CanonStatTy, nil)
+
+	// And B becomes canon again
+	testInsert(t, hc, chainB[97:107], CanonStatTy, nil)
+
+	// And B becomes even longer
+	testInsert(t, hc, chainB[107:128], CanonStatTy, nil)
 }
