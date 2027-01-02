@@ -29,7 +29,6 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	qrlsvc "github.com/theQRL/go-qrl/qrl"
 	"github.com/theQRL/go-qrl/qrl/catalyst"
-	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/filters"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 	"github.com/theQRL/go-qrl/qrlclient"
@@ -85,7 +84,7 @@ func NewBackend(alloc core.GenesisAlloc, options ...func(nodeConf *node.Config, 
 		GasLimit: qrlconfig.Defaults.Miner.GasCeil,
 		Alloc:    alloc,
 	}
-	qrlConf.SyncMode = downloader.FullSync
+	qrlConf.SyncMode = qrlconfig.FullSync
 	qrlConf.TxPool.NoLocals = true
 	// Commit should seal every pending transaction, so don't let the miner stop
 	// filling the block on a slow machine

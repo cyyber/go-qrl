@@ -27,7 +27,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/miner"
 	"github.com/theQRL/go-qrl/params"
-	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/gasprice"
 )
 
@@ -43,7 +42,8 @@ var FullNodeGPO = gasprice.Config{
 
 // Defaults contains default settings for use on the QRL main net.
 var Defaults = Config{
-	SyncMode:            downloader.SnapSync,
+	HistoryMode:         AllHistory,
+	SyncMode:            SnapSync,
 	NetworkId:           1,
 	TransactionHistory:  2350000,
 	StateHistory:        params.FullImmutabilityThreshold,
@@ -78,7 +78,10 @@ type Config struct {
 	// Network ID separates blockchains on the peer-to-peer networking level. When left
 	// zero, the chain ID is used as network ID.
 	NetworkId uint64
-	SyncMode  downloader.SyncMode
+	SyncMode  SyncMode
+
+	// HistoryMode configures chain history retention.
+	HistoryMode HistoryMode
 
 	// This can be set to list of qnrtree:// URLs which will be queried for
 	// nodes to connect to.
