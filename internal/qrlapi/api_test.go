@@ -396,7 +396,7 @@ func newTestBackend(t *testing.T, n int, gspec *core.Genesis, engine consensus.E
 	txconfig := legacypool.DefaultConfig
 	txconfig.Journal = ""
 	legacyPool := legacypool.New(txconfig, chain)
-	txPool, err := txpool.New(new(big.Int).SetUint64(txconfig.PriceLimit), chain, []txpool.SubPool{legacyPool})
+	txPool, err := txpool.New(txconfig.PriceLimit, chain, []txpool.SubPool{legacyPool})
 	if err != nil {
 		t.Fatalf("failed to create txpool: %v", err)
 	}

@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/davecgh/go-spew/spew"
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
@@ -79,7 +80,7 @@ func TestAccountRange(t *testing.T) {
 		hash := common.HexToHash512(fmt.Sprintf("%x", i))
 		addr := common.BytesToAddress(crypto.SHA3_512Hash(hash.Bytes()).Bytes())
 		addrs[i] = addr
-		sdb.SetBalance(addrs[i], big.NewInt(1))
+		sdb.SetBalance(addrs[i], uint256.NewInt(1))
 		if _, ok := m[addr]; ok {
 			t.Fatalf("bad")
 		} else {
@@ -250,7 +251,7 @@ func TestDebugAPI_ClearTxpool(t *testing.T) {
 	txconfig.Journal = "" // Don't litter the disk with test journals
 
 	legacyPool := legacypool.New(txconfig, chain)
-	pool, _ := txpool.New(new(big.Int).SetUint64(txconfig.PriceLimit), chain, []txpool.SubPool{legacyPool})
+	pool, _ := txpool.New(txconfig.PriceLimit, chain, []txpool.SubPool{legacyPool})
 
 	qrl := &QRL{
 		blockchain: chain,

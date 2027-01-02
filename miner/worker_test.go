@@ -18,7 +18,6 @@ package miner
 
 import (
 	"errors"
-	"math/big"
 	"testing"
 	"time"
 
@@ -74,7 +73,7 @@ func TestGenerateWorkStateReadFailure(t *testing.T) {
 		t.Cleanup(chain.Stop)
 
 		pool := legacypool.New(testTxPoolConfig, chain)
-		txPool, err := txpool.New(new(big.Int).SetUint64(testTxPoolConfig.PriceLimit), chain, []txpool.SubPool{pool})
+		txPool, err := txpool.New(testTxPoolConfig.PriceLimit, chain, []txpool.SubPool{pool})
 		if err != nil {
 			t.Fatalf("txpool.New failed: %v", err)
 		}
