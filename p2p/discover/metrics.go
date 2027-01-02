@@ -36,7 +36,15 @@ var (
 	bucketsCounter      []*metrics.Counter
 	ingressTrafficMeter = metrics.NewRegisteredMeter(ingressMeterName, nil)
 	egressTrafficMeter  = metrics.NewRegisteredMeter(egressMeterName, nil)
+	v5BadPacketMeter    = metrics.NewRegisteredMeter(moduleName+"/v5/bad", nil)
 )
+
+// markInbound counts a received packet by its wire name, e.g. discover/ingress/PING/v5.
+func markInbound(name string) {
+	if metrics.Enabled() {
+		metrics.GetOrRegisterMeter(ingressMeterName+"/"+name, nil).Mark(1)
+	}
+}
 
 func init() {
 	for i := range nBuckets {

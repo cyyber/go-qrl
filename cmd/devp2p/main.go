@@ -20,8 +20,10 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/theQRL/go-qrl/cmd/utils"
 	"github.com/theQRL/go-qrl/internal/debug"
 	"github.com/theQRL/go-qrl/internal/flags"
+	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/urfave/cli/v2"
 )
@@ -30,9 +32,16 @@ var app = flags.NewApp("go-qrl devp2p tool")
 
 func init() {
 	app.Flags = append(app.Flags, debug.Flags...)
+	app.Flags = append(app.Flags, utils.MetricsFlags...)
 	app.Before = func(ctx *cli.Context) error {
 		flags.MigrateGlobalFlags(ctx)
-		return debug.Setup(ctx)
+		if err := debug.Setup(ctx); err != nil {
+			return err
+		}
+		cfg := metrics.DefaultConfig
+		utils.SetMetricsConfig(ctx, &cfg)
+		utils.SetupMetrics(&cfg)
+		return nil
 	}
 	app.After = func(ctx *cli.Context) error {
 		debug.Exit()

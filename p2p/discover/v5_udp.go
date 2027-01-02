@@ -950,9 +950,11 @@ func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr *net.UDPAddr) error {
 			t.unhandled <- up
 			return nil
 		}
+		v5BadPacketMeter.Mark(1)
 		t.log.Debug("Bad discv5 packet", "id", fromID, "addr", addr, "err", err)
 		return err
 	}
+	markInbound(packet.Name())
 	if f, ok := packet.(*v5wire.Fragment); ok {
 		// Put the fragments together. The complete packet is processed as if it
 		// had arrived in one piece.
@@ -965,9 +967,11 @@ func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr *net.UDPAddr) error {
 			err = errors.New("fragment in fragments")
 		}
 		if err != nil {
+			v5BadPacketMeter.Mark(1)
 			t.log.Debug("Bad discv5 packet", "id", fromID, "addr", addr, "err", err)
 			return err
 		}
+		markInbound(packet.Name())
 	}
 	if fromNode != nil {
 		// Handshake succeeded. Keep the record for handshakes with the node.
