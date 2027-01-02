@@ -30,6 +30,7 @@ import (
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/p2p"
+	"github.com/theQRL/go-qrl/qrl/tracers"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
@@ -205,6 +206,17 @@ func (qc *Client) SubscribeFullPendingTransactions(ctx context.Context, ch chan<
 // SubscribePendingTransactions subscribes to new pending transaction hashes.
 func (qc *Client) SubscribePendingTransactions(ctx context.Context, ch chan<- common.Hash512) (*rpc.ClientSubscription, error) {
 	return qc.c.QRLSubscribe(ctx, ch, "newPendingTransactions")
+}
+
+// TraceTransaction returns the structured logs created during the execution of QRVM
+// and returns them as a JSON object.
+func (qc *Client) TraceTransaction(ctx context.Context, hash common.Hash512, config *tracers.TraceConfig) (any, error) {
+	var result any
+	err := qc.c.CallContext(ctx, &result, "debug_traceTransaction", hash.Hex(), config)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func toBlockNumArg(number *big.Int) string {
