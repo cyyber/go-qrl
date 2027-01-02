@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -147,14 +148,14 @@ type UDPv5 struct {
 
 type sendRequest struct {
 	destID   qnode.ID
-	destAddr *net.UDPAddr
+	destAddr netip.AddrPort
 	msg      v5wire.Packet
 }
 
 // callV5 represents a remote procedure call against another node.
 type callV5 struct {
 	id   qnode.ID
-	addr *net.UDPAddr
+	addr netip.AddrPort
 	node *qnode.Node // This is required to perform handshakes.
 
 	// refreshRecord makes the call perform a new handshake, in which the record of
@@ -245,7 +246,7 @@ func newUDPv5(conn UDPConn, ln *qnode.LocalNode, cfg Config) (*UDPv5, error) {
 		cancelCloseCtx: cancelCloseCtx,
 	}
 	t.talk = newTalkSystem(t)
-	tab, err := newMeteredTable(t, t.db, cfg)
+	tab, err := newTable(t, t.db, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -267,12 +268,6 @@ func (t *UDPv5) Close() {
 		t.wg.Wait()
 		t.tab.close()
 	})
-}
-
-// Ping sends a ping message to the given node.
-func (t *UDPv5) Ping(n *qnode.Node) error {
-	_, err := t.ping(n)
-	return err
 }
 
 // Resolve searches for a specific node with the given ID and tries to get the most recent
@@ -300,6 +295,36 @@ func (t *UDPv5) Resolve(n *qnode.Node) *qnode.Node {
 	return n
 }
 
+// ResolveNodeId searches for a specific Node with the given ID.
+// It returns nil if the nodeId could not be resolved.
+func (t *UDPv5) ResolveNodeId(id qnode.ID) *qnode.Node {
+	if id == t.Self().ID() {
+		return t.Self()
+	}
+
+	n := t.tab.getNode(id)
+	if n != nil {
+		// Try asking directly. This works if the Node is still responding on the endpoint we have.
+		if resp, err := t.RequestQNR(n); err == nil {
+			return resp
+		}
+	}
+
+	// Otherwise do a network lookup.
+	result := t.Lookup(id)
+	for _, rn := range result {
+		if rn.ID() == id {
+			if n != nil && rn.Seq() <= n.Seq() {
+				return n
+			} else {
+				return rn
+			}
+		}
+	}
+
+	return n
+}
+
 // resolveNode returns the given node with its record. Nodes which are learned from
 // other nodes are known by ID and endpoint only. If the record of such a node is not
 // known, it is requested from the node.
@@ -307,7 +332,7 @@ func (t *UDPv5) resolveNode(n *qnode.Node) (*qnode.Node, error) {
 	if n.HasRecord() {
 		return n, nil
 	}
-	if known := t.getNode(n.ID()); known != nil {
+	if known := t.GetNode(n.ID()); known != nil {
 		return known, nil
 	}
 	return t.RequestQNR(n)
@@ -315,9 +340,9 @@ func (t *UDPv5) resolveNode(n *qnode.Node) (*qnode.Node, error) {
 
 // resolveNodes returns the given nodes with their records. Nodes whose record can't
 // be obtained are left out. The records are requested concurrently.
-func (t *UDPv5) resolveNodes(nodes []*node) []*node {
+func (t *UDPv5) resolveNodes(nodes []*qnode.Node) []*qnode.Node {
 	var (
-		resolved = make([]*node, len(nodes))
+		resolved = make([]*qnode.Node, len(nodes))
 		wg       sync.WaitGroup
 	)
 	for i, n := range nodes {
@@ -328,16 +353,22 @@ func (t *UDPv5) resolveNodes(nodes []*node) []*node {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			rn, err := t.resolveNode(unwrapNode(n))
+			rn, err := t.resolveNode(n)
 			if err != nil {
-				t.log.Trace("Can't get record of node", "id", n.ID(), "addr", n.addr(), "err", err)
+				addr, _ := n.UDPEndpoint()
+				t.log.Trace("Can't get record of node", "id", n.ID(), "addr", addr, "err", err)
 				return
 			}
-			resolved[i] = &node{Node: *rn, addedAt: n.addedAt, livenessChecks: n.livenessChecks}
+			resolved[i] = rn
 		}()
 	}
 	wg.Wait()
-	return slices.DeleteFunc(resolved, func(n *node) bool { return n == nil })
+	return slices.DeleteFunc(resolved, func(n *qnode.Node) bool { return n == nil })
+}
+
+// TableBuckets returns the content of the local table by bucket.
+func (t *UDPv5) TableBuckets() [][]BucketNode {
+	return t.tab.Nodes()
 }
 
 // AllNodes returns all the nodes stored in the local table.
@@ -348,10 +379,21 @@ func (t *UDPv5) AllNodes() []*qnode.Node {
 
 	for _, b := range &t.tab.buckets {
 		for _, n := range b.entries {
-			nodes = append(nodes, unwrapNode(n))
+			nodes = append(nodes, n.Node)
 		}
 	}
 	return nodes
+}
+
+// AddKnownNode adds a node to the routing table.
+// The function should be used for testing only.
+func (t *UDPv5) AddKnownNode(n *qnode.Node) bool {
+	return t.tab.addFoundNode(n, true)
+}
+
+// DeleteNode removes a node from the routing table. Used for Portal discv5 DeleteQnr API.
+func (t *UDPv5) DeleteNode(n *qnode.Node) {
+	t.tab.deleteNode(n)
 }
 
 // LocalNode returns the current local Node running the
@@ -381,7 +423,7 @@ func (t *UDPv5) TalkRequest(n *qnode.Node, protocol string, request []byte) ([]b
 }
 
 // TalkRequestToID sends a talk request to a node and waits for a response.
-func (t *UDPv5) TalkRequestToID(id qnode.ID, addr *net.UDPAddr, protocol string, request []byte) ([]byte, error) {
+func (t *UDPv5) TalkRequestToID(id qnode.ID, addr netip.AddrPort, protocol string, request []byte) ([]byte, error) {
 	req := &v5wire.TalkRequest{Protocol: protocol, Message: request}
 	resp := t.callToID(id, addr, v5wire.TalkResponseMsg, req)
 	defer t.callDone(resp)
@@ -404,8 +446,7 @@ func (t *UDPv5) RandomNodes() qnode.Iterator {
 // It returns the closest nodes to target, with their records. Nodes which
 // don't answer the request for their record are not returned.
 func (t *UDPv5) Lookup(target qnode.ID) []*qnode.Node {
-	result := t.newLookup(t.closeCtx, target).run()
-	return unwrapNodes(t.resolveNodes(wrapNodes(result)))
+	return t.resolveNodes(t.newLookup(t.closeCtx, target).run())
 }
 
 // lookupRandom looks up a random target.
@@ -427,26 +468,26 @@ func (t *UDPv5) newRandomLookup(ctx context.Context) *lookup {
 }
 
 func (t *UDPv5) newLookup(ctx context.Context, target qnode.ID) *lookup {
-	return newLookup(ctx, t.tab, target, func(n *node) ([]*node, error) {
+	return newLookup(ctx, t.tab, target, func(n *qnode.Node) ([]*qnode.Node, error) {
 		return t.lookupWorker(n, target)
 	})
 }
 
 // lookupWorker performs FINDNODE calls against a single node during lookup.
-func (t *UDPv5) lookupWorker(destNode *node, target qnode.ID) ([]*node, error) {
+func (t *UDPv5) lookupWorker(destNode *qnode.Node, target qnode.ID) ([]*qnode.Node, error) {
 	var (
 		dists = lookupDistances(target, destNode.ID())
 		nodes = nodesByDistance{target: target}
 		err   error
 	)
 	var r []*qnode.Node
-	r, err = t.findnode(unwrapNode(destNode), dists)
+	r, err = t.Findnode(destNode, dists)
 	if errors.Is(err, errClosed) {
 		return nil, err
 	}
 	for _, n := range r {
 		if n.ID() != t.Self().ID() {
-			nodes.push(wrapNode(n), findnodeResultLimit)
+			nodes.push(n, findnodeResultLimit)
 		}
 	}
 	return nodes.entries, err
@@ -471,6 +512,16 @@ func lookupDistances(target, dest qnode.ID) (dists []uint) {
 
 // ping calls PING on a node and waits for a PONG response.
 func (t *UDPv5) ping(n *qnode.Node) (uint64, error) {
+	pong, err := t.Ping(n)
+	if err != nil {
+		return 0, err
+	}
+
+	return pong.QNRSeq, nil
+}
+
+// Ping calls PING on a node and waits for a PONG response.
+func (t *UDPv5) Ping(n *qnode.Node) (*v5wire.Pong, error) {
 	req := &v5wire.Ping{QNRSeq: t.localNode.Node().Seq()}
 	resp := t.callToNode(n, v5wire.PongMsg, req)
 	defer t.callDone(resp)
@@ -480,9 +531,9 @@ func (t *UDPv5) ping(n *qnode.Node) (uint64, error) {
 		// The time of the pong makes the node a candidate for seeding the table
 		// from the database.
 		t.db.UpdateLastPongReceived(n.ID(), n.IP(), time.Now())
-		return pong.(*v5wire.Pong).QNRSeq, nil
+		return pong.(*v5wire.Pong), nil
 	case err := <-resp.err:
-		return 0, err
+		return nil, err
 	}
 }
 
@@ -492,7 +543,7 @@ func (t *UDPv5) ping(n *qnode.Node) (uint64, error) {
 // the handshake is completed with a PING. A record which RequestQNR returns therefore
 // comes from a node which holds the key of the record.
 func (t *UDPv5) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
-	addr := &net.UDPAddr{IP: n.IP(), Port: n.UDP()}
+	addr, _ := n.UDPEndpoint()
 	c := &callV5{id: n.ID(), addr: addr, refreshRecord: true}
 	t.initCall(c, v5wire.PongMsg, &v5wire.Ping{QNRSeq: t.localNode.Node().Seq()})
 	defer t.callDone(c)
@@ -503,7 +554,7 @@ func (t *UDPv5) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 		if c.node == nil || !c.node.HasRecord() {
 			return nil, errors.New("no record received")
 		}
-		if err := t.checkNodeAddr(addr.IP, c.node); err != nil {
+		if err := t.checkNodeAddr(addr.Addr().AsSlice(), c.node); err != nil {
 			return nil, err
 		}
 		return c.node, nil
@@ -515,14 +566,14 @@ func (t *UDPv5) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
 // requestRecord returns the record of n with the given sequence number, or a later
 // one. It is requested from the node if it is not known.
 func (t *UDPv5) requestRecord(n *qnode.Node, seq uint64) (*qnode.Node, error) {
-	if known := t.getNode(n.ID()); known != nil && known.Seq() >= seq {
+	if known := t.GetNode(n.ID()); known != nil && known.Seq() >= seq {
 		return known, nil
 	}
 	return t.RequestQNR(n)
 }
 
-// findnode calls FINDNODE on a node and waits for responses.
-func (t *UDPv5) findnode(n *qnode.Node, distances []uint) ([]*qnode.Node, error) {
+// Findnode calls FINDNODE on a node and waits for responses.
+func (t *UDPv5) Findnode(n *qnode.Node, distances []uint) ([]*qnode.Node, error) {
 	resp := t.callToNode(n, v5wire.NodesMsg, &v5wire.Findnode{Distances: distances})
 	return t.waitForNodes(resp, distances)
 }
@@ -573,7 +624,7 @@ func (t *UDPv5) verifyResponseNode(c *callV5, e *v5wire.NodeEntry, distances []u
 		return nil, errors.New("invalid IP")
 	}
 	node := qnode.NewUnsigned(e.ID, e.IP, int(e.TCP), int(e.UDP))
-	if err := t.checkNodeAddr(c.addr.IP, node); err != nil {
+	if err := t.checkNodeAddr(c.addr.Addr().AsSlice(), node); err != nil {
 		return nil, err
 	}
 	if distances != nil {
@@ -587,7 +638,7 @@ func (t *UDPv5) verifyResponseNode(c *callV5, e *v5wire.NodeEntry, distances []u
 	}
 	seen[node.ID()] = struct{}{}
 
-	if known := t.getNode(e.ID); known != nil && known.Seq() >= e.Seq && t.checkNodeAddr(c.addr.IP, known) == nil {
+	if known := t.GetNode(e.ID); known != nil && known.Seq() >= e.Seq && t.checkNodeAddr(c.addr.Addr().AsSlice(), known) == nil {
 		return known, nil
 	}
 	return node, nil
@@ -611,14 +662,14 @@ func (t *UDPv5) checkNodeAddr(sender net.IP, node *qnode.Node) error {
 // callToNode sends the given call and sets up a handler for response packets (of message
 // type responseType). Responses are dispatched to the call's response channel.
 func (t *UDPv5) callToNode(n *qnode.Node, responseType byte, req v5wire.Packet) *callV5 {
-	addr := &net.UDPAddr{IP: n.IP(), Port: n.UDP()}
+	addr, _ := n.UDPEndpoint()
 	c := &callV5{id: n.ID(), addr: addr, node: n}
 	t.initCall(c, responseType, req)
 	return c
 }
 
 // callToID is like callToNode, but for cases where the node record is not available.
-func (t *UDPv5) callToID(id qnode.ID, addr *net.UDPAddr, responseType byte, req v5wire.Packet) *callV5 {
+func (t *UDPv5) callToID(id qnode.ID, addr netip.AddrPort, responseType byte, req v5wire.Packet) *callV5 {
 	c := &callV5{id: id, addr: addr}
 	t.initCall(c, responseType, req)
 	return c
@@ -786,12 +837,12 @@ func (t *UDPv5) sendCall(c *callV5) {
 
 // sendResponse sends a response packet to the given node.
 // This doesn't trigger a handshake even if no keys are available.
-func (t *UDPv5) sendResponse(toID qnode.ID, toAddr *net.UDPAddr, packet v5wire.Packet) error {
+func (t *UDPv5) sendResponse(toID qnode.ID, toAddr netip.AddrPort, packet v5wire.Packet) error {
 	_, err := t.send(toID, toAddr, packet, nil)
 	return err
 }
 
-func (t *UDPv5) sendFromAnotherThread(toID qnode.ID, toAddr *net.UDPAddr, packet v5wire.Packet) {
+func (t *UDPv5) sendFromAnotherThread(toID qnode.ID, toAddr netip.AddrPort, packet v5wire.Packet) {
 	select {
 	case t.sendCh <- sendRequest{toID, toAddr, packet}:
 	case <-t.closeCtx.Done():
@@ -799,7 +850,7 @@ func (t *UDPv5) sendFromAnotherThread(toID qnode.ID, toAddr *net.UDPAddr, packet
 }
 
 // send sends a packet to the given node.
-func (t *UDPv5) send(toID qnode.ID, toAddr *net.UDPAddr, packet v5wire.Packet, c *v5wire.Whoareyou) (v5wire.Nonce, error) {
+func (t *UDPv5) send(toID qnode.ID, toAddr netip.AddrPort, packet v5wire.Packet, c *v5wire.Whoareyou) (v5wire.Nonce, error) {
 	addr := toAddr.String()
 	t.logcontext = append(t.logcontext[:0], "id", toID, "addr", addr)
 	t.logcontext = packet.AppendLogInfo(t.logcontext)
@@ -814,7 +865,7 @@ func (t *UDPv5) send(toID qnode.ID, toAddr *net.UDPAddr, packet v5wire.Packet, c
 	if len(enc) > maxPacketSize {
 		err = t.sendFragments(toID, toAddr, enc, c)
 	} else {
-		_, err = t.conn.WriteToUDP(enc, toAddr)
+		_, err = t.conn.WriteToUDPAddrPort(enc, toAddr)
 	}
 	t.log.Trace(">> "+packet.Name(), t.logcontext...)
 	return nonce, err
@@ -826,7 +877,7 @@ var errPacketTooLarge = errors.New("packet too large for a datagram and not part
 // of a handshake can be this large: the handshake packet itself, which answers the
 // challenge c, and the node record, which is sent to a node that was challenged. The
 // fragments are marked with the ID of the challenge.
-func (t *UDPv5) sendFragments(toID qnode.ID, toAddr *net.UDPAddr, enc []byte, c *v5wire.Whoareyou) error {
+func (t *UDPv5) sendFragments(toID qnode.ID, toAddr netip.AddrPort, enc []byte, c *v5wire.Whoareyou) error {
 	if c == nil {
 		c = t.codec.CurrentChallenge(toID, toAddr.String())
 	}
@@ -838,7 +889,7 @@ func (t *UDPv5) sendFragments(toID qnode.ID, toAddr *net.UDPAddr, enc []byte, c 
 		return err
 	}
 	for _, f := range fragments {
-		if _, err := t.conn.WriteToUDP(f, toAddr); err != nil {
+		if _, err := t.conn.WriteToUDPAddrPort(f, toAddr); err != nil {
 			return err
 		}
 	}
@@ -847,7 +898,7 @@ func (t *UDPv5) sendFragments(toID qnode.ID, toAddr *net.UDPAddr, enc []byte, c 
 
 // addFragment handles a fragment packet. It returns the complete packet when f is
 // the last fragment that was missing, and nil otherwise.
-func (t *UDPv5) addFragment(f *v5wire.Fragment, fromID qnode.ID, fromAddr *net.UDPAddr) []byte {
+func (t *UDPv5) addFragment(f *v5wire.Fragment, fromID qnode.ID, fromAddr netip.AddrPort) []byte {
 	if !t.expectsFragments(f.ID, fromID, fromAddr) {
 		t.log.Debug("Unexpected "+f.Name(), "id", fromID, "addr", fromAddr)
 		return nil
@@ -891,18 +942,14 @@ func (t *UDPv5) addFragment(f *v5wire.Fragment, fromID qnode.ID, fromAddr *net.U
 // expectsFragments reports whether a packet in fragments is expected from the given
 // node. This is the case in a handshake with the node, and the fragments must carry
 // the ID of the challenge of that handshake.
-func (t *UDPv5) expectsFragments(fid v5wire.FragmentID, fromID qnode.ID, fromAddr *net.UDPAddr) bool {
+func (t *UDPv5) expectsFragments(fid v5wire.FragmentID, fromID qnode.ID, fromAddr netip.AddrPort) bool {
 	// The node was sent a challenge, and answers it with a handshake packet.
 	if c := t.codec.CurrentChallenge(fromID, fromAddr.String()); c != nil && c.FragmentID() == fid {
 		return true
 	}
 	// The node has sent a challenge, and was asked for its record.
 	c := t.activeCallByNode[fromID]
-	return c != nil && c.recordRequested && c.challenge.FragmentID() == fid && sameEndpoint(c.addr, fromAddr)
-}
-
-func sameEndpoint(a, b *net.UDPAddr) bool {
-	return a.IP.Equal(b.IP) && a.Port == b.Port
+	return c != nil && c.recordRequested && c.challenge.FragmentID() == fid && c.addr == fromAddr
 }
 
 // readLoop runs in its own goroutine and reads packets from the network.
@@ -911,7 +958,7 @@ func (t *UDPv5) readLoop() {
 
 	buf := make([]byte, maxPacketSize)
 	for range t.readNextCh {
-		nbytes, from, err := t.conn.ReadFromUDP(buf)
+		nbytes, from, err := t.conn.ReadFromUDPAddrPort(buf)
 		if netutil.IsTemporaryError(err) {
 			// Ignore temporary read errors.
 			t.log.Debug("Temporary UDP read error", "err", err)
@@ -928,7 +975,7 @@ func (t *UDPv5) readLoop() {
 }
 
 // dispatchReadPacket sends a packet into the dispatch loop.
-func (t *UDPv5) dispatchReadPacket(from *net.UDPAddr, content []byte) bool {
+func (t *UDPv5) dispatchReadPacket(from netip.AddrPort, content []byte) bool {
 	select {
 	case t.packetInCh <- ReadPacket{content, from}:
 		return true
@@ -938,7 +985,7 @@ func (t *UDPv5) dispatchReadPacket(from *net.UDPAddr, content []byte) bool {
 }
 
 // handlePacket decodes and processes an incoming packet from the network.
-func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr *net.UDPAddr) error {
+func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr netip.AddrPort) error {
 	addr := fromAddr.String()
 	fromID, fromNode, packet, err := t.codec.Decode(rawpacket, addr)
 	if err != nil {
@@ -975,10 +1022,10 @@ func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr *net.UDPAddr) error {
 			t.records.Add(fromNode.ID(), fromNode)
 		}
 		// Add to table if the record's endpoint is acceptable.
-		if err := t.checkNodeAddr(fromAddr.IP, fromNode); err != nil {
+		if err := t.checkNodeAddr(fromAddr.Addr().AsSlice(), fromNode); err != nil {
 			t.log.Debug("Ignoring handshake record", "id", fromID, "addr", addr, "err", err)
 		} else {
-			t.tab.addSeenNode(wrapNode(fromNode))
+			t.tab.addInboundNode(fromNode)
 		}
 	}
 	if packet.Kind() != v5wire.WhoareyouPacket {
@@ -992,13 +1039,13 @@ func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr *net.UDPAddr) error {
 }
 
 // handleCallResponse dispatches a response packet to the call waiting for it.
-func (t *UDPv5) handleCallResponse(fromID qnode.ID, fromAddr *net.UDPAddr, p v5wire.Packet) bool {
+func (t *UDPv5) handleCallResponse(fromID qnode.ID, fromAddr netip.AddrPort, p v5wire.Packet) bool {
 	ac := t.activeCallByNode[fromID]
 	if ac == nil || !bytes.Equal(p.RequestID(), ac.reqid) {
 		t.log.Debug(fmt.Sprintf("Unsolicited/late %s response", p.Name()), "id", fromID, "addr", fromAddr)
 		return false
 	}
-	if !fromAddr.IP.Equal(ac.addr.IP) || fromAddr.Port != ac.addr.Port {
+	if fromAddr != ac.addr {
 		t.log.Debug(fmt.Sprintf("%s from wrong endpoint", p.Name()), "id", fromID, "addr", fromAddr)
 		return false
 	}
@@ -1011,10 +1058,10 @@ func (t *UDPv5) handleCallResponse(fromID qnode.ID, fromAddr *net.UDPAddr, p v5w
 	return true
 }
 
-// getNode looks for a node record in table, record cache and database.
+// GetNode looks for a node record in table, record cache and database.
 // The returned node has a record. Nodes which are known without record are not
 // returned.
-func (t *UDPv5) getNode(id qnode.ID) *qnode.Node {
+func (t *UDPv5) GetNode(id qnode.ID) *qnode.Node {
 	var best *qnode.Node
 	if n := t.tab.getNode(id); n != nil && n.HasRecord() {
 		best = n
@@ -1031,8 +1078,13 @@ func (t *UDPv5) getNode(id qnode.ID) *qnode.Node {
 	return nil
 }
 
+// Nodes returns the nodes in the routing table.
+func (t *UDPv5) Nodes() [][]BucketNode {
+	return t.tab.Nodes()
+}
+
 // handle processes incoming packets according to their message type.
-func (t *UDPv5) handle(p v5wire.Packet, fromID qnode.ID, fromAddr *net.UDPAddr) {
+func (t *UDPv5) handle(p v5wire.Packet, fromID qnode.ID, fromAddr netip.AddrPort) {
 	switch p := p.(type) {
 	case *v5wire.Unknown:
 		t.handleUnknown(p, fromID, fromAddr)
@@ -1046,7 +1098,9 @@ func (t *UDPv5) handle(p v5wire.Packet, fromID qnode.ID, fromAddr *net.UDPAddr) 
 		t.handlePing(p, fromID, fromAddr)
 	case *v5wire.Pong:
 		if t.handleCallResponse(fromID, fromAddr, p) {
-			t.localNode.UDPEndpointStatement(fromAddr, &net.UDPAddr{IP: p.ToIP, Port: int(p.ToPort)})
+			fromUDPAddr := &net.UDPAddr{IP: fromAddr.Addr().AsSlice(), Port: int(fromAddr.Port())}
+			toUDPAddr := &net.UDPAddr{IP: p.ToIP, Port: int(p.ToPort)}
+			t.localNode.UDPEndpointStatement(fromUDPAddr, toUDPAddr)
 		}
 	case *v5wire.Findnode:
 		t.handleFindnode(p, fromID, fromAddr)
@@ -1060,7 +1114,7 @@ func (t *UDPv5) handle(p v5wire.Packet, fromID qnode.ID, fromAddr *net.UDPAddr) 
 }
 
 // handleUnknown initiates a handshake by responding with WHOAREYOU.
-func (t *UDPv5) handleUnknown(p *v5wire.Unknown, fromID qnode.ID, fromAddr *net.UDPAddr) {
+func (t *UDPv5) handleUnknown(p *v5wire.Unknown, fromID qnode.ID, fromAddr netip.AddrPort) {
 	currentChallenge := t.codec.CurrentChallenge(fromID, fromAddr.String())
 	if currentChallenge != nil {
 		// This case happens when the sender issues multiple concurrent requests.
@@ -1076,7 +1130,7 @@ func (t *UDPv5) handleUnknown(p *v5wire.Unknown, fromID qnode.ID, fromAddr *net.
 	// Send a fresh challenge.
 	challenge := &v5wire.Whoareyou{Nonce: p.Nonce}
 	crand.Read(challenge.IDNonce[:])
-	if n := t.getNode(fromID); n != nil {
+	if n := t.GetNode(fromID); n != nil {
 		challenge.Node = n
 		challenge.RecordSeq = n.Seq()
 	}
@@ -1090,7 +1144,7 @@ var (
 
 // handleWhoareyou resends the active call as a handshake packet.
 // If the record of the node is not known, the record is requested first.
-func (t *UDPv5) handleWhoareyou(p *v5wire.Whoareyou, fromID qnode.ID, fromAddr *net.UDPAddr) {
+func (t *UDPv5) handleWhoareyou(p *v5wire.Whoareyou, fromID qnode.ID, fromAddr netip.AddrPort) {
 	c, err := t.matchWithCall(fromID, p.Nonce)
 	if err != nil {
 		t.log.Debug("Invalid "+p.Name(), "addr", fromAddr, "err", err)
@@ -1105,7 +1159,7 @@ func (t *UDPv5) handleWhoareyou(p *v5wire.Whoareyou, fromID qnode.ID, fromAddr *
 	if c.refreshRecord {
 		node = nil
 	} else if node == nil || !node.HasRecord() {
-		node = t.getNode(c.id)
+		node = t.GetNode(c.id)
 	}
 	if node == nil {
 		// The record packet which answers the request repeats its nonce.
@@ -1125,7 +1179,7 @@ func (t *UDPv5) handleWhoareyou(p *v5wire.Whoareyou, fromID qnode.ID, fromAddr *
 // handleRecordRequest sends the local node record. The codec has checked that the
 // request answers a challenge which was sent to the node, and that it is the first
 // request to do so.
-func (t *UDPv5) handleRecordRequest(p *v5wire.RecordRequest, fromID qnode.ID, fromAddr *net.UDPAddr) {
+func (t *UDPv5) handleRecordRequest(p *v5wire.RecordRequest, fromID qnode.ID, fromAddr netip.AddrPort) {
 	t.sendResponse(fromID, fromAddr, &v5wire.Record{Nonce: p.Nonce})
 }
 
@@ -1134,11 +1188,11 @@ func (t *UDPv5) handleRecordRequest(p *v5wire.RecordRequest, fromID qnode.ID, fr
 // The packet is not authenticated. It is accepted if it repeats the nonce of the record
 // request and contains a valid record of the node that was called. Anything else is
 // ignored, and the call goes on waiting: a packet from somebody else must not end it.
-func (t *UDPv5) handleRecord(p *v5wire.Record, fromAddr *net.UDPAddr) {
+func (t *UDPv5) handleRecord(p *v5wire.Record, fromAddr netip.AddrPort) {
 	// Look for the call before verifying the signature, to do that work only for
 	// records which were asked for.
 	c := t.activeCallByAuth[p.Nonce]
-	if c == nil || !c.recordRequested || !sameEndpoint(c.addr, fromAddr) {
+	if c == nil || !c.recordRequested || c.addr != fromAddr {
 		t.log.Debug("Unsolicited "+p.Name(), "addr", fromAddr)
 		return
 	}
@@ -1174,31 +1228,35 @@ func (t *UDPv5) matchWithCall(fromID qnode.ID, nonce v5wire.Nonce) (*callV5, err
 }
 
 // handlePing sends a PONG response.
-func (t *UDPv5) handlePing(p *v5wire.Ping, fromID qnode.ID, fromAddr *net.UDPAddr) {
-	remoteIP := fromAddr.IP
+func (t *UDPv5) handlePing(p *v5wire.Ping, fromID qnode.ID, fromAddr netip.AddrPort) {
+	var remoteIP net.IP
 	// Handle IPv4 mapped IPv6 addresses in the event the local node is binded
 	// to an ipv6 interface.
-	if remoteIP.To4() != nil {
-		remoteIP = remoteIP.To4()
+	if fromAddr.Addr().Is4() || fromAddr.Addr().Is4In6() {
+		ip4 := fromAddr.Addr().As4()
+		remoteIP = ip4[:]
+	} else {
+		remoteIP = fromAddr.Addr().AsSlice()
 	}
 	t.sendResponse(fromID, fromAddr, &v5wire.Pong{
 		ReqID:  p.ReqID,
 		ToIP:   remoteIP,
-		ToPort: uint16(fromAddr.Port),
+		ToPort: fromAddr.Port(),
 		QNRSeq: t.localNode.Node().Seq(),
 	})
 }
 
 // handleFindnode returns nodes to the requester.
-func (t *UDPv5) handleFindnode(p *v5wire.Findnode, fromID qnode.ID, fromAddr *net.UDPAddr) {
-	nodes := t.collectTableNodes(fromAddr.IP, p.Distances, findnodeResultLimit)
+func (t *UDPv5) handleFindnode(p *v5wire.Findnode, fromID qnode.ID, fromAddr netip.AddrPort) {
+	nodes := t.collectTableNodes(fromAddr.Addr(), p.Distances, findnodeResultLimit)
 	for _, resp := range packNodes(p.ReqID, nodes) {
 		t.sendResponse(fromID, fromAddr, resp)
 	}
 }
 
 // collectTableNodes creates a FINDNODE result set for the given distances.
-func (t *UDPv5) collectTableNodes(rip net.IP, distances []uint, limit int) []*qnode.Node {
+func (t *UDPv5) collectTableNodes(rip netip.Addr, distances []uint, limit int) []*qnode.Node {
+	ripSlice := rip.AsSlice()
 	var bn []*qnode.Node
 	var nodes []*qnode.Node
 	var processed = make(map[uint]struct{})
@@ -1214,7 +1272,7 @@ func (t *UDPv5) collectTableNodes(rip net.IP, distances []uint, limit int) []*qn
 		for _, n := range t.tab.appendBucketNodes(dist, bn[:0], checkLive) {
 			// Apply some pre-checks to avoid sending invalid nodes.
 			// Note liveness is checked by appendLiveNodes.
-			if netutil.CheckRelayIP(rip, n.IP()) != nil {
+			if netutil.CheckRelayIP(ripSlice, n.IP()) != nil {
 				continue
 			}
 			nodes = append(nodes, n)
