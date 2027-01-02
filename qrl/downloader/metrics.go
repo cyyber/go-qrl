@@ -37,5 +37,8 @@ var (
 	receiptDropMeter    = metrics.NewRegisteredMeter("qrl/downloader/receipts/drop", nil)
 	receiptTimeoutMeter = metrics.NewRegisteredMeter("qrl/downloader/receipts/timeout", nil)
 
+	// Chain download progress, reported alongside the progress log
+	chainProgressGauge = metrics.NewRegisteredGaugeFloat64("qrl/downloader/chain/progress", nil)
+
 	throttleCounter = metrics.NewRegisteredCounter("qrl/downloader/throttle", nil)
 )
