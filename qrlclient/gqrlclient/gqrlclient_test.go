@@ -18,8 +18,10 @@ package gqrlclient
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"math/big"
+	"strings"
 	"testing"
 
 	qrl "github.com/theQRL/go-qrl"
@@ -41,7 +43,6 @@ import (
 var (
 	testWallet   = testutil.MustLoadAccount("alice").MustWallet()
 	testAddr     = testWallet.GetAddress()
-	zeroAddr     = common.Address{}
 	testContract = common.BytesToAddress(common.FromHex("000000000000000000000000000000000000beef000000000000000000000000000000000000beef11223344556677"))
 	testEmpty    = common.BytesToAddress(common.FromHex("000000000000000000000000000000000000eeee000000000000000000000000000000000000eeee11223344556677"))
 	testSlot     = common.HexToHash512("0xdeadbeef")
@@ -177,55 +178,86 @@ func TestGqrlClient(t *testing.T) {
 
 func testAccessList(t *testing.T, client *rpc.Client) {
 	zc := New(client)
-	// Test transfer
-	msg := qrl.CallMsg{
-		From:      testAddr,
-		To:        &common.Address{},
-		Gas:       21000,
-		GasFeeCap: big.NewInt(87500000000),
-		Value:     big.NewInt(1),
-	}
-	al, gas, vmErr, err := zc.CreateAccessList(t.Context(), msg)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if vmErr != "" {
-		t.Fatalf("unexpected vm error: %v", vmErr)
-	}
-	if gas != 21000 {
-		t.Fatalf("unexpected gas used: %v", gas)
-	}
-	if len(*al) != 0 {
-		t.Fatalf("unexpected length of accesslist: %v", len(*al))
-	}
-	// Test reverting transaction
-	msg = qrl.CallMsg{
-		From:      testAddr,
-		To:        nil,
-		Gas:       100000,
-		GasFeeCap: big.NewInt(100000000000),
-		Value:     big.NewInt(1),
-		Data:      common.FromHex("0x608060806080608155fd"),
-	}
-	al, gas, vmErr, err = zc.CreateAccessList(t.Context(), msg)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if vmErr == "" {
-		t.Fatalf("wanted vmErr, got none")
-	}
-	if gas == 21000 {
-		t.Fatalf("unexpected gas used: %v", gas)
-	}
-	if len(*al) != 1 || al.StorageKeys() != 1 {
-		t.Fatalf("unexpected length of accesslist: %v", len(*al))
-	}
-	// address changes between calls, so we can't test for it.
-	if (*al)[0].Address == zeroAddr {
-		t.Fatalf("unexpected address: %v", (*al)[0].Address)
-	}
-	if (*al)[0].StorageKeys[0] != common.HexToHash512("0x0000000000000000000000000000000000000000000000000000000000000081") {
-		t.Fatalf("unexpected storage key: %v", (*al)[0].StorageKeys[0])
+
+	for i, tc := range []struct {
+		msg       qrl.CallMsg
+		wantGas   uint64
+		wantErr   string
+		wantVMErr string
+		wantAL    string
+	}{
+		{ // Test transfer
+			msg: qrl.CallMsg{
+				From:      testAddr,
+				To:        &common.Address{},
+				Gas:       21000,
+				GasFeeCap: big.NewInt(87500000000),
+				Value:     big.NewInt(1),
+			},
+			wantGas: 21000,
+			wantAL:  `[]`,
+		},
+		{ // Test reverting transaction
+			msg: qrl.CallMsg{
+				From:      testAddr,
+				To:        nil,
+				Gas:       100000,
+				GasFeeCap: big.NewInt(100000000000),
+				Value:     big.NewInt(1),
+				Data:      common.FromHex("0x608060806080608155fd"),
+			},
+			wantGas:   77486,
+			wantVMErr: "execution reverted",
+			wantAL: `[
+  {
+    "address": "Q37D79d943ad2132F5728668834c13061Ee67424b37C842b783d8D125dcF2da097a0067D6F52032F956Aa777b564FA9113c954350553D99d9A245B6Acbd2F6f4e",
+    "storageKeys": [
+      "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000081"
+    ]
+  }
+]`,
+		},
+		{ // error when gasFeeCap is less than baseFee
+			msg: qrl.CallMsg{
+				From:      testAddr,
+				To:        &common.Address{},
+				Gas:       21000,
+				GasFeeCap: big.NewInt(1), // less than baseFee
+				GasTipCap: big.NewInt(1),
+				Value:     big.NewInt(1),
+			},
+			wantErr: "max fee per gas less than block base fee",
+		},
+		{ // when gasFeeCap is not specified
+			msg: qrl.CallMsg{
+				From:  testAddr,
+				To:    &common.Address{},
+				Gas:   21000,
+				Value: big.NewInt(1),
+			},
+			wantGas: 21000,
+			wantAL:  `[]`,
+		},
+	} {
+		al, gas, vmErr, err := zc.CreateAccessList(context.Background(), tc.msg)
+		if tc.wantErr != "" {
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("test %d: wrong error: %v", i, err)
+			}
+			continue
+		} else if err != nil {
+			t.Fatalf("test %d: wrong error: %v", i, err)
+		}
+		if have, want := vmErr, tc.wantVMErr; have != want {
+			t.Fatalf("test %d: vmErr wrong, have %v want %v", i, have, want)
+		}
+		if have, want := gas, tc.wantGas; have != want {
+			t.Fatalf("test %d: gas wrong, have %v want %v", i, have, want)
+		}
+		haveList, _ := json.MarshalIndent(al, "", "  ")
+		if have, want := string(haveList), tc.wantAL; have != want {
+			t.Fatalf("test %d: access list wrong, have:\n%v\nwant:\n%v", i, have, want)
+		}
 	}
 }
 
