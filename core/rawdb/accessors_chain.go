@@ -432,7 +432,13 @@ func WriteBodyRLP(db qrldb.KeyValueWriter, hash common.Hash512, number uint64, r
 // HasBody verifies the existence of a block body corresponding to the hash.
 func HasBody(db qrldb.Reader, hash common.Hash512, number uint64) bool {
 	if isCanon(db, number, hash) {
-		return true
+		// Block is in ancient store, but bodies can be pruned.
+		// Check if the block number is above the pruning tail.
+		tail, _ := db.Tail()
+		if number >= tail {
+			return true
+		}
+		return false
 	}
 	if has, err := db.Has(blockBodyKey(number, hash)); !has || err != nil {
 		return false
@@ -474,7 +480,13 @@ func DeleteBody(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 // to a block.
 func HasReceipts(db qrldb.Reader, hash common.Hash512, number uint64) bool {
 	if isCanon(db, number, hash) {
-		return true
+		// Block is in ancient store, but receipts can be pruned.
+		// Check if the block number is above the pruning tail.
+		tail, _ := db.Tail()
+		if number >= tail {
+			return true
+		}
+		return false
 	}
 	if has, err := db.Has(blockReceiptsKey(number, hash)); !has || err != nil {
 		return false
