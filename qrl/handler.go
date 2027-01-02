@@ -38,8 +38,10 @@ import (
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrl/fetcher"
+	"github.com/theQRL/go-qrl/qrl/peerstats"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
+	"github.com/theQRL/go-qrl/qrl/txtracker"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
@@ -118,6 +120,8 @@ type handler struct {
 
 	downloader *downloader.Downloader
 	txFetcher  *fetcher.TxFetcher
+	txTracker  *txtracker.Tracker
+	peerStats  *peerstats.Stats
 	peers      *peerSet
 
 	eventMux *event.TypeMux
@@ -209,8 +213,9 @@ func newHandler(config *handlerConfig) (*handler, error) {
 		}
 		return nil
 	}
-
-	h.txFetcher = fetcher.NewTxFetcher(validateMeta, addTxs, fetchTx, h.removePeer)
+	h.txTracker = txtracker.New()
+	h.peerStats = peerstats.New()
+	h.txFetcher = fetcher.NewTxFetcher(validateMeta, addTxs, fetchTx, h.removePeer, h.txTracker.NotifyAccepted, h.peerStats.NotifyRequestResult)
 	return h, nil
 }
 
@@ -302,6 +307,7 @@ func (h *handler) runQRLPeer(peer *qrl.Peer, handler qrl.Handler) error {
 		peer.Log().Error("QRL peer registration failed", "err", err)
 		return err
 	}
+	h.peerStats.NotifyPeerConnect(peer.ID())
 	defer h.unregisterPeer(peer.ID())
 
 	p := h.peers.peer(peer.ID())
@@ -433,6 +439,7 @@ func (h *handler) unregisterPeer(id string) {
 	}
 	h.downloader.UnregisterPeer(id)
 	h.txFetcher.Drop(id)
+	h.peerStats.NotifyPeerDrop(id)
 
 	if err := h.peers.unregisterPeer(id); err != nil {
 		logger.Error("QRL peer removal failed", "err", err)
@@ -450,6 +457,9 @@ func (h *handler) Start(maxPeers int) {
 
 	// start sync handlers
 	h.txFetcher.Start()
+
+	// Start the transaction tracker (records tx deliveries, reports inclusions to peerStats).
+	h.txTracker.Start(h.chain, h.peerStats)
 
 	// start peer handler tracker
 	h.wg.Add(1)
