@@ -27,10 +27,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cespare/cp"
 	"github.com/davecgh/go-spew/spew"
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/internal/cp"
 )
 
 // makeCachetestAccounts creates three freshly generated keystore accounts in a
