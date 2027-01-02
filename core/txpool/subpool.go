@@ -20,6 +20,7 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
@@ -75,8 +76,8 @@ type AddressReserver func(addr common.Address, reserve bool) error
 // a very specific call site in mind and each one can be evaluated very cheaply
 // by the pool implementations. Only add new ones that satisfy those constraints.
 type PendingFilter struct {
-	MinTip  *big.Int // Minimum miner tip required to include a transaction
-	BaseFee *big.Int // Minimum 1559 basefee needed to include a transaction
+	MinTip  *uint256.Int // Minimum miner tip required to include a transaction
+	BaseFee *uint256.Int // Minimum 1559 basefee needed to include a transaction
 }
 
 // SubPool represents a specialized transaction pool that lives on its own (e.g.

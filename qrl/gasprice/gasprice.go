@@ -22,6 +22,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/lru"
 	"github.com/theQRL/go-qrl/core"
@@ -255,8 +256,12 @@ func (oracle *Oracle) getBlockValues(ctx context.Context, blockNum uint64, limit
 	sortedTxs := make([]*types.Transaction, len(txs))
 	copy(sortedTxs, txs)
 	baseFee := block.BaseFee()
+	baseFee256 := new(uint256.Int)
+	if baseFee != nil {
+		baseFee256.SetFromBig(baseFee)
+	}
 	slices.SortFunc(sortedTxs, func(a, b *types.Transaction) int {
-		return a.EffectiveGasTipCmp(b, baseFee)
+		return a.EffectiveGasTipCmp(b, baseFee256)
 	})
 
 	var prices []*big.Int
