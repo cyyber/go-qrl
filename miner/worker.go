@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/holiman/uint256"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/consensus/misc/eip1559"
 	"github.com/theQRL/go-qrl/core"
@@ -332,10 +333,10 @@ func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) 
 
 	// Retrieve the pending transactions pre-filtered by the 1559 dynamic fees
 	filter := txpool.PendingFilter{
-		MinTip: tip,
+		MinTip: uint256.MustFromBig(tip),
 	}
 	if env.header.BaseFee != nil {
-		filter.BaseFee = env.header.BaseFee
+		filter.BaseFee = uint256.MustFromBig(env.header.BaseFee)
 	}
 	pendingTxs := miner.txpool.Pending(filter)
 
