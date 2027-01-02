@@ -387,33 +387,7 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 		}
 	}
 
-	ret, err := qrvm.interpreter.Run(contract, nil, false)
-
-	// Check whether the max code size has been exceeded, assign err if the case.
-	if err == nil && len(ret) > params.MaxCodeSize {
-		err = ErrMaxCodeSizeExceeded
-	}
-
-	// Reject code starting with 0xEF (EIP-3541).
-	if err == nil && len(ret) >= 1 && ret[0] == 0xEF {
-		err = ErrInvalidCode
-	}
-
-	// if the contract creation ran successfully and no errors were returned
-	// calculate the gas required to store the code. If the code could not
-	// be stored due to not enough gas set an error and let it be handled
-	// by the error checking condition below.
-	if err == nil {
-		createDataGas := uint64(len(ret)) * params.CreateDataGas
-		if contract.UseGas(createDataGas) {
-			qrvm.StateDB.SetCode(address, ret)
-		} else {
-			err = ErrCodeStoreOutOfGas
-		}
-	}
-
-	// When an error was returned by the QRVM or when setting the creation code
-	// above we revert to the snapshot and consume any gas remaining.
+	ret, err := qrvm.initNewContract(contract, address)
 	if err != nil {
 		qrvm.StateDB.RevertToSnapshot(snapshot)
 		if err != ErrExecutionReverted {
@@ -429,6 +403,33 @@ func (qrvm *QRVM) create(caller ContractRef, codeAndHash *codeAndHash, gas uint6
 		}
 	}
 	return ret, address, contract.Gas, err
+}
+
+// initNewContract runs a new contract's creation code, performs checks on the
+// resulting code that is to be deployed, and consumes necessary gas.
+func (qrvm *QRVM) initNewContract(contract *Contract, address common.Address) ([]byte, error) {
+	ret, err := qrvm.interpreter.Run(contract, nil, false)
+	if err != nil {
+		return ret, err
+	}
+
+	// Check whether the max code size has been exceeded, assign err if the case.
+	if len(ret) > params.MaxCodeSize {
+		return ret, ErrMaxCodeSizeExceeded
+	}
+
+	// Reject code starting with 0xEF (EIP-3541).
+	if len(ret) >= 1 && ret[0] == 0xEF {
+		return ret, ErrInvalidCode
+	}
+
+	createDataGas := uint64(len(ret)) * params.CreateDataGas
+	if !contract.UseGas(createDataGas) {
+		return ret, ErrCodeStoreOutOfGas
+	}
+
+	qrvm.StateDB.SetCode(address, ret)
+	return ret, nil
 }
 
 // Create creates a new contract using code as deployment code.
