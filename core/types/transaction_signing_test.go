@@ -18,6 +18,7 @@ package types
 
 import (
 	"errors"
+	"fmt"
 	"math/big"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
+	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrllib/wallet/common/wallettype"
 )
 
@@ -364,4 +366,46 @@ func TestZondSigner_Sender(t *testing.T) {
 			})
 		}
 	})
+}
+
+type nilSigner struct {
+	signature, publicKey, descriptor []byte
+	Signer
+}
+
+func (ns *nilSigner) AuthValues(tx *Transaction, sig, pk, desc, extraParams []byte) (signature, publicKey, descriptor, params []byte, err error) {
+	return ns.signature, ns.publicKey, ns.descriptor, extraParams, nil
+}
+
+// TestNilSigner ensures a faulty Signer implementation does not result in nil signature values or panics.
+func TestNilSigner(t *testing.T) {
+	wallet, _ := wallet.Generate(wallet.ML_DSA_87)
+	innerSigner := NewZondSigner(big.NewInt(1))
+	for i, signer := range []Signer{
+		&nilSigner{signature: nil, publicKey: nil, descriptor: nil, Signer: innerSigner},
+		&nilSigner{signature: []byte{1}, publicKey: []byte{1}, descriptor: nil, Signer: innerSigner},
+		&nilSigner{signature: []byte{1}, publicKey: nil, descriptor: []byte{1}, Signer: innerSigner},
+		&nilSigner{signature: nil, publicKey: []byte{1}, descriptor: []byte{1}, Signer: innerSigner},
+	} {
+		t.Run(fmt.Sprintf("signer_%d", i), func(t *testing.T) {
+			t.Run("dynamicfee", func(t *testing.T) {
+				dynamicFeeTx := createTestDynamicFeeTxInner()
+				_, err := SignNewTx(wallet, signer, dynamicFeeTx)
+				if !errors.Is(err, pqcrypto.ErrBadSignature) {
+					t.Fatal("expected signature values error, no nil result or panic")
+				}
+			})
+		})
+	}
+}
+
+func createTestDynamicFeeTxInner() *DynamicFeeTx {
+	return &DynamicFeeTx{
+		Nonce:     uint64(0),
+		To:        nil,
+		Value:     big.NewInt(0),
+		Gas:       params.TxGas,
+		GasFeeCap: big.NewInt(params.Shor),
+		Data:      nil,
+	}
 }
