@@ -99,7 +99,7 @@ func NewUnsigned(id ID, ip net.IP, tcp, udp int) *Node {
 	if err := r.SetSig(unsignedID{}, []byte{}); err != nil {
 		panic(err)
 	}
-	return &Node{r: r, id: id}
+	return newNodeWithID(&r, id)
 }
 
 // isUnsigned returns true for nodes created by NewUnsigned.
@@ -158,7 +158,7 @@ func parseComplete(rawurl string) (*Node, error) {
 func (n *Node) URL() string {
 	nodeid := fmt.Sprintf("%x", n.id[:])
 	u := url.URL{Scheme: "qnode"}
-	if n.Incomplete() {
+	if !n.ip.IsValid() {
 		u.Host = nodeid
 	} else {
 		addr := net.TCPAddr{IP: n.IP(), Port: n.TCP()}
