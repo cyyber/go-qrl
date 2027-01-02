@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/big"
 	"runtime"
+	"time"
 
 	"github.com/theQRL/go-qrl/accounts"
 	"github.com/theQRL/go-qrl/common"
@@ -33,6 +34,7 @@ import (
 	"github.com/theQRL/go-qrl/core/state/pruner"
 	"github.com/theQRL/go-qrl/core/txpool"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
+	"github.com/theQRL/go-qrl/core/txpool/locals"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/event"
@@ -62,7 +64,8 @@ type QRL struct {
 	config *qrlconfig.Config
 
 	// Handlers
-	txPool *txpool.TxPool
+	txPool         *txpool.TxPool
+	localTxTracker *locals.TxTracker
 
 	blockchain         *core.BlockChain
 	handler            *handler
@@ -207,6 +210,16 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	if !config.TxPool.NoLocals {
+		rejournal := config.TxPool.Rejournal
+		if rejournal < time.Second {
+			log.Warn("Sanitizing invalid txpool journal time", "provided", rejournal, "updated", time.Second)
+			rejournal = time.Second
+		}
+		qrl.localTxTracker = locals.New(config.TxPool.Journal, rejournal, qrl.blockchain.Config(), qrl.txPool)
+		stack.RegisterLifecycle(qrl.localTxTracker)
+	}
 	// Permit the downloader to use the trie cache allowance during fast sync
 	cacheLimit := cacheConfig.TrieCleanLimit + cacheConfig.TrieDirtyLimit + cacheConfig.SnapshotLimit
 	if qrl.handler, err = newHandler(&handlerConfig{
@@ -225,6 +238,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 
 	qrl.miner = miner.New(qrl, config.Miner, qrl.engine)
 	qrl.miner.SetExtra(makeExtraData(config.Miner.ExtraData))
+	qrl.miner.SetPrioAddresses(config.TxPool.Locals)
 
 	qrl.APIBackend = &QRLAPIBackend{qrl, nil}
 
