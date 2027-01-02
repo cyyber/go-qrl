@@ -362,6 +362,7 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 		receipts        stat
 		numHashPairings stat
 		hashNumPairings stat
+		badBlocks       stat
 		legacyTries     stat
 		stateLookups    stat
 		accountTries    stat
@@ -399,6 +400,8 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 			numHashPairings.Add(size)
 		case bytes.HasPrefix(key, headerNumberPrefix) && len(key) == (len(headerNumberPrefix)+common.Hash512Length):
 			hashNumPairings.Add(size)
+		case bytes.HasPrefix(key, badBlockPrefix) && len(key) == len(badBlockPrefix)+common.Hash512Length:
+			badBlocks.Add(size)
 		case IsLegacyTrieNode(key, it.Value()):
 			legacyTries.Add(size)
 		case bytes.HasPrefix(key, stateIDPrefix) && len(key) == len(stateIDPrefix)+common.Hash512Length:
@@ -433,7 +436,7 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 				databaseVersionKey, headHeaderKey, headBlockKey, headFastBlockKey, headFinalizedBlockKey,
 				lastPivotKey, fastTrieProgressKey, snapshotDisabledKey, SnapshotRootKey, snapshotJournalKey,
 				snapshotGeneratorKey, snapshotRecoveryKey, txIndexTailKey, fastTxLookupLimitKey,
-				uncleanShutdownKey, badBlockKey, skeletonSyncStatusKey,
+				uncleanShutdownKey, legacyBadBlockKey, badBlockIndexKey, skeletonSyncStatusKey,
 				persistentStateIDKey, trieJournalKey, snapshotSyncStatusKey, snapSyncStatusFlagKey,
 			} {
 				if bytes.Equal(key, meta) {
@@ -459,6 +462,7 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 		{"Key-Value store", "Receipt lists", receipts.Size(), receipts.Count()},
 		{"Key-Value store", "Block number->hash", numHashPairings.Size(), numHashPairings.Count()},
 		{"Key-Value store", "Block hash->number", hashNumPairings.Size(), hashNumPairings.Count()},
+		{"Key-Value store", "Bad blocks", badBlocks.Size(), badBlocks.Count()},
 		{"Key-Value store", "Transaction index", txLookups.Size(), txLookups.Count()},
 		{"Key-Value store", "Bloombit index", bloomBits.Size(), bloomBits.Count()},
 		{"Key-Value store", "Contract codes", codes.Size(), codes.Count()},
