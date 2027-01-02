@@ -128,10 +128,10 @@ func NewOracle(backend OracleBackend, params Config, startPrice *big.Int) *Oracl
 			for {
 				select {
 				case ev := <-headEvent:
-					if ev.Block.ParentHash() != lastHead {
+					if ev.Header.ParentHash != lastHead {
 						cache.Purge()
 					}
-					lastHead = ev.Block.Hash()
+					lastHead = ev.Header.Hash()
 				case <-sub.Err():
 					return
 				}
