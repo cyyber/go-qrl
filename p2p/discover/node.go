@@ -23,16 +23,27 @@ import (
 	"github.com/theQRL/go-qrl/p2p/qnode"
 )
 
+type BucketNode struct {
+	Node          *qnode.Node `json:"node"`
+	AddedToTable  time.Time   `json:"addedToTable"`
+	AddedToBucket time.Time   `json:"addedToBucket"`
+	Checks        int         `json:"checks"`
+	Live          bool        `json:"live"`
+}
+
 // node represents a host on the network.
 // The fields of Node may not be modified.
 type node struct {
-	qnode.Node
-	addedAt        time.Time // time when the node was added to the table
-	livenessChecks uint      // how often liveness was checked
+	*qnode.Node
+	revalList       *revalidationList
+	addedToTable    time.Time // first time node was added to bucket or replacement list
+	addedToBucket   time.Time // time it was added in the actual bucket
+	livenessChecks  uint      // how often liveness was checked
+	isValidatedLive bool      // true if existence of node is considered validated right now
 }
 
 func wrapNode(n *qnode.Node) *node {
-	return &node{Node: *n}
+	return &node{Node: n}
 }
 
 func wrapNodes(ns []*qnode.Node) []*node {
@@ -44,7 +55,7 @@ func wrapNodes(ns []*qnode.Node) []*node {
 }
 
 func unwrapNode(n *node) *qnode.Node {
-	return &n.Node
+	return n.Node
 }
 
 func unwrapNodes(ns []*node) []*qnode.Node {

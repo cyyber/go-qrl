@@ -58,6 +58,11 @@ func TestUDPv5_lookupE2E(t *testing.T) {
 		node := startLocalhostV5(t, cfg)
 		nodes = append(nodes, node)
 		defer node.Close()
+		if len(nodes) == 1 {
+			// The bootstrap node doesn't add inbound nodes while its table is
+			// still initializing.
+			<-node.tab.initDone
+		}
 	}
 	last := nodes[N-1]
 	target := nodes[rand.Intn(N-2)].Self()
@@ -333,7 +338,7 @@ func TestUDPv5_unknownPacketKnownNode(t *testing.T) {
 
 	// Make node known.
 	n := test.getNode(test.remotekey, test.remoteaddr).Node()
-	test.table.addSeenNode(wrapNode(n))
+	test.table.addFoundNode(wrapNode(n))
 
 	test.packetIn(&v5wire.Unknown{Nonce: nonce})
 	test.waitPacketOut(func(p *v5wire.Whoareyou, addr *net.UDPAddr, _ v5wire.Nonce) {
@@ -349,7 +354,7 @@ func TestUDPv5_unknownPacketNodeWithoutRecord(t *testing.T) {
 	defer test.close()
 
 	n := test.getNode(test.remotekey, test.remoteaddr).Node()
-	test.table.addSeenNode(wrapNode(qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP())))
+	test.table.addFoundNode(wrapNode(qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP())))
 
 	nonce := v5wire.Nonce{1, 2, 3}
 	test.packetIn(&v5wire.Unknown{Nonce: nonce})
