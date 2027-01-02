@@ -240,13 +240,10 @@ func DecryptKey(keyjson []byte, auth string) (*Key, error) {
 
 	id, err := uuid.FromBytes(keyId)
 	if err != nil {
+		zeroWallet(&w)
 		return nil, err
 	}
-	return &Key{
-		Id:      id,
-		Address: w.GetAddress(),
-		Wallet:  w,
-	}, nil
+	return keyFromStoredWallet(id, k.Address, w)
 }
 
 func DecryptDataV1(cryptoJson CryptoJSON, auth string) ([]byte, error) {

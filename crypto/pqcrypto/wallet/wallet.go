@@ -104,11 +104,7 @@ func restoreWalletFromExtendedSeed(ext walletcommon.ExtendedSeed) (Wallet, error
 	desc := descriptor.New(ext.GetDescriptorBytes())
 	switch desc.Type() {
 	case byte(wallettype.ML_DSA_87):
-		seed, err := ext.GetSeed()
-		if err != nil {
-			return nil, err
-		}
-		mldsa87, err := walletmldsa87.NewWalletFromSeed(seed)
+		mldsa87, err := walletmldsa87.NewWalletFromExtendedSeed(ext)
 		if err != nil {
 			return nil, err
 		}

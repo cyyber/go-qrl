@@ -7,6 +7,12 @@ Official Golang execution layer implementation of the QRL protocol.
 
 **This code is a test release. All code, features and documentation are subject to change and may represent a work in progress**
 
+**Wallet compatibility.** With go-qrllib v0.12.0, restoring a v0.11 ML-DSA-87
+seed or mnemonic produces a different key and address. Keep the original
+software and backups for existing accounts. For a fresh network, regenerate
+wallets and verify prefunded and withdrawal addresses before building genesis.
+Legacy XMSS migration is unchanged.
+
 ## Building the source
 
 For prerequisites and detailed build instructions please read the [Installation Instructions](https://test-zond.theqrl.org/install).

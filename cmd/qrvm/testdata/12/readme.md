@@ -11,12 +11,12 @@ With the fix applied, the result is:
 ```json
 {
   "alloc": {
-    "Q4d8A013e3E0F6Ae973e9ef0C3247932950741486fB1a1ead60214cB5e35B1406869D47ec7A16B2280e2c6fe931465C7BC0B1844F34d535800F81EaA6590a2895": {
+    "Q914FA6a27A962ef6a03e3B9e87aa4645e5e86cCc02B1149c842B1Ff08382f2a006CECB8FfBa41D999E408Ba31A3cBD3d9Dc9645ea17a1136fCdA89116E3eeb10": {
       "balance": "0x501bd00"
     }
   },
   "result": {
-    "stateRoot": "0xa65a3f401c78126f2d5c8a8ac8aa2f91c5aa4ab6e6a274d9c795e579083cf092322ef2a98829e4f33d920e7aaab6f8ec7ddcbdb58db8116a5e6fa2556c62360f",
+    "stateRoot": "0xcd060ddea6db7db3ccef6360ccf1fdcf55471c743d1ca94bd6cb09afb96103859bd553235ef7addcd717504e172b51ffba7b80290eacc49631665c25979be659",
     "txRoot": "0x312bccea364395a9fad7cb5692be7478d4606f2fd87689a353fba23fe4ad4688ad1f79e18dabe7402b03310dc574913e355a2bf5540e760e022981a9ebc72901",
     "receiptsRoot": "0x312bccea364395a9fad7cb5692be7478d4606f2fd87689a353fba23fe4ad4688ad1f79e18dabe7402b03310dc574913e355a2bf5540e760e022981a9ebc72901",
     "logsHash": "0xd89c3f69106665d3ba761c786d39b2b390395435ccc7dc3fafd7551b2f4bfc8e48ea31812469636f7320ecf11f996e4cd72cd37d5e4d6a58fd717d383613bb84",
@@ -25,7 +25,7 @@ With the fix applied, the result is:
     "rejected": [
       {
         "index": 0,
-        "error": "insufficient funds for gas * price + value: address Q4d8A013e3E0F6Ae973e9ef0C3247932950741486fB1a1ead60214cB5e35B1406869D47ec7A16B2280e2c6fe931465C7BC0B1844F34d535800F81EaA6590a2895 have 84000000 want 84000032"
+        "error": "insufficient funds for gas * price + value: address Q914FA6a27A962ef6a03e3B9e87aa4645e5e86cCc02B1149c842B1Ff08382f2a006CECB8FfBa41D999E408Ba31A3cBD3d9Dc9645ea17a1136fCdA89116E3eeb10 have 84000000 want 84000032"
       }
     ],
     "gasUsed": "0x0",

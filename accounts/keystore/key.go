@@ -99,24 +99,34 @@ func (k *Key) UnmarshalJSON(j []byte) (err error) {
 		return err
 	}
 
-	u := new(uuid.UUID)
-	*u, err = uuid.Parse(keyJSON.Id)
+	id, err := uuid.Parse(keyJSON.Id)
 	if err != nil {
 		return err
 	}
-	k.Id = *u
-	addr, err := common.NewAddressFromString(keyJSON.Address)
+	w, err := wallet.RestoreFromSeedHex(keyJSON.HexSeed)
 	if err != nil {
 		return err
 	}
-
-	k.Address = addr
-	k.Wallet, err = wallet.RestoreFromSeedHex(keyJSON.HexSeed)
+	key, err := keyFromStoredWallet(id, keyJSON.Address, w)
 	if err != nil {
 		return err
 	}
-
+	*k = *key
 	return nil
+}
+
+// The same seed can derive different keys across pre-release wallet versions.
+func keyFromStoredWallet(id uuid.UUID, address string, w wallet.Wallet) (*Key, error) {
+	addr, err := common.NewAddressFromString(address)
+	if err != nil {
+		zeroWallet(&w)
+		return nil, err
+	}
+	if addr != w.GetAddress() {
+		zeroWallet(&w)
+		return nil, fmt.Errorf("keystore address does not match derived address (check wallet version)")
+	}
+	return &Key{Id: id, Address: addr, Wallet: w}, nil
 }
 
 func newKeyFromWallet(w wallet.Wallet) *Key {

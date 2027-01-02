@@ -133,7 +133,7 @@ func TestAccountImport(t *testing.T) {
 		{
 			name:   "correct account",
 			seed:   "0100000123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeffcad0b19bb29d4674531d6f115237e16",
-			output: "Address: {Q958d36976b91586a10341cf20c7dfbcb122a106533cef625327b684878c1755196fd25156fc39b43291dce296aceea83d716e1ef1e0382a8984efc12185426e4}\n",
+			output: "Address: {Qbf7d24eebbc147e00e816bc67d23637fa16b42df3574d21239c1bb333f1efe0bc750d4f4306c6e6ea1a8bce1463d0bea5aac736210c975d471a5640c9e0f2db5}\n",
 		},
 		{
 			name:   "invalid character",

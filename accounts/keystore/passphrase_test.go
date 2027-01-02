@@ -17,7 +17,9 @@
 package keystore
 
 import (
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
@@ -29,6 +31,37 @@ const (
 	veryLightArgon2idP uint8  = 1
 )
 
+func TestRejectPreviousWalletAddress(t *testing.T) {
+	t.Parallel()
+	blob, err := os.ReadFile("testdata/very-light-argon2id.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := DecryptKey(blob, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zeroWallet(&key.Wallet)
+	// The fixture's identical seed derived this address with go-qrllib v0.11.
+	key.Address = common.MustParseAddress("Qcf3a354d32c36db1e9c27602bd3c154f5679401e69d7936c2b01fee579e5a1498cfb6ade68ae597b084630fe2eabece638383d6cd4448c5af8d4cec74d691914")
+	const mismatch = "keystore address does not match derived address"
+	encrypted, err := EncryptKey(key, "", veryLightArgon2idT, veryLightArgon2idM, veryLightArgon2idP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DecryptKey(encrypted, ""); got != nil || err == nil || !strings.Contains(err.Error(), mismatch) {
+		t.Fatalf("expected encrypted key address mismatch, got %v", err)
+	}
+	plain, err := json.Marshal(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Key
+	if err := json.Unmarshal(plain, &got); got.Wallet != nil || err == nil || !strings.Contains(err.Error(), mismatch) {
+		t.Fatalf("expected plain key address mismatch, got %v", err)
+	}
+}
+
 // Tests that a json key file can be decrypted and encrypted in multiple rounds.
 func TestKeyEncryptDecrypt(t *testing.T) {
 	t.Parallel()
@@ -37,7 +70,7 @@ func TestKeyEncryptDecrypt(t *testing.T) {
 		t.Fatal(err)
 	}
 	password := ""
-	address, err := common.NewAddressFromString("Qcf3a354d32c36db1e9c27602bd3c154f5679401e69d7936c2b01fee579e5a1498cfb6ade68ae597b084630fe2eabece638383d6cd4448c5af8d4cec74d691914")
+	address, err := common.NewAddressFromString("Q97e212329d5e66d8d8c78da3ad7f203639708e3d90f086ebf497d8aa7adbdda1c71e2f6587279e2e16d48a5de8c7dd276c7cf9c966191726d18da95c3f8e5151")
 	if err != nil {
 		t.Fatal(err)
 	}

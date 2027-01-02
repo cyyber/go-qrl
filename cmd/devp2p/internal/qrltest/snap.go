@@ -90,7 +90,7 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x3ce5169ff76f1f6b1f4298ba9b35eb56dffd6643f618dae5411e856cfb080e23e282ca9ef074bd157daa0625f0d0f912d58675b50d2b69beb270e654b2fcbbae"),
+			expLast:      common.HexToHash512("0x3d52a5ef4b7b5e5f18726ceb750cadad1778d8e5ed22dba8f62c04f5d77439e5dd186b1c633b34e703570031998a9e159f288d41f771b6fb16031fca4f241100"),
 			desc:         "In this test, we request the entire state range with a response limit of 4000 bytes.",
 		},
 		{
@@ -100,7 +100,7 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 			limitHash:    ffHash,
 			expAccounts:  44,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x27e2a8f2a7d8ffbca6e657721bbe961c4ab59ec52a29403ca83c647d1c8b69a1c941d0863f9861fc4f7f229d7134e7081e8c714d7227719957e658dbaa386419"),
+			expLast:      common.HexToHash512("0x286ced03dd3e0b3cd2de3a0aab35239a14fcbe44c7e930accedac17ee850b255532336143b0f77e23e1dd967200a41574964a49c23b7a1410f1adaee6c195a66"),
 			desc:         "In this test, we request the entire state range, but limit the response to 3000 bytes.",
 		},
 		{
@@ -110,7 +110,7 @@ func (s *Suite) TestSnapGetAccountRange(t *utesting.T) {
 			limitHash:    ffHash,
 			expAccounts:  29,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x1dc19fb767206238c59f9074d0235b3a3d8da30cea3fcd5199dda0fa9a350ad073387d75256c392268060165031e80e96887647cc63ae91d618f0cac162a892d"),
+			expLast:      common.HexToHash512("0x1e7a8bda93aaabcf5816b15ba42f7dc7530a5f7105ff462f2e8f4ae7ff51494a9ed0aa1c555dfa49e9f06650b8abef619d09ee7aa2272056c8af683f02e47bfc"),
 			desc:         "In this test, we request the entire state range, but limit the response to 2000 bytes.",
 		},
 		{
@@ -181,7 +181,7 @@ The server should return the first available account.`,
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x3ce5169ff76f1f6b1f4298ba9b35eb56dffd6643f618dae5411e856cfb080e23e282ca9ef074bd157daa0625f0d0f912d58675b50d2b69beb270e654b2fcbbae"),
+			expLast:      common.HexToHash512("0x3d52a5ef4b7b5e5f18726ceb750cadad1778d8e5ed22dba8f62c04f5d77439e5dd186b1c633b34e703570031998a9e159f288d41f771b6fb16031fca4f241100"),
 			desc: `In this test, startingHash is exactly the first available account key.
 The server should return the first available account of the state as the first item.`,
 		},
@@ -192,7 +192,7 @@ The server should return the first available account of the state as the first i
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     secondKey,
-			expLast:      common.HexToHash512("0x3d52a5ef4b7b5e5f18726ceb750cadad1778d8e5ed22dba8f62c04f5d77439e5dd186b1c633b34e703570031998a9e159f288d41f771b6fb16031fca4f241100"),
+			expLast:      common.HexToHash512("0x3d7c36ce09f7cd5ce4e3a958b67adb36934fc8046871ffe1ddfd5065a2847abd3f61d0a59d122c230e6c11a39a0680947b51b6ab1b98ad639de8a60bb8ae4bb7"),
 			desc: `In this test, startingHash is after the first available key.
 The server should return the second account of the state as the first item.`,
 		},
@@ -230,7 +230,7 @@ server to return no data because genesis is older than 127 blocks.`,
 			limitHash:    ffHash,
 			expAccounts:  58,
 			expFirst:     firstKey,
-			expLast:      common.HexToHash512("0x3ce5169ff76f1f6b1f4298ba9b35eb56dffd6643f618dae5411e856cfb080e23e282ca9ef074bd157daa0625f0d0f912d58675b50d2b69beb270e654b2fcbbae"),
+			expLast:      common.HexToHash512("0x3d52a5ef4b7b5e5f18726ceb750cadad1778d8e5ed22dba8f62c04f5d77439e5dd186b1c633b34e703570031998a9e159f288d41f771b6fb16031fca4f241100"),
 			desc: `This test requests data at a state root that is 127 blocks old.
 We expect the server to have this state available.`,
 		},
@@ -593,7 +593,7 @@ func (s *Suite) TestSnapTrieNodes(t *utesting.T) {
 	for i := range accountNodes {
 		accountNodes[i] = empty
 	}
-	accountNodes[0] = common.HexToHash512("0x4456141cb5d56fe85a5885ed96c0f8196d362d082120ae72f40c3ca90577e5c1b0826017220ff371d43eda60d3dfaf52bbee323b90b93eab71097ec210b00533")
+	accountNodes[0] = common.HexToHash512("0x5ffff301b43e5e2d2dbb8bddbdbcc93027737621f2dd0509a8cbe5a8e8d2e1385bb961f1d4cf436369c87b5677ab27c057541a07d86fb5e67442c4ce7001b1d4")
 	accountNodes[1] = common.HexToHash512("0xde3e57111847967a0c3f27303a75e7faaa458321e3dcbc94b5b852c756ca89c11af0ed43877fde8435fa7c597967e46c3367ea97bb4800e69d463c0b766568e1")
 	accountNodes[2] = common.HexToHash512("0x1f86904c2114919773ccba7960b84d3ea403e830ab5d7debebb27573f641dd9abc7969fe3f10800191742e42ad453eac735c7c27f9389e55a1c9716b84add528")
 
