@@ -245,7 +245,7 @@ func newUDPv5(conn UDPConn, ln *qnode.LocalNode, cfg Config) (*UDPv5, error) {
 		cancelCloseCtx: cancelCloseCtx,
 	}
 	t.talk = newTalkSystem(t)
-	tab, err := newMeteredTable(t, t.db, cfg)
+	tab, err := newTable(t, t.db, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -333,11 +333,16 @@ func (t *UDPv5) resolveNodes(nodes []*node) []*node {
 				t.log.Trace("Can't get record of node", "id", n.ID(), "addr", n.addr(), "err", err)
 				return
 			}
-			resolved[i] = &node{Node: *rn, addedAt: n.addedAt, livenessChecks: n.livenessChecks}
+			resolved[i] = wrapNode(rn)
 		}()
 	}
 	wg.Wait()
 	return slices.DeleteFunc(resolved, func(n *node) bool { return n == nil })
+}
+
+// TableBuckets returns the content of the local table by bucket.
+func (t *UDPv5) TableBuckets() [][]BucketNode {
+	return t.tab.Nodes()
 }
 
 // AllNodes returns all the nodes stored in the local table.
@@ -978,7 +983,7 @@ func (t *UDPv5) handlePacket(rawpacket []byte, fromAddr *net.UDPAddr) error {
 		if err := t.checkNodeAddr(fromAddr.IP, fromNode); err != nil {
 			t.log.Debug("Ignoring handshake record", "id", fromID, "addr", addr, "err", err)
 		} else {
-			t.tab.addSeenNode(wrapNode(fromNode))
+			t.tab.addInboundNode(wrapNode(fromNode))
 		}
 	}
 	if packet.Kind() != v5wire.WhoareyouPacket {
