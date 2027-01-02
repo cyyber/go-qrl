@@ -83,13 +83,9 @@ func ValidateTransaction(tx *types.Transaction, head *types.Header, signer types
 		return core.ErrNonceMax
 	}
 	// Ensure the transaction has more gas than the bare minimum needed to cover
-	// the transaction metadata
-	intrGas, err := core.IntrinsicGas(tx.Data(), tx.AccessList(), tx.To() == nil)
-	if err != nil {
+	// the transaction metadata.
+	if _, err := core.CheckIntrinsicGas(tx.Data(), tx.AccessList(), tx.To() == nil, tx.Gas()); err != nil {
 		return err
-	}
-	if tx.Gas() < intrGas {
-		return fmt.Errorf("%w: gas %v, minimum needed %v", core.ErrIntrinsicGas, tx.Gas(), intrGas)
 	}
 	// Ensure the gasprice is high enough to cover the requirement of the calling pool
 	if tx.GasTipCapIntCmp(opts.MinTip) < 0 {
