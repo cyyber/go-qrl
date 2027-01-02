@@ -273,18 +273,15 @@ func (b *QRLAPIBackend) SubscribeLogsEvent(ch chan<- []*types.Log) event.Subscri
 }
 
 func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	// Submit RPC transactions as remote so arbitrary callers cannot bypass
-	// txpool slot/queue/eviction limits or bloat the local journal; operators
-	// can still grant local privileges explicitly via --txpool.locals.
-	//
-	// The pool checks the minimum tip against the flag passed here before it
-	// looks at its own set of local accounts, so a sender that is already
-	// local has to be submitted as such to keep its fee exemption.
-	local := false
-	if from, err := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx); err == nil {
-		local = slices.Contains(b.qrl.txPool.Locals(), from)
+	// Track only the accounts listed in --txpool.locals, so arbitrary callers
+	// cannot bloat the local journal.
+	if locals := b.qrl.localTxTracker; locals != nil {
+		from, err := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx)
+		if err == nil && slices.Contains(b.qrl.config.TxPool.Locals, from) {
+			locals.Track(signedTx)
+		}
 	}
-	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, local, false)[0]
+	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, false)[0]
 }
 
 func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {
