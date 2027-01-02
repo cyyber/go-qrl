@@ -170,7 +170,7 @@ func MakeTree(seq uint, nodes []*qnode.Node, links []string) (*Tree, error) {
 	sortByID(records)
 	qnrEntries := make([]entry, len(records))
 	for i, n := range records {
-		if n.Incomplete() {
+		if !n.IPAddr().IsValid() {
 			return nil, fmt.Errorf("can't add node %v: no IP address", n.ID())
 		}
 		if n.TCP() == 0 && n.UDP() == 0 {
